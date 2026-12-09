@@ -46,14 +46,27 @@ class ServiceRequestController extends Controller
 {
     public function generateServiceId()
     {
-        $year = date('Y');
-        $lastService = ServiceRequest::whereYear('created_at', $year)
-            ->orderBy('id', 'desc')
+        $year = now()->year;
+        $prefix = 'SRV-' . $year . '-';
+
+        /*
+         * Do not use the most recently inserted row here. Imports or manual
+         * inserts can leave the latest row with a lower sequence number while
+         * a higher request ID already exists. Locking the matching ID range is
+         * safe because all service-request stores call this inside a database
+         * transaction, preventing two submissions from receiving one ID.
+         */
+        $lastService = ServiceRequest::where('request_id', 'like', $prefix . '%')
+            ->lockForUpdate()
+            ->get()
+            ->sortByDesc(fn (ServiceRequest $serviceRequest) => intval(substr($serviceRequest->request_id, strlen($prefix))))
             ->first();
 
-        $nextNumber = $lastService ? (intval(substr($lastService->request_id, -4)) + 1) : 1;
+        $nextNumber = $lastService
+            ? intval(substr($lastService->request_id, strlen($prefix))) + 1
+            : 1;
 
-        return 'SRV-' . $year . '-' . str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
+        return $prefix . str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
     }
 
     //
@@ -2102,7 +2115,8 @@ class ServiceRequestController extends Controller
             'email' => 'required|email',
             'products' => 'required|array',
             'products.*.product_name' => 'required|string',
-            // Add other validations as needed
+            'products.*.product_type' => 'required|string',
+            'products.*.product_brand' => 'required|string',
         ]);
 
         // 1. Check if customer exists
@@ -2177,8 +2191,8 @@ class ServiceRequestController extends Controller
                 ServiceRequestProduct::create([
                     'service_requests_id' => $serviceRequest->id,
                     'name' => $product['product_name'],
-                    'type' => $product['product_type'],
-                    'brand' => $product['product_brand'],
+                    'type' => $product['product_type'] ?? null,
+                    'brand' => $product['product_brand'] ?? null,
                     'model_no' => $product['model_no'] ?? null,
                     'hsn' => $product['hsn'] ?? null,
                     'purchase_date' => $product['purchase_date'] ?? null,

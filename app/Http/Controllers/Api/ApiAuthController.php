@@ -70,8 +70,10 @@ class ApiAuthController extends Controller
 
     public function sendDltSms($phoneNumbers, $templateId, $variablesValues)
     {
-        $apiKey = env('FAST2SMS_API_KEY');
-        $senderId = env('FAST2SMS_SENDER_ID');
+        // Read production values through config so they remain available after
+        // `php artisan config:cache`.
+        $apiKey = config('services.fast2sms.api_key');
+        $senderId = config('services.fast2sms.sender_id');
 
         $payload = [
             'route' => 'dlt',
@@ -85,7 +87,14 @@ class ApiAuthController extends Controller
         try {
             $response = Http::withHeaders([
                 'authorization' => $apiKey,
-            ])->asForm()->post('https://www.fast2sms.com/dev/bulkV2', $payload);
+                'accept' => 'application/json',
+            ])
+                // Never let an unavailable SMS provider hold the API request
+                // open until the mobile client times out.
+                ->connectTimeout(5)
+                ->timeout(15)
+                ->asForm()
+                ->post('https://www.fast2sms.com/dev/bulkV2', $payload);
 
             // Log the response for debugging
             Log::info('Fast2SMS Response', [
@@ -107,7 +116,10 @@ class ApiAuthController extends Controller
 
             return false;
         } catch (\Exception $e) {
-            Log::error('Fast2SMS Exception: ' . $e->getMessage());
+            Log::error('Fast2SMS Exception while sending login OTP', [
+                'message' => $e->getMessage(),
+                'phone_last_four' => substr((string) $phoneNumbers, -4),
+            ]);
 
             return false;
         }
@@ -864,7 +876,7 @@ class ApiAuthController extends Controller
             // Send OTP via Fast2SMS DLT
             // Template ID from .env (191040) - DLT approved template
             // Template message: "Your OTP is {#var#}. Valid for 5 minutes. - CRCTK"
-            $templateId = env('FAST2SMS_TEMPLATE_ID'); // 191040
+            $templateId = config('services.fast2sms.template_id');
 
             $success = $this->sendDltSms(
                 $user->phone,           // Phone number
@@ -1145,7 +1157,9 @@ class ApiAuthController extends Controller
         if ($staffRole == 'customers') {
             $user = Customer::where('email', $request->email)->first();
         } else {
-            $user = Staff::where('email', $request->email)->where('staff_role', $staffRole)->first();
+            $user = Staff::where('email', $request->email)
+                ->whereIn('staff_role', $this->staffRoleAliases($staffRole))
+                ->first();
         }
 
         if (!$user) {

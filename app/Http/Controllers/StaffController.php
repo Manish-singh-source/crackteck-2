@@ -14,6 +14,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Rappasoft\LaravelAuthenticationLog\Models\AuthenticationLog;
@@ -60,6 +61,7 @@ class StaffController extends Controller
                     'last_name' => $validated['last_name'] ?? null,
                     'phone' => $validated['phone'],
                     'email' => $validated['email'],
+                    'password' => Hash::make($validated['password']),
                     'dob' => $validated['dob'] ?? null,
                     'gender' => $validated['gender'] ?? null,
                     'marital_status' => $validated['marital_status'] ?? 'unmarried',
@@ -313,6 +315,7 @@ class StaffController extends Controller
             'last_name' => 'nullable|string|max:255',
             'phone' => 'required|string|max:20',
             'email' => 'required|email|unique:staff,email,' . $id . ',id',
+            'password' => 'nullable|string|min:8|confirmed',
             'dob' => 'nullable|date',
             'gender' => 'nullable|in:male,female,other',
             'marital_status' => 'nullable|in:unmarried,married,divorced',
@@ -393,6 +396,13 @@ class StaffController extends Controller
                     'assigned_area' => $request->assigned_area ?? null,
                     'status' => $request->status ?? 'pending',
                 ]);
+
+                // Leave password unchanged unless an administrator enters a new one.
+                if ($request->filled('password')) {
+                    $staff->update([
+                        'password' => Hash::make($request->password),
+                    ]);
+                }
 
                 // 2. Address
                 $staff->address()->updateOrCreate([], [

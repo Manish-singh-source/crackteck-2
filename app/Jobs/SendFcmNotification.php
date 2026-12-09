@@ -2,8 +2,8 @@
 
 namespace App\Jobs;
 
-use App\Models\Customer;
 use App\Models\DeviceTokens;
+use App\Models\Customer;
 use App\Models\Staff;
 use App\Services\FirebaseFcmService;
 use Illuminate\Bus\Queueable;
@@ -20,46 +20,43 @@ class SendFcmNotification implements ShouldQueue
     public int $tries = 3;
 
     public function __construct(
-        private readonly array $recipientIds,
+        private readonly array $staffRecipientIds,
         private readonly string $title,
         private readonly string $body,
         private readonly array $data = [],
-        private readonly ?string $recipientType = null,
+        private readonly array $customerRecipientIds = [],
     ) {
     }
 
     public function handle(FirebaseFcmService $fcm): void
     {
-        $query = DeviceTokens::query()->whereIn('user_id', $this->recipientIds);
-
-        if ($this->recipientType === Customer::class || $this->recipientType === 'customer') {
-            $query->where(function ($q) {
-                $q->where('owner_type', Customer::class)
-                    ->orWhere(function ($legacy) {
-                        $legacy->whereNull('owner_type')->where('role_id', 4);
-                    });
-            });
-        } elseif ($this->recipientType === Staff::class || $this->recipientType === 'staff') {
-            $query->where(function ($q) {
-                $q->where('owner_type', Staff::class)
-                    ->orWhere(function ($legacy) {
-                        $legacy->whereNull('owner_type')->whereIn('role_id', [1, 2, 3]);
-                    });
-            });
-        } else {
-            $query->where(function ($q) {
-                $q->whereNotNull('owner_type')
-                    ->orWhereNotNull('role_id');
-            });
-        }
-
-        $query->pluck('fcm_token')
-            ->unique()
+        DeviceTokens::query()
+            ->where('firebase_project_id', config('services.firebase.project_id'))
+            ->where(function ($query) {
+                $query->where(function ($staff) {
+                    $staff->whereIn('user_id', $this->staffRecipientIds)
+                        ->where(function ($owner) {
+                            $owner->where('owner_type', Staff::class)
+                                ->orWhere(function ($legacy) {
+                                    $legacy->whereNull('owner_type')->whereIn('role_id', [1, 2, 3]);
+                                });
+                        });
+                })->orWhere(function ($customer) {
+                    $customer->whereIn('user_id', $this->customerRecipientIds)
+                        ->where(function ($owner) {
+                            $owner->where('owner_type', Customer::class)
+                                ->orWhere(function ($legacy) {
+                                    $legacy->whereNull('owner_type')->where('role_id', 4);
+                                });
+                        });
+                });
+            })
+            ->pluck('fcm_token')
             ->each(function (string $token) use ($fcm): void {
                 try {
                     $fcm->sendToToken($token, $this->title, $this->body, $this->data);
                 } catch (\Throwable $exception) {
-                    Log::warning('FCM notification was not delivered.', [
+                    Log::warning('CRM FCM notification was not delivered.', [
                         'token_suffix' => substr($token, -12),
                         'error' => $exception->getMessage(),
                     ]);

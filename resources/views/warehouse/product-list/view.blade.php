@@ -177,14 +177,27 @@
                     <!-- Product Serial Numbers -->
                     <div class="card">
                         <div class="card-header border-bottom-dashed">
-                            <h5 class="card-title mb-0">Product Serial Numbers</h5>
-                            <p class="text-muted mb-0">Each product item with unique serial number</p>
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <h5 class="card-title mb-0">Product Serial Numbers</h5>
+                                    <p class="text-muted mb-0">Each product item with unique serial number</p>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-outline-primary btn-sm" id="print-selected-barcodes">
+                                        <i class="mdi mdi-printer me-1"></i>Print Selected
+                                    </button>
+                                    <a href="{{ route('product-list.print-barcodes', $product->id) }}" target="_blank" class="btn btn-primary btn-sm">
+                                        <i class="mdi mdi-printer me-1"></i>Print All
+                                    </a>
+                                </div>
+                            </div>
                         </div>
                         <div class="card-body">
                             <div class="table-responsive">
                                 <table class="table table-striped table-hover">
                                     <thead class="table-light">
                                         <tr>
+                                            <th><input type="checkbox" id="select-all-barcodes" aria-label="Select all barcodes"></th>
                                             <th>SR No</th>
                                             <th>Product Name</th>
                                             <th>Auto Generated Serial</th>
@@ -196,6 +209,7 @@
                                     <tbody>
                                         @forelse($product->productSerials as $index => $serial)
                                             <tr id="serial-row-{{ $serial->id }}">
+                                                <td><input type="checkbox" class="barcode-selection" value="{{ $serial->id }}" aria-label="Select {{ $serial->final_serial }}"></td>
                                                 <td>
                                                     <span>{{ $index + 1 }}</span>
                                                 </td>
@@ -220,10 +234,27 @@
                                                 <td>{{ $serial->auto_generated_serial ?? 'N/A'}}</td>
                                                 <td>{{ $serial->manual_serial ?? 'N/A' }}</td>
                                                 <td>
-                                                    <img src="{{ asset($serial->barcode_url) }}"
-                                                        alt="Barcode" width="200">
+                                                    @if ($serial->barcode_url)
+                                                        <img src="{{ asset($serial->barcode_url) }}"
+                                                            alt="Barcode for {{ $serial->final_serial }}" width="200">
+                                                        <div class="d-flex flex-wrap gap-1 mt-2">
+                                                            <button type="button" class="btn btn-sm btn-outline-primary print-barcode-btn"
+                                                                data-barcode-url="{{ asset($serial->barcode_url) }}"
+                                                                data-serial-number="{{ $serial->final_serial }}"
+                                                                data-product-name="{{ $product->product_name }}">
+                                                                <i class="mdi mdi-printer me-1"></i>Print
+                                                            </button>
+                                                            <a href="{{ asset($serial->barcode_url) }}" class="btn btn-sm btn-outline-secondary"
+                                                                download="barcode-{{ $serial->final_serial }}.png">
+                                                                <i class="mdi mdi-download me-1"></i>Download
+                                                            </a>
+                                                        </div>
+                                                    @else
+                                                        <span class="text-muted">Barcode unavailable</span>
+                                                    @endif
                                                 </td>
                                                 <td>
+                                                    <div class="d-flex flex-wrap gap-2">
                                                     {{-- Edit button --}}
                                                     <button type="button" class="btn btn-sm btn-warning edit-serial-btn"
                                                         data-serial-id="{{ $serial->id }}">
@@ -235,6 +266,7 @@
                                                         data-serial-number="{{ $serial->auto_generated_serial }}">
                                                         <i class="mdi mdi-recycle"></i>
                                                     </button>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         @empty
@@ -896,6 +928,39 @@
                 });
             });
 
+            // Print one barcode label at a time, without the rest of the page.
+            document.querySelectorAll('.print-barcode-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const printWindow = window.open('', '_blank', 'width=500,height=400');
+
+                    if (!printWindow) {
+                        showAlert('error', 'Please allow pop-ups to print the barcode.');
+                        return;
+                    }
+
+                    const documentToPrint = printWindow.document;
+                    documentToPrint.title = `Barcode - ${this.dataset.serialNumber}`;
+                    documentToPrint.head.innerHTML = '<style>body{font-family:Arial,sans-serif;text-align:center;margin:30px}.barcode{max-width:100%;height:auto}.serial{font-size:16px;font-weight:700;margin:12px 0 0}.product{font-size:14px;margin:0 0 12px;color:#555}@media print{body{margin:0}}</style>';
+
+                    const productName = documentToPrint.createElement('p');
+                    productName.className = 'product';
+                    productName.textContent = this.dataset.productName;
+                    const barcode = documentToPrint.createElement('img');
+                    barcode.className = 'barcode';
+                    barcode.src = this.dataset.barcodeUrl;
+                    barcode.alt = `Barcode for ${this.dataset.serialNumber}`;
+                    const serialNumber = documentToPrint.createElement('p');
+                    serialNumber.className = 'serial';
+                    serialNumber.textContent = this.dataset.serialNumber;
+
+                    documentToPrint.body.append(productName, barcode, serialNumber);
+                    barcode.addEventListener('load', () => {
+                        printWindow.focus();
+                        printWindow.print();
+                    });
+                });
+            });
+
             // Handle edit serial form submission
             document.getElementById('editSerialForm').addEventListener('submit', function(e) {
                 e.preventDefault();
@@ -1139,6 +1204,27 @@
                     }
                 }
             });
+        });
+
+        const selectAllBarcodes = document.getElementById('select-all-barcodes');
+        const barcodeSelections = document.querySelectorAll('.barcode-selection');
+        const printSelectedBarcodes = document.getElementById('print-selected-barcodes');
+
+        selectAllBarcodes?.addEventListener('change', function() {
+            barcodeSelections.forEach((checkbox) => checkbox.checked = this.checked);
+        });
+
+        printSelectedBarcodes?.addEventListener('click', function() {
+            const selectedIds = Array.from(barcodeSelections)
+                .filter((checkbox) => checkbox.checked)
+                .map((checkbox) => `serial_ids[]=${encodeURIComponent(checkbox.value)}`);
+
+            if (!selectedIds.length) {
+                alert('Select at least one barcode to print.');
+                return;
+            }
+
+            window.open('{{ route('product-list.print-barcodes', $product->id) }}?' + selectedIds.join('&'), '_blank');
         });
     </script>
 @endsection

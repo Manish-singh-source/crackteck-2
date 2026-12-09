@@ -110,7 +110,7 @@
 
 </head>
 
-<body class="preload-wrapper popup-loader">
+<body class="preload-wrapper popup-loader {{ request()->is('support') || request()->is('website/support') ? 'support-page' : '' }}">
 
     <!-- Scroll Top -->
     <button id="goTop">

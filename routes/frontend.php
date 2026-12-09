@@ -108,6 +108,12 @@ Route::prefix('/website')->group(function () {
     })->name('contact');
     Route::post('/contact-us', [FrontendController::class, 'storeContact'])->name('contact.store');
 
+    // Public support page for app-store listings and customer assistance.
+    Route::get('/support', function () {
+        return view('frontend/contact');
+    })->name('support');
+    Route::post('/support', [FrontendController::class, 'storeContact'])->name('support.store');
+
     // AMC
     // Route::get('/amc', function () {
     //     return view('frontend/amc');
@@ -371,5 +377,11 @@ Route::prefix('/website')->group(function () {
         });
     });
 });
+
+// Public root alias for App Store support links.
+Route::get('/support', function () {
+    return view('frontend/contact');
+})->name('support.public');
+Route::post('/support', [FrontendController::class, 'storeContact'])->name('support.public.store');
 
 

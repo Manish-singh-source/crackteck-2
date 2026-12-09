@@ -2,6 +2,16 @@
 
 @section('style')
 <style>
+    /* Keep the support page focused on assistance details and the contact form. */
+    body.support-page .tf-header.style-3 .main-nav-menu,
+    body.support-page .tf-header.style-3 .header-bottom {
+        display: none !important;
+    }
+
+    body.support-page .tf-footer {
+        display: none !important;
+    }
+
     .info-card {
         background-color: white;
         border-radius: 12px;

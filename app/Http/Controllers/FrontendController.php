@@ -226,11 +226,10 @@ class FrontendController extends Controller
     public function getAmcPlansData()
     {
         $plans = AmcPlan::where('status', 'Active')
-            ->select('id', 'plan_name', 'plan_type', 'duration', 'total_cost', 'description')
-            ->orderBy('plan_type')
+            ->select('id', 'plan_name', 'duration', 'total_cost', 'description')
             ->orderBy('plan_name')
             ->get()
-            ->groupBy('plan_type');
+            ->values();
 
         return response()->json([
             'success' => true,
@@ -407,7 +406,12 @@ class FrontendController extends Controller
 
         try {
             $result = DB::transaction(function () use ($request) {
-                $customer = \App\Models\Customer::where('email', $request->email)->first();
+                // Reuse an existing customer when either the email or phone is already registered.
+                // The phone column is unique, so checking email alone can cause a duplicate insert.
+                $customer = \App\Models\Customer::where(function ($query) use ($request) {
+                    $query->where('email', $request->email)
+                        ->orWhere('phone', $request->phone);
+                })->first();
 
                 if (! $customer) {
                     $customer = \App\Models\Customer::create([

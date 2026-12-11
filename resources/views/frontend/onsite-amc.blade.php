@@ -313,6 +313,14 @@
             border: 1px solid #e8e8e8;
             position: relative;
             overflow: hidden;
+            cursor: pointer;
+        }
+
+        .amc-plan-card:focus-visible,
+        .amc-plan-card.selected-plan {
+            outline: 3px solid rgba(25, 135, 255, 0.35);
+            outline-offset: 3px;
+            border-color: #1987FF;
         }
 
         .amc-plan-card:hover {
@@ -657,7 +665,11 @@
                 <div class="row g-4 justify-content-center mt-4">
                     @foreach ($annualPlans as $index => $plan)
                         <div class="col-lg-4 col-md-6 col-12">
-                            <div class="amc-plan-card {{ $index === 1 ? 'recommended' : '' }}">
+                            <div class="amc-plan-card {{ $index === 1 ? 'recommended' : '' }}"
+                                data-plan-id="{{ $plan->id }}" data-plan-name="{{ $plan->plan_name }}"
+                                role="button" tabindex="0"
+                                aria-label="Select {{ $plan->plan_name }} plan and continue to the request form"
+                                onclick='selectPlan({{ $plan->id }}, @json($plan->plan_name))'>
                                 <div class="plan-header">
                                     <h4 class="plan-name">{{ $plan->plan_name }}</h4>
                                     {{-- <span class="plan-code">{{ $plan->plan_code }}</span> --}}
@@ -734,15 +746,50 @@
 
     <script>
         function selectPlan(planId, planName) {
-            // Scroll to the form section
-            const formSection = document.querySelector('.container-contact-form');
+            // Scroll first so the card remains usable even if a legacy form handler fails.
+            const formSection = document.getElementById('amc-service-request-form');
             if (formSection) {
-                formSection.scrollIntoView({
-                    behavior: 'smooth'
-                });
+                formSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
-            // You can also set the selected plan in a hidden field
-            console.log('Selected plan: ' + planName + ' (ID: ' + planId + ')');
+
+            const planSelect = document.getElementById('amc_plan_id');
+            const selectedCard = document.querySelector('.amc-plan-card[data-plan-id="' + planId + '"]');
+
+            if (planSelect) {
+                const planIdValue = String(planId);
+                let selectedOption = Array.from(planSelect.options).find(function(option) {
+                    return String(option.value) === planIdValue;
+                });
+
+                // Fall back to the plan name if the API has rebuilt the options.
+                if (!selectedOption && planName) {
+                    selectedOption = Array.from(planSelect.options).find(function(option) {
+                        return option.textContent.trim().toLowerCase().startsWith(String(planName).trim().toLowerCase());
+                    });
+                }
+
+                if (selectedOption) {
+                    selectedOption.selected = true;
+                    planSelect.value = selectedOption.value;
+                    try {
+                        planSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                        updatePlanDetails();
+                    } catch (error) {
+                        console.warn('AMC plan details could not be refreshed:', error);
+                    }
+                }
+            }
+
+            document.querySelectorAll('.amc-plan-card').forEach(function(card) {
+                card.classList.toggle('selected-plan', card === selectedCard);
+            });
+
+            if (formSection) {
+                window.setTimeout(function() {
+                    const firstField = document.getElementById('first_name');
+                    if (firstField) firstField.focus({ preventScroll: true });
+                }, 500);
+            }
         }
 
         function updatePlanDetails() {
@@ -767,7 +814,7 @@
 
     <h4 class="d-flex d-md-none justify-content-center align-item-center">AMC Service Request Form</h4>
 
-    <div class="container container-contact-form">
+    <div class="container container-contact-form" id="amc-service-request-form" style="scroll-margin-top: 24px;">
         <div class="sidebar d-none d-md-flex flex-column">
             <h5 class="mb-5 d-flex justify-content-center text-center">AMC Service Request Form</h5>
             <div class="step active" id="step1">1. Customer Details</div>
@@ -1412,7 +1459,7 @@
         async function loadDropdownData() {
             try {
                 // Load device types from device_specific_diagnoses table
-                const deviceTypesResponse = await fetch('/beta/api/amc/get-device-types');
+                const deviceTypesResponse = await fetch('{{ route('amc.get-device-types') }}');
                 const deviceTypesResult = await deviceTypesResponse.json();
                 console.log('Device Types Response:', deviceTypesResult);
                 if (deviceTypesResult.success) {
@@ -1421,7 +1468,7 @@
                 }
 
                 // Load AMC plans
-                const plansResponse = await fetch('/beta/api/amc/plans');
+                const plansResponse = await fetch('{{ route('amc.plans') }}');
                 const plansResult = await plansResponse.json();
                 if (plansResult.success) {
                     plansData = plansResult.data;
@@ -1687,7 +1734,7 @@
                 submitBtn.disabled = true;
                 submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Submitting...';
 
-                const response = await fetch('/beta/api/amc/submit', {
+                const response = await fetch('{{ route('amc.submit') }}', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -1717,20 +1764,46 @@
             }
         }
 
-        // Pricing toggle functionality (existing)
-        document.getElementById('monthlyBtn').addEventListener('click', function() {
-            document.getElementById('monthlyBtn').classList.add('active');
-            document.getElementById('annuallyBtn').classList.remove('active');
-            document.getElementById('monthlyPlans').style.display = 'block';
-            document.getElementById('annualPlans').style.display = 'none';
+        // Pricing cards select the plan and take the visitor to the request form.
+        document.querySelectorAll('.amc-plan-card').forEach(function(card) {
+            function handlePlanSelection(event) {
+                // Keep the Terms & Conditions link independent from card selection.
+                if (event.target.closest('a, button, input, select, textarea')) {
+                    return;
+                }
+
+                selectPlan(card.dataset.planId, card.dataset.planName);
+            }
+
+            card.addEventListener('keydown', function(event) {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    handlePlanSelection(event);
+                }
+            });
         });
 
-        document.getElementById('annuallyBtn').addEventListener('click', function() {
-            document.getElementById('annuallyBtn').classList.add('active');
-            document.getElementById('monthlyBtn').classList.remove('active');
-            document.getElementById('monthlyPlans').style.display = 'none';
-            document.getElementById('annualPlans').style.display = 'block';
-        });
+        // Pricing toggle functionality (existing)
+        const monthlyButton = document.getElementById('monthlyBtn');
+        const annuallyButton = document.getElementById('annuallyBtn');
+        const monthlyPlans = document.getElementById('monthlyPlans');
+        const annualPlans = document.getElementById('annualPlans');
+
+        if (monthlyButton && annuallyButton && monthlyPlans && annualPlans) {
+            monthlyButton.addEventListener('click', function() {
+                monthlyButton.classList.add('active');
+                annuallyButton.classList.remove('active');
+                monthlyPlans.style.display = 'block';
+                annualPlans.style.display = 'none';
+            });
+
+            annuallyButton.addEventListener('click', function() {
+                annuallyButton.classList.add('active');
+                monthlyButton.classList.remove('active');
+                monthlyPlans.style.display = 'none';
+                annualPlans.style.display = 'block';
+            });
+        }
     </script> --}}
 
     <script>
@@ -1772,7 +1845,7 @@
         async function checkCustomerLogin() {
             try {
                 // const response = await fetch('/beta/api/customer/check-login', {
-                const response = await fetch('/api/customer/check-login', {
+                const response = await fetch('{{ route('customer.check-login') }}', {
                     method: 'GET',
                     headers: {
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute(
@@ -1892,7 +1965,7 @@
         async function checkEmailExists(email) {
             try {
                 // const response = await fetch('/beta/api/amc/check-email', {
-                const response = await fetch('/api/amc/check-email', {
+                const response = await fetch('{{ route('amc.check-email') }}', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -1919,7 +1992,7 @@
             try {
                 // Load device types from device_specific_diagnoses table
                 // const deviceTypesResponse = await fetch('/beta/api/amc/get-devic/e-types');
-                const deviceTypesResponse = await fetch('/api/amc/get-device-types');
+                const deviceTypesResponse = await fetch('{{ route('amc.get-device-types') }}');
                 const deviceTypesResult = await deviceTypesResponse.json();
                 console.log('Device Types Response:', deviceTypesResult);
                 if (deviceTypesResult.success) {
@@ -1928,7 +2001,7 @@
                 }
 
                 // const plansResponse = await fetch('/beta/api/amc/plans');
-                const plansResponse = await fetch('/api/amc/plans');
+                const plansResponse = await fetch('{{ route('amc.plans') }}');
                 const plansResult = await plansResponse.json();
                 if (plansResult.success) {
                     plansData = plansResult.data;
@@ -2410,7 +2483,7 @@
                 console.log('Submitting data:', submitData);
 
                 // const response = await fetch('/beta/api/amc/submit', {
-                const response = await fetch('/api/amc/submit', {
+                const response = await fetch('{{ route('amc.submit') }}', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -2471,20 +2544,27 @@
             }
         }
 
-        // Pricing toggle functionality (existing)
-        document.getElementById('monthlyBtn').addEventListener('click', function() {
-            document.getElementById('monthlyBtn').classList.add('active');
-            document.getElementById('annuallyBtn').classList.remove('active');
-            document.getElementById('monthlyPlans').style.display = 'block';
-            document.getElementById('annualPlans').style.display = 'none';
-        });
+        // Pricing toggle functionality (existing; only bind when the controls exist).
+        const monthlyButtonFallback = document.getElementById('monthlyBtn');
+        const annuallyButtonFallback = document.getElementById('annuallyBtn');
+        const monthlyPlansFallback = document.getElementById('monthlyPlans');
+        const annualPlansFallback = document.getElementById('annualPlans');
 
-        document.getElementById('annuallyBtn').addEventListener('click', function() {
-            document.getElementById('annuallyBtn').classList.add('active');
-            document.getElementById('monthlyBtn').classList.remove('active');
-            document.getElementById('monthlyPlans').style.display = 'none';
-            document.getElementById('annualPlans').style.display = 'block';
-        });
+        if (monthlyButtonFallback && annuallyButtonFallback && monthlyPlansFallback && annualPlansFallback) {
+            monthlyButtonFallback.addEventListener('click', function() {
+                monthlyButtonFallback.classList.add('active');
+                annuallyButtonFallback.classList.remove('active');
+                monthlyPlansFallback.style.display = 'block';
+                annualPlansFallback.style.display = 'none';
+            });
+
+            annuallyButtonFallback.addEventListener('click', function() {
+                annuallyButtonFallback.classList.add('active');
+                monthlyButtonFallback.classList.remove('active');
+                monthlyPlansFallback.style.display = 'none';
+                annualPlansFallback.style.display = 'block';
+            });
+        }
     </script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 @endsection

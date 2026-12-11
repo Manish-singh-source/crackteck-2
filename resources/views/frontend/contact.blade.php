@@ -127,7 +127,7 @@
                         </li>
                         <li>
                             <span class="icon"><i class="icon-direction"></i></span>
-                            <a href="mailto:info@crackteck.com" class="link"><span>info@crackteck.com</span></a>
+                            <a href="mailto:info@srbcomputers.com" class="link"><span>info@srbcomputers.com</span></a>
                         </li>
                     </ul>
                 </div>
@@ -231,7 +231,7 @@
                 <i class="fas fa-envelope"></i>
                 <h6 class="mt-2">Email</h6>
                 <p class="mb-0">
-                    info@crackteck.com
+                    info@srbcomputers.com
                     <br>email@example.com
                 </p>
             </div>

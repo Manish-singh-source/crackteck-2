@@ -845,7 +845,7 @@
 
 @endsection
 
-{{-- @/crackteck-backend/resources/views/frontend/order-details.blade.php 
+{{-- @/srb-computers-backend/resources/views/frontend/order-details.blade.php
 
 1. check karo ki us order ka kya status hai agar order ka status 
 pending, admin_approved, assigned_delivery_man, order_accepted, product_taken ho to 

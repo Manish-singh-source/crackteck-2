@@ -216,6 +216,9 @@ Route::prefix('/website')->group(function () {
         return view('frontend/privacy');
     })->name('privacy');
 
+    // Public Google Play account-deletion request page for customer accounts.
+    Route::view('/delete-account', 'frontend.delete-account')->name('delete-account');
+
     // FAQ
     Route::get('/faq', function () {
         return view('frontend/faq');

@@ -74,7 +74,7 @@
                 <div>Tech Park, Mumbai - 400001</div>
                 <div>GSTIN: 27AABCC1234M1Z2</div>
                 <div>Phone: +91 98765 43210</div>
-                <div>Email: info@crackteck.com</div>
+                <div>Email: info@srbcomputers.com</div>
             </td>
             <td style="width: 40%;" class="text-right">
                 <div class="title">INVOICE</div>

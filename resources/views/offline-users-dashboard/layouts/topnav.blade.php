@@ -49,9 +49,9 @@
                         <h6 class="dropdown-header">Support</h6>
 
                         <!-- Email -->
-                        <a href="mailto:dev@crackteck.com" class="dropdown-item notify-item">
+                        <a href="mailto:dev@srbcomputers.com" class="dropdown-item notify-item">
                             <i class="ri-user-settings-line fs-16 align-middle me-1"></i>
-                            <span>dev@crackteck.com</span>
+                            <span>dev@srbcomputers.com</span>
                         </a>
 
                         <!-- Phone -->

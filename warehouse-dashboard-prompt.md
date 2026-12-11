@@ -1,4 +1,4 @@
-@crackteck-backend/resources/views/warehouse/index.blade.php
+@srb-computers-backend/resources/views/warehouse/index.blade.php
 You are an expert Laravel + UI/UX developer.
 
 I want you to create a **modern Warehouse Admin Dashboard** with a **clean, card-based UI (NOT table-based)**. The dashboard should be visually appealing, responsive, and optimized for quick decision-making.

@@ -248,7 +248,7 @@
                                 <div class="d-none d-md-block d-lg-flex text-center">
                                     <div>
                                         <i class="fa-solid fa-envelope ps-4 pe-1 text-primary fa-lg"></i>
-                                        <strong>info@crackteck.com</strong>
+                                        <strong>info@srbcomputers.com</strong>
                                     </div>
                                     <strong> <i class="fa-solid fa-phone-volume ps-4 pe-1 text-primary fa-lg"></i> +91
                                         9607 78 8836</strong>
@@ -546,7 +546,7 @@
                                                 </span>
                                                 <a href="#" class="link">
                                                     <span class="">
-                                                        info@crackteck.com
+                                                        info@srbcomputers.com
                                                     </span>
                                                 </a>
                                             </li>
@@ -674,8 +674,8 @@
                                     <li>
                                         <p>
                                             Email:
-                                            <a href="mailto:info@crackteck.com">
-                                                <span class="fw-medium">info@crackteck.com</span>
+                                            <a href="mailto:info@srbcomputers.com">
+                                                <span class="fw-medium">info@srbcomputers.com</span>
                                             </a>
                                         </p>
                                     </li>

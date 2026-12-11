@@ -42,7 +42,7 @@ Add these values to `.env`:
 ```env
 FILE_UPLOAD_DISK=firebase
 FIREBASE_PROJECT_ID=your-firebase-project-id
-FIREBASE_CREDENTIALS=C:\xampp\htdocs\crackteck-2\storage\app\firebase\service-account.json
+FIREBASE_CREDENTIALS=C:\xampp\htdocs\srb-computers\storage\app\firebase\service-account.json
 FIREBASE_STORAGE_BUCKET=your-project-id.appspot.com
 FIREBASE_STORAGE_BASE_URL=
 ```

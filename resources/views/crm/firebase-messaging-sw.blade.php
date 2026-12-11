@@ -6,7 +6,7 @@ const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
     const notification = payload.notification || {};
-    self.registration.showNotification(notification.title || 'Crackteck CRM', {
+    self.registration.showNotification(notification.title || 'SRB Computers CRM', {
         body: notification.body || '',
         icon: '{{ asset('assets/images/favicon.png') }}',
         data: payload.data || {},

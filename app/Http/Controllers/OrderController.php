@@ -774,7 +774,7 @@ class OrderController extends Controller
                     'address' => 'Tech Park, Mumbai - 400001',
                     'gstin' => '27AABCC1234M1Z2',
                     'phone' => '+91 98765 43210',
-                    'email' => 'info@crackteck.com',
+                    'email' => 'info@srbcomputers.com',
                 ],
             ];
 
@@ -814,7 +814,7 @@ class OrderController extends Controller
                     'address' => 'Tech Park, Mumbai - 400001',
                     'gstin' => '27AABCC1234M1Z2',
                     'phone' => '+91 98765 43210',
-                    'email' => 'info@crackteck.com',
+                    'email' => 'info@srbcomputers.com',
                 ],
             ];
 

@@ -1069,10 +1069,24 @@ class ServiceRequestController extends Controller
             'products.*.product_name' => 'required|string',
         ]);
 
+        // New CRM-created AMC customers need credentials for the customer portal.
+        // Existing customers keep their current password and are never overwritten.
+        $existingCustomer = Customer::where('email', $request->email)->first();
+        if (! $existingCustomer && ! $request->filled('customer_password')) {
+            return back()->withErrors([
+                'customer_password' => 'Customer password is required for a new AMC customer.',
+            ])->withInput();
+        }
+        if ($request->filled('customer_password') && strlen($request->customer_password) < 6) {
+            return back()->withErrors([
+                'customer_password' => 'Customer password must be at least 6 characters.',
+            ])->withInput();
+        }
+
         try {
 
             // 1. Check if customer exists
-            $customer = Customer::where('email', $request->email)->first();
+            $customer = $existingCustomer;
 
             DB::beginTransaction();
             if (! $customer) {
@@ -1085,6 +1099,10 @@ class ServiceRequestController extends Controller
                     'email' => $request->email,
                     'dob' => $request->dob,
                     'gender' => $request->gender,
+                    'password' => $request->customer_password,
+                    'customer_type' => 'amc',
+                    'source_type' => 'crm',
+                    'status' => 'active',
                 ]);
 
                 // Store customer address
@@ -1112,7 +1130,19 @@ class ServiceRequestController extends Controller
                     'city' => $request->comp_city,
                     'pincode' => $request->comp_pincode,
                 ]);
+            } else {
+                // A legacy/CRM customer may not have a portal password yet.
+                // Set it only when the account has no password; never replace an existing one.
+                if (blank($customer->password) && $request->filled('customer_password')) {
+                    $customer->password = $request->customer_password;
+                    $customer->save();
+                }
             }
+
+            // Reuse the customer's existing address when the customer already exists.
+            $customerAddress = $customerAddress ?? CustomerAddressDetail::where('customer_id', $customer->id)
+                ->latest('id')
+                ->first();
 
             // 2. Store service request
             $uniqRequestId = uniqid('SR-'); // Generate unique request ID with prefix

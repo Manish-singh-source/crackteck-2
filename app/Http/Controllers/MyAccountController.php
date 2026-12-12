@@ -348,6 +348,9 @@ class MyAccountController extends Controller
                 'amcProducts',
                 'amcScheduleMeetings',
                 'amcScheduleMeetings.activeAssignment.engineer',
+                'amcScheduleMeetings.activeAssignment.transferredTo',
+                'amcScheduleMeetings.remoteSupportJob.engineer',
+                'amcScheduleMeetings.serviceRequest',
             ])
                 ->withCount('amcProducts')
                 ->where('id', $id)->where('customer_id', $customerId)->firstOrFail();

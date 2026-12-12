@@ -90,6 +90,18 @@
                                     <div class="col-xl-4 col-lg-6">
                                         <div>
                                             @include('components.form.input', [
+                                                'label' => 'Customer Portal Password',
+                                                'name' => 'customer_password',
+                                                'type' => 'password',
+                                                'placeholder' => 'Minimum 6 characters',
+                                            ])
+                                            <small class="text-muted">Required for a new customer. Existing customer passwords are not changed.</small>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-xl-4 col-lg-6">
+                                        <div>
+                                            @include('components.form.input', [
                                                 'label' => 'Last Name',
                                                 'name' => 'last_name',
                                                 'type' => 'text',

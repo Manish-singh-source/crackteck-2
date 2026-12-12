@@ -355,6 +355,7 @@ class FrontendController extends Controller
             'last_name' => 'required|string|max:255',
             'phone' => 'required|string|max:15',
             'email' => 'required|email|max:255',
+            'customer_password' => 'nullable|string|min:6',
             'customer_type' => 'nullable',
             'source_type' => 'nullable|string',
             'amc_type' => 'required|in:remote,onsite',
@@ -404,6 +405,19 @@ class FrontendController extends Controller
             ], 422);
         }
 
+        $existingCustomer = \App\Models\Customer::where(function ($query) use ($request) {
+            $query->where('email', $request->email)
+                ->orWhere('phone', $request->phone);
+        })->first();
+
+        if (! $existingCustomer && ! $request->filled('customer_password')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please create a password to access your AMC account.',
+                'errors' => ['customer_password' => ['Password is required for a new customer.']],
+            ], 422);
+        }
+
         try {
             $result = DB::transaction(function () use ($request) {
                 // Reuse an existing customer when either the email or phone is already registered.
@@ -420,9 +434,14 @@ class FrontendController extends Controller
                         'last_name' => $request->last_name,
                         'phone' => $request->phone,
                         'email' => $request->email,
+                        'password' => $request->customer_password,
                         'customer_type' => $request->customer_type,
                         'source_type' => $request->source_type ?? 'ecommerce',
+                        'status' => 'active',
                     ]);
+                } elseif (blank($customer->password) && $request->filled('customer_password')) {
+                    $customer->password = $request->customer_password;
+                    $customer->save();
                 }
 
                 $customerAddress = null;

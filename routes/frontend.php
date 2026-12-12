@@ -24,6 +24,10 @@ Route::prefix('/website')->group(function () {
     // Route::get('/login', [FrontendAuthController::class, 'showLoginForm'])->name('login');
     Route::post('/login', [FrontendAuthController::class, 'login'])->name('frontend.login');
 
+    // Dedicated customer AMC portal login
+    Route::get('/amc-login', [FrontendAuthController::class, 'showAmcLogin'])->name('amc-login');
+    Route::post('/amc-login', [FrontendAuthController::class, 'amcLogin'])->name('amc-login.post');
+
     Route::post('/frontend-logout', [FrontendAuthController::class, 'logout'])->name('frontend.logout');
 
     // Social Login Routes (using Auth\SocialController for customer login)

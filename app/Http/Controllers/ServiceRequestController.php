@@ -108,7 +108,7 @@ class ServiceRequestController extends Controller
 
     public function create_amc()
     {
-        $amcPlans = AmcPlan::where('status', 'Active')->get();
+        $amcPlans = AmcPlan::whereIn('status', ['active', 'crm_active'])->get();
         $amcServiceOptions = $amcPlans->pluck('plan_name', 'id')->prepend('--Select AMC Service--', '');
         $productTypes = ParentCategorie::active()->orderBy('parent_categories')->get();
         $brands = Brand::where('status', '1')->orderBy('brand_title')->get();
@@ -1034,7 +1034,7 @@ class ServiceRequestController extends Controller
     public function createAmcServiceRequest()
     {
         // Get active AMC plans
-        $amcService = AmcPlan::where('status', 'active')->get(); // Get as Collection
+        $amcService = AmcPlan::whereIn('status', ['active', 'crm_active'])->get(); // CRM: public + CRM-only plans
         // Prepare options for dropdown
         $amcServiceOptions = $amcService->pluck('plan_name', 'id')->prepend('--Select AMC Service--', '');
 
@@ -1268,7 +1268,7 @@ class ServiceRequestController extends Controller
                     ->pluck('service_name', 'id', 'service_charge')
                     ->prepend('--Select Quick Service--', 0);
             } else {
-                $quickService = AmcPlan::where('status', 'active')->get(); // Collection
+                $quickService = AmcPlan::whereIn('status', ['active', 'crm_active'])->get(); // CRM: public + CRM-only plans
                 $quickServiceOptions = $quickService
                     ->pluck('plan_name', 'id', 'price')
                     ->prepend('--Select AMC Service--', 0);

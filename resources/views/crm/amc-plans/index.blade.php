@@ -24,9 +24,14 @@
                                 $statuses = [
                                     'all' => ['label' => 'All', 'icon' => 'mdi-format-list-bulleted', 'color' => ''],
                                     'active' => [
+                                        'label' => 'Publicly Active',
+                                        'icon' => 'mdi-earth',
+                                        'color' => 'text-success',
+                                    ],
+                                    'crm_active' => [
                                         'label' => 'Active',
                                         'icon' => 'mdi-check-circle-outline',
-                                        'color' => 'text-success',
+                                        'color' => 'text-info',
                                     ],
                                     'inactive' => [
                                         'label' => 'Inactive',
@@ -115,13 +120,14 @@
                                                                     <td>₹{{ $amc->total_cost }}/year</td>
                                                                     <td>
                                                                         @php
-                                                                            $status =
-                                                                                $amc->status == 'active'
-                                                                                    ? 'Active'
-                                                                                    : 'Inactive';
+                                                                            [$status, $badgeClass] = match ($amc->status) {
+                                                                                'active' => ['Publicly Active', 'bg-success-subtle text-success'],
+                                                                                'crm_active' => ['Active', 'bg-info-subtle text-info'],
+                                                                                default => ['Inactive', 'bg-danger-subtle text-danger'],
+                                                                            };
                                                                         @endphp
                                                                         <span
-                                                                            class="badge {{ $amc->status == 'active' ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }} fw-semibold">
+                                                                            class="badge {{ $badgeClass }} fw-semibold">
                                                                             {{ $status }}
                                                                         </span>
                                                                     </td>

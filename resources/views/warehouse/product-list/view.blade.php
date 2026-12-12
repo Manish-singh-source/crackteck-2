@@ -142,8 +142,7 @@
                                         <label class="fw-semibold">Company Warranty:</label>
                                         <p class="text-muted">{{ $product->company_warranty ?? 'N/A' }}</p>
                                     </div>
-                                </div>
-                            </div>
+                                </div>                            </div>
                         </div>
                     </div>
 

@@ -52,7 +52,7 @@ class QuotationController extends Controller
     {
         $leads = Lead::all();
         $quoteId = $this->generateServiceId();
-        $amcPlans = AmcPlan::where('status', 'Active')->get();
+        $amcPlans = AmcPlan::whereIn('status', ['active', 'crm_active'])->get();
 
         return view('/crm/quotation/create', compact('leads', 'quoteId', 'amcPlans'));
     }
@@ -224,7 +224,7 @@ class QuotationController extends Controller
             'amcDetail.amcPlan',
         ])->findOrFail($id);
         $leads = Lead::with('customer')->get();
-        $amcPlans = AmcPlan::where('status', 'Active')->get();
+        $amcPlans = AmcPlan::whereIn('status', ['active', 'crm_active'])->get();
 
         // dd($quotation);
         return view('/crm/quotation/edit', compact('quotation', 'leads', 'amcPlans'));

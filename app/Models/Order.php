@@ -108,6 +108,13 @@ class Order extends Model
                 $order->order_number = self::generateOrderNumber();
             }
         });
+
+        // Warranty Master: register warranties for the delivered units.
+        static::saved(function ($order) {
+            if ($order->status === self::STATUS_DELIVERED && $order->wasChanged('status')) {
+                app(\App\Services\WarrantyService::class)->createFromOrderSafely($order);
+            }
+        });
     }
 
     public static function generateOrderNumber()

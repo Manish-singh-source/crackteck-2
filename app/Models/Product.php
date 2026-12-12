@@ -53,6 +53,32 @@ class Product extends Model
         'variation_options' => 'array',
     ];
 
+    /**
+     * Pattern for Company Warranty text the Warranty Master can read:
+     * a number followed by a year or month unit, e.g. "1 year", "2 Years", "18 months", "1.5 yrs".
+     * Extra words are allowed ("1 year onsite").
+     */
+    public const WARRANTY_TEXT_PATTERN = '/(\d+(?:\.\d+)?)\s*(years?|yrs?|months?|mons?|mths?|mos?)\b/i';
+
+    /** Convert warranty text such as "2 years" or "6 months" to months. Null when not readable or zero. */
+    public static function warrantyTextToMonths(?string $text): ?int
+    {
+        if (! $text || ! preg_match(self::WARRANTY_TEXT_PATTERN, $text, $m)) {
+            return null;
+        }
+
+        $isYears = str_starts_with(strtolower($m[2]), 'y');
+        $months = (int) round((float) $m[1] * ($isYears ? 12 : 1));
+
+        return $months > 0 ? $months : null;
+    }
+
+    /** Warranty Master duration, taken from Company Warranty. */
+    public function getCompanyWarrantyMonthsAttribute(): ?int
+    {
+        return self::warrantyTextToMonths($this->company_warranty);
+    }
+
     public function brand()
     {
         return $this->belongsTo(Brand::class);

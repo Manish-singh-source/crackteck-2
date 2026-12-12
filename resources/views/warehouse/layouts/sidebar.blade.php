@@ -73,6 +73,12 @@
                     </a>
                 </li>
                 <li>
+                    <a class='tp-link' href="{{ route('warranty-master.index') }}">
+                        <i class="fas fa-shield-alt"></i>
+                        <span class="ps-1"> Warranty Master </span>
+                    </a>
+                </li>
+                <li>
                     <a class='tp-link' href="{{ route('track-product.index') }}">
                         <i class="fas fa-shipping-fast"></i>
                         <span class="ps-1">Track Product</span>

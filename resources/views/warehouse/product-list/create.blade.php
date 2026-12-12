@@ -249,11 +249,10 @@
                                                         'label' => 'Company Warranty',
                                                         'name' => 'company_warranty',
                                                         'type' => 'text',
-                                                        'placeholder' => 'Enter Company Warranty',
+                                                        'placeholder' => 'e.g. 1 year or 6 months (used by Warranty Master)',
                                                     ])
                                                 </div>
-                                            </div>
-                                        </div>
+                                            </div>                                        </div>
                                     </div>
 
                                 </div>

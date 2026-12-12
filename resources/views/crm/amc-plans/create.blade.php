@@ -403,7 +403,8 @@
                                                     'options' => [
                                                         '' => '--Select--',
                                                         'inactive' => 'Inactive',
-                                                        'active' => 'Active',
+                                                        'crm_active' => 'Active',
+                                                        'active' => 'Publicly Active',
                                                     ],
                                                     'value' => old('status', 'active'),
                                                 ])

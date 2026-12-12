@@ -13,6 +13,7 @@ class ScrapItem extends Model
     protected $fillable = [
         'product_id',
         'product_serial_id',
+        'warranty_claim_id',
         'serial_number',
         'product_name',
         'product_sku',
@@ -36,5 +37,18 @@ class ScrapItem extends Model
     public function productSerial()
     {
         return $this->belongsTo(ProductSerial::class);
+    }
+
+    /** Set when the unit was scrapped from a warranty claim (customer got a replacement). */
+    public function warrantyClaim()
+    {
+        return $this->belongsTo(WarrantyClaim::class);
+    }
+
+    /** Serial to show: the stored one, else the stock serial. */
+    public function getDisplaySerialAttribute(): ?string
+    {
+        return $this->serial_number
+            ?: ($this->productSerial ? ($this->productSerial->manual_serial ?: $this->productSerial->auto_generated_serial) : null);
     }
 }

@@ -56,7 +56,7 @@ class AmcController extends Controller
             'pay_terms' => 'nullable|in:full_payment,installments',
             'tandc' => 'nullable|string|max:255',
             'replacement_policy' => 'nullable|string|max:255',
-            'status' => 'required|in:active,inactive',
+            'status' => 'required|in:active,crm_active,inactive',
         ];
 
         // If support_type is remote or both, require pricing fields
@@ -148,11 +148,11 @@ class AmcController extends Controller
             'description' => 'nullable|string|max:255',
             'duration' => 'required|numeric|min:1',
             'total_visits' => 'required|numeric|min:1',
-            'pay_terms' => 'required|string|max:255',
+            'pay_terms' => 'nullable|in:full_payment,installments',
             'support_type' => 'required|string|max:255',
             'tandc' => 'nullable|string|max:255',
             'replacement_policy' => 'nullable|string|max:255',
-            'status' => 'required|in:active,inactive',
+            'status' => 'required|in:active,crm_active,inactive',
         ];
 
         // If support_type is remote or both, require pricing fields
@@ -189,7 +189,7 @@ class AmcController extends Controller
                 $amc->plan_cost = 0;
                 $amc->tax = 0;
                 $amc->total_cost = 0;
-                $amc->pay_terms = null;
+                $amc->pay_terms = 'full_payment'; // column is NOT NULL
             }
             
             $amc->support_type = $request->support_type;

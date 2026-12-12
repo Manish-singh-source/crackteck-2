@@ -16,12 +16,21 @@ class ScrapItemController extends Controller
 
     public function index()
     {
-        $scrapItems = ScrapItem::with(['product', 'productSerial'])
+        $scrapItems = ScrapItem::with(['product.brand', 'product.parentCategorie', 'productSerial', 'warrantyClaim.warranty'])
             ->orderBy('created_at', 'desc')
             ->get();
-        // dd($scrapItems);
 
-        return view('/warehouse/scrap-items/index', compact('scrapItems'));
+        // quantity_scrapped is a string column; each row is normally 1 unit
+        $units = fn ($items) => $items->sum(fn ($i) => max(1, (int) $i->quantity_scrapped));
+        $fromWarranty = $scrapItems->whereNotNull('warranty_claim_id');
+        $totals = [
+            'all' => $units($scrapItems),
+            'warranty' => $units($fromWarranty),
+            'stock' => $units($scrapItems->whereNull('warranty_claim_id')),
+            'this_month' => $units($scrapItems->filter(fn ($i) => $i->scrapped_at && \Illuminate\Support\Carbon::parse($i->scrapped_at)->isCurrentMonth())),
+        ];
+
+        return view('/warehouse/scrap-items/index', compact('scrapItems', 'totals'));
     }
 
     public function addToScrap(Request $request)
@@ -137,9 +146,18 @@ class ScrapItemController extends Controller
             DB::beginTransaction();
 
             $scrapItem = ScrapItem::find($id);
+
+            // A unit scrapped from a warranty claim was already replaced for the customer;
+            // putting it back into stock would count it twice.
+            if ($scrapItem && $scrapItem->warranty_claim_id) {
+                DB::rollback();
+
+                return redirect()->back()->with('error', 'This unit was scrapped from a warranty claim and replaced. It cannot be restored to stock.');
+            }
+
             if ($scrapItem) {
                 // Update product serial status
-                $scrapItem->productSerial->update(['status' => 'active']);
+                $scrapItem->productSerial?->update(['status' => 'active']);
 
                 // Increase product quantity
                 if ($scrapItem->product) {

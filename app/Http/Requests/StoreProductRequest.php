@@ -39,7 +39,7 @@ class StoreProductRequest extends FormRequest
             'full_description' => 'nullable|string',
             'technical_specification' => 'nullable|string',
             'brand_warranty' => 'nullable|string|max:255',
-            'company_warranty' => 'nullable|string|max:255',
+            'company_warranty' => ['nullable', 'string', 'max:255', 'regex:'.\App\Models\Product::WARRANTY_TEXT_PATTERN],
 
             'weight' => 'required|string|max:255',
             'dimensions' => 'nullable|string|max:255',
@@ -96,6 +96,7 @@ class StoreProductRequest extends FormRequest
             'technical_specification.string' => 'Technical specification must be valid text.',
             'brand_warranty.max' => 'Brand warranty may not be greater than 255 characters.',
             'company_warranty.max' => 'Company warranty may not be greater than 255 characters.',
+            'company_warranty.regex' => 'Company warranty must include a duration like "1 year", "2 years" or "6 months". It is used by Warranty Master.',
             'weight.required' => 'Weight is required.',
             'weight.max' => 'Weight may not be greater than 255 characters.',
             'dimensions.max' => 'Dimensions may not be greater than 255 characters.',

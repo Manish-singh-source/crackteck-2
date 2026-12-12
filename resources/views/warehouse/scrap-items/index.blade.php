@@ -25,6 +25,33 @@
                 </div>
             </div>
 
+            @include('warehouse.warranty-master._alerts')
+
+            {{-- Totals --}}
+            <div class="row">
+                @foreach ([
+                    ['label' => 'Total Scrap Items', 'value' => $totals['all'], 'icon' => 'mdi-delete-variant', 'color' => 'danger'],
+                    ['label' => 'From Warranty Claims', 'value' => $totals['warranty'], 'icon' => 'mdi-shield-refresh-outline', 'color' => 'primary'],
+                    ['label' => 'From Stock', 'value' => $totals['stock'], 'icon' => 'mdi-package-variant-closed', 'color' => 'warning'],
+                    ['label' => 'Scrapped This Month', 'value' => $totals['this_month'], 'icon' => 'mdi-calendar-month-outline', 'color' => 'info'],
+                ] as $stat)
+                    <div class="col-sm-6 col-xl-3">
+                        <div class="card">
+                            <div class="card-body d-flex align-items-center gap-3">
+                                <div class="rounded bg-{{ $stat['color'] }}-subtle d-flex align-items-center justify-content-center"
+                                    style="width: 48px; height: 48px;">
+                                    <i class="mdi {{ $stat['icon'] }} fs-24 text-{{ $stat['color'] }}"></i>
+                                </div>
+                                <div>
+                                    <div class="text-muted fs-13">{{ $stat['label'] }}</div>
+                                    <div class="fs-22 fw-semibold">{{ $stat['value'] }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
             <div class="row">
                 <div class="col-12">
                     <div class="card">
@@ -102,17 +129,41 @@
                                                                             {{ $scrapItem->product->brand->name ?? 'N/A' }}
                                                                         </div>
                                                                     </td>
-                                                                    <td>{{ $scrapItem->reason_for_scrap }}</td>
+                                                                    <td>
+                                                                        {{ $scrapItem->reason_for_scrap }}
+                                                                        @if ($scrapItem->warrantyClaim)
+                                                                            <div class="mt-1">
+                                                                                <span class="badge bg-primary-subtle text-primary">Warranty claim</span>
+                                                                                @if ($scrapItem->warrantyClaim->warranty)
+                                                                                    <a href="{{ route('warranty-master.show', $scrapItem->warrantyClaim->warranty_id) }}" class="fs-12">
+                                                                                        {{ $scrapItem->warrantyClaim->claim_number }}
+                                                                                    </a>
+                                                                                @endif
+                                                                            </div>
+                                                                            <div class="fs-12 text-muted">Replaced with {{ $scrapItem->warrantyClaim->new_serial_number ?? '-' }}</div>
+                                                                        @else
+                                                                            <div class="mt-1"><span class="badge bg-warning-subtle text-warning">Stock</span></div>
+                                                                        @endif
+                                                                    </td>
                                                                     <td>{{ $scrapItem->product->model_no ?? 'N/A' }}</td>
-                                                                    <td>{{ $scrapItem->productSerial->auto_generated_serial }}
+                                                                    <td>{{ $scrapItem->display_serial ?? 'N/A' }}
+                                                                        @if ($scrapItem->scrapped_at)
+                                                                            <div class="fs-12 text-muted">{{ \Illuminate\Support\Carbon::parse($scrapItem->scrapped_at)->format('d M Y') }}</div>
+                                                                        @endif
                                                                     </td>
                                                                     <td>
-                                                                        <form action="{{ route('scrap-items.remove-from-scrap', $scrapItem->id) }}" method="POST">
-                                                                            @csrf
-                                                                            <button type="submit" class="btn btn-icon btn-sm bg-success-subtle">
-                                                                                <i class="mdi mdi-restore fs-14 text-success"></i>
-                                                                            </button>
-                                                                        </form>
+                                                                        @if ($scrapItem->warranty_claim_id)
+                                                                            <span class="text-muted fs-12" title="Replaced for the customer, cannot go back to stock">
+                                                                                <i class="mdi mdi-lock-outline"></i> Replaced
+                                                                            </span>
+                                                                        @else
+                                                                            <form action="{{ route('scrap-items.remove-from-scrap', $scrapItem->id) }}" method="POST">
+                                                                                @csrf
+                                                                                <button type="submit" class="btn btn-icon btn-sm bg-success-subtle" title="Restore to stock">
+                                                                                    <i class="mdi mdi-restore fs-14 text-success"></i>
+                                                                                </button>
+                                                                            </form>
+                                                                        @endif
                                                                     </td>
                                                                 </tr>
                                                             @empty

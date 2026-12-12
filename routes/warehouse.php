@@ -9,6 +9,7 @@ use App\Http\Controllers\TrackProductController;
 use App\Http\Controllers\VendorController;
 use App\Http\Controllers\VendorPurchaseBillController;
 use App\Http\Controllers\Warehouse\ScrapItemController;
+use App\Http\Controllers\Warehouse\WarrantyController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WarehouseDashboardController;
 use App\Http\Controllers\WarehouseRackController;
@@ -136,6 +137,24 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::post('/add-to-scrap', 'addToScrap')->name('scrap-items.add-to-scrap');
         // Remove from Scrap
         Route::post('/remove-from-scrap/{id}', 'removeFromScrap')->name('scrap-items.remove-from-scrap');
+    });
+
+    // ------------------------------------------------------------ Warranty Master -------------------------------------------------------------
+    Route::controller(WarrantyController::class)->prefix('/warranty-master')->group(function () {
+        Route::get('/', 'index')->name('warranty-master.index');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('warranty-master.show');
+        // Printable barcode label of the unit's current serial
+        Route::get('/{id}/barcode', 'barcodeLabel')->whereNumber('id')->name('warranty-master.barcode');
+        Route::post('/{id}/serial', 'updateSerial')->whereNumber('id')->name('warranty-master.serial');
+        // Customer sends the unit to the service center
+        Route::post('/{id}/claims', 'storeClaim')->whereNumber('id')->name('warranty-master.claims.store');
+        // Unit sent to a service center for repair (starts the repair / changes the center)
+        Route::post('/claims/{claimId}/service-center', 'updateServiceCenter')->whereNumber('claimId')->name('warranty-master.claims.service-center');
+        Route::post('/claims/{claimId}/status', 'updateClaimStatus')->whereNumber('claimId')->name('warranty-master.claims.status');
+        // Repair done: new serial number, warranty keeps its end date
+        // Cannot be repaired: damaged unit goes to Scrap Items, customer gets a replacement
+        Route::post('/claims/{claimId}/scrap-replace', 'scrapAndReplace')->whereNumber('claimId')->name('warranty-master.claims.scrap-replace');
+        Route::post('/claims/{claimId}/repair', 'completeRepair')->whereNumber('claimId')->name('warranty-master.claims.repair');
     });
 
     // ------------------------------------------------------------ Track Product List -------------------------------------------------------------

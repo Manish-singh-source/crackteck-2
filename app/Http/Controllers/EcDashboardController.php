@@ -171,16 +171,32 @@ class EcDashboardController extends Controller
 
         $trendSeries = $this->buildSparklineSeries($filters, 7);
 
-        return [
-            'cards' => [
-                $this->summaryCard('revenue', 'Total Revenue', $currentRevenue, 'currency', $this->percentChange($currentRevenue, $previousRevenue), 'fa-solid fa-wallet', $trendSeries['revenue']),
-                $this->summaryCard('orders', 'Total Orders', $currentOrderCount, 'number', $this->percentChange($currentOrderCount, $previousOrderCount), 'fa-solid fa-bag-shopping', $trendSeries['orders']),
-                $this->summaryCard('customers', 'Total Customers', $totalCustomers, 'number', $this->percentChange($newCustomersCurrent, $newCustomersPrevious), 'fa-solid fa-users', $trendSeries['customers']),
-                $this->summaryCard('products', 'Total Products', $productCount, 'number', 0, 'fa-solid fa-box-open', $trendSeries['products']),
-                $this->summaryCard('pending', 'Pending Orders', $pendingOrders, 'number', 0, 'fa-solid fa-hourglass-half', $trendSeries['pending']),
-                $this->summaryCard('delivered', 'Delivered Orders', $deliveredOrders, 'number', $this->percentChange($deliveredOrders, $previousDelivered), 'fa-solid fa-truck-fast', $trendSeries['delivered']),
-            ],
+        // Where each card leads when clicked (orders keep the dashboard's date range).
+        $range = ['date_from' => $filters['start']->toDateString(), 'date_to' => $filters['end']->toDateString()];
+        $links = [
+            'revenue' => route('order.index', $range),
+            'orders' => route('order.index', $range),
+            'customers' => route('ec.customer.index'),
+            'products' => route('ec.product.index'),
+            'pending' => route('order.index', ['status' => 'pending'] + $range),
+            'delivered' => route('order.index', ['status' => 'delivered'] + $range),
         ];
+
+        $cards = [
+            $this->summaryCard('revenue', 'Total Revenue', $currentRevenue, 'currency', $this->percentChange($currentRevenue, $previousRevenue), 'fa-solid fa-wallet', $trendSeries['revenue']),
+            $this->summaryCard('orders', 'Total Orders', $currentOrderCount, 'number', $this->percentChange($currentOrderCount, $previousOrderCount), 'fa-solid fa-bag-shopping', $trendSeries['orders']),
+            $this->summaryCard('customers', 'Total Customers', $totalCustomers, 'number', $this->percentChange($newCustomersCurrent, $newCustomersPrevious), 'fa-solid fa-users', $trendSeries['customers']),
+            $this->summaryCard('products', 'Total Products', $productCount, 'number', 0, 'fa-solid fa-box-open', $trendSeries['products']),
+            $this->summaryCard('pending', 'Pending Orders', $pendingOrders, 'number', 0, 'fa-solid fa-hourglass-half', $trendSeries['pending']),
+            $this->summaryCard('delivered', 'Delivered Orders', $deliveredOrders, 'number', $this->percentChange($deliveredOrders, $previousDelivered), 'fa-solid fa-truck-fast', $trendSeries['delivered']),
+        ];
+
+        foreach ($cards as &$card) {
+            $card['url'] = $links[$card['key']] ?? null;
+        }
+        unset($card);
+
+        return ['cards' => $cards];
     }
 
     private function summaryCard(string $key, string $label, float|int $value, string $format, float $change, string $icon, array $trend): array

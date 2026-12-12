@@ -442,6 +442,9 @@
     .section-heading h5 { color: #10243d; font-weight: 700; }
     .eyebrow { color: #1e7bff; }
     .stat-card { position: relative; overflow: hidden; min-height: 190px; }
+    .stat-card-link { display: block; height: 100%; color: inherit; text-decoration: none; }
+    .stat-card-link .stat-card { transition: transform .15s ease, box-shadow .15s ease; cursor: pointer; }
+    .stat-card-link:hover .stat-card, .stat-card-link:focus-visible .stat-card { transform: translateY(-3px); box-shadow: 0 18px 42px rgba(17, 33, 58, .14); }
     .stat-icon { width: 54px; height: 54px; border-radius: 18px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.15rem; margin-bottom: 1rem; }
     .stat-label { display: block; color: #68798f; font-size: .9rem; margin-bottom: .3rem; }
     .stat-value { font-size: 1.75rem; font-weight: 700; color: #10243d; }
@@ -547,6 +550,7 @@
 
         grid.innerHTML = cards.map(card => `
             <div class="col-sm-6 col-xl-4 col-xxl-4">
+                ${card.url ? `<a href="${card.url}" class="stat-card-link" title="View ${card.label}">` : ''}
                 <div class="dashboard-card stat-card h-100">
                     <div class="stat-icon bg-${card.direction === 'up' ? 'success' : 'danger'}-subtle text-${card.direction === 'up' ? 'success' : 'danger'}">
                         <i class="${card.icon}"></i>
@@ -563,6 +567,7 @@
                         <div class="sparkline" id="spark-${card.key}"></div>
                     </div>
                 </div>
+                ${card.url ? '</a>' : ''}
             </div>
         `).join('');
 

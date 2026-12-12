@@ -19,6 +19,9 @@
             .metric-card .metric-trend.up { background: rgba(33, 150, 83, .12); color: #157347; }
             .metric-card .metric-trend.down { background: rgba(220, 53, 69, .12); color: #b02a37; }
             .metric-card .metric-trend.neutral { background: rgba(13, 110, 253, .08); color: #375a7f; }
+            .metric-card-link { display: block; height: 100%; color: inherit; text-decoration: none; }
+            .metric-card-link .metric-card { height: 100%; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
+            .metric-card-link:hover .metric-card, .metric-card-link:focus-visible .metric-card { transform: translateY(-3px); box-shadow: 0 18px 42px rgba(16, 34, 60, .14); }
             .overview-card { border-radius: 22px; background: #fff; padding: 1.15rem; min-height: 100%; }
             .overview-meta { color: #637588; font-size: .82rem; text-transform: uppercase; letter-spacing: .08em; }
             .overview-value { font-size: 1.6rem; font-weight: 700; color: #0f253d; }
@@ -145,7 +148,7 @@ window.warehouseDashboardConfig = {
     const summaryTone = { primary: '#1e7bff', info: '#00a6fb', warning: '#f39c12', danger: '#e74c3c', secondary: '#6c7ae0', success: '#16a34a' };
     const renderSummaryCards = (cards) => {
         const shell = document.getElementById('summaryCards');
-        shell.innerHTML = cards.map((card) => `<div class="col-md-6 col-xl-4"><div class="metric-card card"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-4"><div><div class="metric-label mb-2">${escapeHtml(card.label)}</div><div class="metric-value">${valueLabel(card.value, card.type)}</div></div><span class="metric-icon" style="background:${summaryTone[card.tone]}1A; color:${summaryTone[card.tone]};"><i class="${card.icon}"></i></span></div><div class="d-flex justify-content-between align-items-center"><span class="metric-trend ${card.trend.direction}">${card.trend.direction === 'down' ? '' : '+'}${card.trend.percentage}%</span><span class="small text-muted">vs previous window</span></div><div class="mt-3" id="spark-${card.key}"></div></div></div></div>`).join('');
+        shell.innerHTML = cards.map((card) => `<div class="col-md-6 col-xl-4">${card.url ? `<a href="${escapeHtml(card.url)}" class="metric-card-link" title="View ${escapeHtml(card.label)}">` : ''}<div class="metric-card card"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-4"><div><div class="metric-label mb-2">${escapeHtml(card.label)}</div><div class="metric-value">${valueLabel(card.value, card.type)}</div></div><span class="metric-icon" style="background:${summaryTone[card.tone]}1A; color:${summaryTone[card.tone]};"><i class="${card.icon}"></i></span></div><div class="d-flex justify-content-between align-items-center"><span class="metric-trend ${card.trend.direction}">${card.trend.direction === 'down' ? '' : '+'}${card.trend.percentage}%</span><span class="small text-muted">vs previous window</span></div><div class="mt-3" id="spark-${card.key}"></div></div></div>${card.url ? '</a>' : ''}</div>`).join('');
         cards.forEach((card) => upsertChart(`spark-${card.key}`, { chart: { type: 'area', height: 70, sparkline: { enabled: true }, toolbar: { show: false } }, stroke: { curve: 'smooth', width: 2 }, fill: { opacity: .2 }, colors: [summaryTone[card.tone] || '#1e7bff'], series: [{ data: card.sparkline || [] }], tooltip: { enabled: false } }));
     };
 

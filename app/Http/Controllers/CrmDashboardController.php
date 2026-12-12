@@ -83,6 +83,7 @@ class CrmDashboardController extends Controller
                 'tone' => $definition['tone'],
                 'trend' => $this->trend($current, $previous),
                 'sparkline' => [$previous, $current],
+                'url' => $this->cardUrl($key),
             ];
         }
 
@@ -105,6 +106,29 @@ class CrmDashboardController extends Controller
             'summary_cards' => $summary,
             'sections' => $sections,
         ];
+    }
+
+    /** List page each summary card opens when clicked. */
+    private function cardUrl(string $key): ?string
+    {
+        $routes = [
+            'customers' => 'customer.index',
+            'staffs' => 'staff.index',
+            'leads' => 'leads.index',
+            'quotations' => 'quotation.index',
+            'amc_plans' => 'amc-plans.index',
+            'amcs' => 'amcs-lists.index',
+            'service_requests' => 'service-request.index',
+            'service_request_products' => 'service-request.index',
+            'case_transfer_requests' => 'case-transfer.index',
+            'service_request_product_pickups' => 'pickup-requests.index',
+            'field_issues' => 'field-issues.index',
+            'service_request_product_request_parts' => 'spare-parts-requests.index',
+        ];
+
+        $name = $routes[$key] ?? null;
+
+        return $name && \Illuminate\Support\Facades\Route::has($name) ? route($name) : null;
     }
 
     private function definitions(): array

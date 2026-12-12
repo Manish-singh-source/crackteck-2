@@ -9,6 +9,9 @@
             .crm-hero { border-radius: 28px; background: radial-gradient(circle at top left, #0d3b66, #102a43 52%, #081522 100%); color: #fff; padding: 2rem; overflow: hidden; position: relative; }
             .crm-hero::after { content: ''; position: absolute; right: -60px; bottom: -80px; width: 260px; height: 260px; border-radius: 50%; background: rgba(255,255,255,.08); }
             .metric-card { min-height: 190px; overflow: hidden; }
+            .metric-card-link { display: block; height: 100%; color: inherit; text-decoration: none; }
+            .metric-card-link .metric-card { height: 100%; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
+            .metric-card-link:hover .metric-card, .metric-card-link:focus-visible .metric-card { transform: translateY(-3px); box-shadow: 0 18px 42px rgba(17, 33, 58, .14); }
             .metric-icon { width: 54px; height: 54px; border-radius: 18px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.25rem; }
             .metric-value { font-size: 1.85rem; font-weight: 700; color: #10243d; }
             .metric-label { color: #68798f; font-size: .92rem; }
@@ -155,7 +158,7 @@ window.crmDashboardConfig = {
     }
 
     function renderSummary(cards) {
-        document.getElementById('summaryCards').innerHTML = cards.map((card) => `<div class="col-md-6 col-xl-4"><div class="metric-card card"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-4"><div><div class="metric-label mb-2">${esc(card.label)}</div><div class="metric-value">${num(card.value)}</div></div><span class="metric-icon" style="background:${tones[card.tone]}1A;color:${tones[card.tone]};"><i class="${card.icon}"></i></span></div><div class="d-flex justify-content-between align-items-center"><span class="metric-trend ${card.trend.direction}">${card.trend.direction === 'down' ? '' : '+'}${card.trend.percentage}%</span><span class="small text-muted">vs previous window</span></div><div class="mt-3" id="spark-${card.key}"></div></div></div></div>`).join('');
+        document.getElementById('summaryCards').innerHTML = cards.map((card) => `<div class="col-md-6 col-xl-4">${card.url ? `<a href="${esc(card.url)}" class="metric-card-link" title="View ${esc(card.label)}">` : ''}<div class="metric-card card"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-4"><div><div class="metric-label mb-2">${esc(card.label)}</div><div class="metric-value">${num(card.value)}</div></div><span class="metric-icon" style="background:${tones[card.tone]}1A;color:${tones[card.tone]};"><i class="${card.icon}"></i></span></div><div class="d-flex justify-content-between align-items-center"><span class="metric-trend ${card.trend.direction}">${card.trend.direction === 'down' ? '' : '+'}${card.trend.percentage}%</span><span class="small text-muted">vs previous window</span></div><div class="mt-3" id="spark-${card.key}"></div></div></div>${card.url ? '</a>' : ''}</div>`).join('');
         cards.forEach((card) => upsertChart(`spark-${card.key}`, { chart: { type: 'area', height: 70, sparkline: { enabled: true }, toolbar: { show: false } }, stroke: { curve: 'smooth', width: 2 }, fill: { opacity: .2 }, colors: [tones[card.tone] || '#1e7bff'], series: [{ data: card.sparkline || [] }], tooltip: { enabled: false } }));
     }
 

@@ -863,6 +863,12 @@
                                 placeholder="Email Address" required>
                             <div class="invalid-feedback" id="email-error" style="display: none;"></div>
                         </div>
+                        <div class="col-md-6">
+                            <label for="customer_password" class="form-label">AMC Account Password</label>
+                            <input type="password" class="form-control form-control-lg" id="customer_password"
+                                name="customer_password" placeholder="Minimum 6 characters" minlength="6">
+                            <small class="text-muted">Required for a new customer. Use it later at the AMC login page.</small>
+                        </div>
                         <input type="hidden" id="customer_type" name="customer_type" value="both">
                     </div>
                     <div class="alert alert-info mt-3" id="login-notice" style="display: none;">

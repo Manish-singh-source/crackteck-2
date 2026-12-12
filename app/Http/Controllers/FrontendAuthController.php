@@ -195,6 +195,32 @@ class FrontendAuthController extends Controller
         return redirect()->intended('/');
     }
 
+    public function showAmcLogin()
+    {
+        return view('frontend.auth.amc-login');
+    }
+
+    public function amcLogin(Request $request)
+    {
+        $credentials = $request->validate([
+            'email' => 'required|email',
+            'password' => 'required|string',
+        ]);
+
+        $customer = Customer::where('email', $credentials['email'])->first();
+
+        if (! $customer || ! $customer->password || ! Hash::check($credentials['password'], $customer->password)) {
+            return back()->withErrors([
+                'email' => 'The email or password is incorrect.',
+            ])->withInput($request->only('email'));
+        }
+
+        Auth::guard('customer_web')->login($customer);
+        $request->session()->regenerate();
+
+        return redirect()->route('my-account-amc');
+    }
+
     public function logout(Request $request)
     {
         Auth::logout();

@@ -275,75 +275,74 @@
                                                 <tr>
                                                     <th>#</th>
                                                     <th>Engineer Name</th>
-                                                    <th>Visit/Remote Support Date</th>
-                                                    <th>Issue Type</th>
+                                                    <th>Assigned On</th>
+                                                    <th>Visit Date</th>
+                                                    <th>Work Progress</th>
+                                                    <th>Remarks</th>
                                                     <th>Report</th>
-                                                    <th>Status</th>
-                                                    {{-- <th>Action </th> --}}
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 @foreach ($amcService->amcScheduleMeetings as $index => $meeting)
                                                     @php
-                                                        $meetingStatusClass = match ($meeting->status) {
-                                                            'Pending' => 'badge bg-warning text-dark',
-                                                            'Completed' => 'badge bg-success',
-                                                            'Cancelled' => 'badge bg-danger',
-                                                            'In Progress' => 'badge bg-info',
+                                                        $meetingStatus = strtolower((string) $meeting->status);
+                                                        $meetingStatusClass = match ($meetingStatus) {
+                                                            'pending' => 'badge bg-warning text-dark',
+                                                            'completed' => 'badge bg-success',
+                                                            'cancelled' => 'badge bg-danger',
+                                                            'in progress', 'in_progress' => 'badge bg-info',
                                                             default => 'badge bg-secondary',
                                                         };
                                                     @endphp
-                                                    {{-- @if ($meeting->status != 'pending') --}}
-                                                    @if ($meeting->status == 'completed')
-                                                        <tr>
-                                                            <td>{{ $index + 1 }}</td>
-                                                            <td>
-                                                                @if (empty($meeting->activeAssignment))
-                                                                    {{ $meeting->remoteSupportJob->engineer->first_name ?? 'N/A' }}
-                                                                @else
-                                                                    {{ $meeting->activeAssignment->engineer->first_name ?? 'N/A' }}
+                                                    <tr>
+                                                        <td>{{ $index + 1 }}</td>
+                                                        <td>
+                                                            @if (empty($meeting->activeAssignment))
+                                                                {{ $meeting->remoteSupportJob->engineer->first_name ?? 'N/A' }}
+                                                                @if ($meeting->remoteSupportJob && $meeting->remoteSupportJob->engineer)
+                                                                    {{ $meeting->remoteSupportJob->engineer->last_name ?? '' }}
                                                                 @endif
-                                                            </td>
-                                                            <td>{{ $meeting->scheduled_at ? \Carbon\Carbon::parse($meeting->scheduled_at)->format('d M Y') : 'N/A' }}
-                                                            </td>
-                                                            <td>Maintenance</td>
-                                                            <td>
-                                                                @if ($meeting->status == 'completed')
-                                                                    <!-- Report Button -->
-                                                                    <a href="{{ route('service-request.view-amc-service-request', $meeting->service_request_id) }}"
-                                                                        class="btn btn-sm btn-primary">
-                                                                        View Report
-                                                                    </a>
-                                                                @else
-                                                                    N/A
-                                                                @endif
-                                                            </td>
-                                                            <td>
-                                                                <span
-                                                                    class="{{ $meetingStatusClass }}">{{ $meeting->status ?? 'N/A' }}</span>
-                                                            </td>
-                                                            {{-- 
-                                                            <td>
-                                                                @if ($meeting->status == 'completed' || !$meeting->activeAssignment)
-                                                                    <button class="btn btn-sm btn-primary"
-                                                                        data-bs-toggle="modal"
-                                                                        data-bs-target="#rescheduleModal" disabled>
-                                                                        Re-Scheduled
-                                                                    </button>
-                                                                @else
-                                                                    <!-- Re-Scheduled Button -->
-                                                                    <button class="btn btn-sm btn-primary"
-                                                                        data-bs-toggle="modal"
-                                                                        data-bs-target="#rescheduleModal"
-                                                                        data-reschedule-id="{{ $meeting->id }}"
-                                                                        data-scheduled-time="{{ $meeting->scheduled_at }}">
-                                                                        Re-Scheduled
-                                                                    </button>
-                                                                @endif
-                                                            </td> 
-                                                            --}}
-                                                        </tr>
-                                                    @endif
+                                                            @else
+                                                                {{ $meeting->activeAssignment->engineer->first_name ?? 'N/A' }}
+                                                                {{ $meeting->activeAssignment->engineer->last_name ?? '' }}
+                                                            @endif
+                                                        </td>
+                                                        <td>
+                                                            {{ $meeting->activeAssignment?->assigned_at?->format('d M Y, h:i A')
+                                                                ?? ($meeting->remoteSupportJob?->assigned_at
+                                                                    ? \Carbon\Carbon::parse($meeting->remoteSupportJob->assigned_at)->format('d M Y, h:i A')
+                                                                    : null)
+                                                                ?? 'Not assigned' }}
+                                                        </td>
+                                                        <td>{{ $meeting->scheduled_at ? \Carbon\Carbon::parse($meeting->scheduled_at)->format('d M Y') : 'N/A' }}
+                                                        </td>
+                                                        <td>
+                                                            <span class="{{ $meetingStatusClass }}">{{ ucwords(str_replace('_', ' ', $meeting->status ?? 'N/A')) }}</span>
+                                                            @if ($meeting->completed_at)
+                                                                <div class="small text-muted mt-1">Completed:
+                                                                    {{ \Carbon\Carbon::parse($meeting->completed_at)->format('d M Y, h:i A') }}</div>
+                                                            @elseif ($meeting->activeAssignment?->is_approved_by_engineer)
+                                                                <div class="small text-success mt-1">Engineer accepted</div>
+                                                            @elseif ($meeting->activeAssignment)
+                                                                <div class="small text-warning mt-1">Awaiting engineer approval</div>
+                                                            @endif
+                                                            @if ($meeting->remoteSupportJob?->status)
+                                                                <div class="small text-muted mt-1">Remote support:
+                                                                    {{ ucwords(str_replace('_', ' ', $meeting->remoteSupportJob->status)) }}</div>
+                                                            @endif
+                                                        </td>
+                                                        <td>{{ $meeting->remarks ?: ($meeting->remoteSupportJob?->notes ?: 'N/A') }}</td>
+                                                        <td>
+                                                            @if ($meetingStatus === 'completed' && $meeting->service_request_id)
+                                                                <a href="{{ route('service-request.view-amc-service-request', $meeting->service_request_id) }}"
+                                                                    class="btn btn-sm btn-primary">
+                                                                    View Report
+                                                                </a>
+                                                            @else
+                                                                N/A
+                                                            @endif
+                                                        </td>
+                                                    </tr>
                                                 @endforeach
                                             </tbody>
                                         </table>

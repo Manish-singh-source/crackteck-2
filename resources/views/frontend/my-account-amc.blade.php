@@ -58,7 +58,7 @@
                     <div class="my-account-content account-dashboard">
                         <div class="d-flex justify-content-between align-items-center mb-20">
                             <h4 class="fw-semibold mb-0">AMC Service Requests</h4>
-                            <a href="{{ route('amc') }}" class="tf-btn btn-small d-inline-flex">
+                            <a href="{{ route('onsite-amc') }}" class="tf-btn btn-small d-inline-flex">
                                 <span class="text-white">New Request</span>
                             </a>
                         </div>
@@ -67,7 +67,7 @@
                             <div class="alert alert-info">
                                 <i class="fas fa-info-circle me-2"></i>
                                 You haven't submitted any AMC service requests yet.
-                                <a href="{{ route('amc') }}" class="alert-link">Submit your first request</a>
+                                <a href="{{ route('onsite-amc') }}" class="alert-link">Submit your first request</a>
                             </div>
                         @else
                             <div class="tf-order_history-table">

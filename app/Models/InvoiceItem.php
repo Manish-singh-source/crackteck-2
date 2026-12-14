@@ -12,8 +12,10 @@ class InvoiceItem extends Model
 
     protected $fillable = [
         'invoice_id',
+        'product_id',
         'item_description',
         'quantity',
+        'returned_quantity',
         'unit_price',
         'tax_rate',
         'line_total',
@@ -22,6 +24,11 @@ class InvoiceItem extends Model
     public function invoice()
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    public function product()
+    {
+        return $this->belongsTo(Product::class);
     }
 }
 

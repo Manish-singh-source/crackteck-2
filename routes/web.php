@@ -273,6 +273,14 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
         Route::get('/crm/sales-invoicing', 'index')->name('sales.index');
         // Create Sales Invoicing List Page
         Route::get('/crm/create-sales-invoicing', 'create')->name('sales.create');
+        Route::post('/crm/sales-invoicing', 'store')->name('sales.store');
+        Route::post('/crm/sales-invoicing/{id}/status', 'updateStatus')->name('sales.status');
+        Route::delete('/crm/sales-invoicing/{id}', 'destroy')->name('sales.destroy');
+        Route::get('/crm/sales-invoicing/{id}', 'show')->name('sales.show');
+        Route::get('/crm/sales-invoicing/{id}/pdf', 'downloadPdf')->name('sales.pdf');
+        Route::post('/crm/sales-invoicing/{id}/send-pdf', 'sendPdf')->name('sales.send-pdf');
+        Route::get('/crm/sales-invoicing/{id}/return', 'createReturn')->name('sales.return.create');
+        Route::post('/crm/sales-invoicing/{id}/return', 'storeReturn')->name('sales.return.store');
         // View Sales Invoicing List Page
         Route::get('/crm/view-sales-invoicing', 'view')->name('sales.view');
     });

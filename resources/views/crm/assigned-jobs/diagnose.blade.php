@@ -574,7 +574,7 @@
 
                         @if (
                             $remoteSupportJob?->diagnosis?->before_screenshots &&
-                                $remoteSupportJob?->diagnosis?->status != 'resolved' &&
+                                !in_array($remoteSupportJob?->diagnosis?->status, ['resolved', 'unresolved']) &&
                                 $remoteSupportJob?->diagnosis?->status != 'escalated')
                             <div class="col-lg-12">
                                 <div class="d-flex gap-2">
@@ -592,7 +592,7 @@
                             </div>
                         @endif
 
-                        @if ($remoteSupportJob?->diagnosis?->before_screenshots && $remoteSupportJob?->diagnosis?->status != 'resolved')
+                        @if ($remoteSupportJob?->diagnosis?->before_screenshots && !in_array($remoteSupportJob?->diagnosis?->status, ['resolved', 'unresolved']))
                             <!-- Complete Job Section -->
                             <div class="col-lg-12 job-complete-section">
                                 <div class="card">
@@ -649,7 +649,7 @@
                         @endif
 
 
-                        @if ($remoteSupportJob?->diagnosis?->status == 'resolved')
+                        @if (in_array($remoteSupportJob?->diagnosis?->status, ['resolved', 'unresolved']))
                             <!-- Action Taken Details Section -->
                             <div class="col-lg-12">
                                 <div class="card">

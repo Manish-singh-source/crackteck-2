@@ -785,6 +785,7 @@
                 <span class="icon icon-close btn-hide-popup" data-bs-dismiss="modal"></span>
                 <div class="modal-log-wrap list-file-delete">
                     <h5 class="title fw-semibold text-center">Log In</h5>
+                    <p class="text-center text-muted mb-3">AMC customers can use their registered email and password here.</p>
                     
                     <!-- Login Tabs -->
                     <ul class="nav nav-tabs justify-content-center mb-4" role="tablist">

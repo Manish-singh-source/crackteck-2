@@ -1,0 +1,12 @@
+@extends('crm/layouts/master')
+
+@section('content')
+<div class="content"><div class="container-fluid"><div class="py-3"><h4 class="fs-18 fw-semibold">Return Invoice {{ $invoice->invoice_number }}</h4></div>
+    @if($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+    <form method="POST" action="{{ route('sales.return.store', $invoice->id) }}">@csrf
+        <div class="card mb-3"><div class="card-body row g-3"><div class="col-md-4"><label class="form-label">Return Date *</label><input type="date" name="return_date" value="{{ now()->toDateString() }}" class="form-control" required></div><div class="col-md-4"><label class="form-label">Refund Method *</label><select name="refund_method" class="form-select"><option value="credit_note">Credit Note</option><option value="refund">Refund</option><option value="adjustment">Next Invoice Adjustment</option></select></div><div class="col-md-4"><label class="form-label">Reason</label><input name="reason" class="form-control"></div><div class="col-12"><label class="form-label">Notes</label><textarea name="notes" class="form-control"></textarea></div></div></div>
+        <div class="card mb-3"><div class="card-header"><h5 class="mb-0">Select Items to Return</h5></div><div class="table-responsive"><table class="table"><thead><tr><th>Item</th><th>Sold</th><th>Already Returned</th><th>Return Qty</th><th>Condition</th></tr></thead><tbody>@foreach($invoice->items as $item)@php($available = $item->quantity - $item->returned_quantity)<tr><td>{{ $item->item_description }}</td><td>{{ $item->quantity }}</td><td>{{ $item->returned_quantity }}</td><td><input type="hidden" name="items[{{ $loop->index }}][invoice_item_id]" value="{{ $item->id }}"><input type="number" name="items[{{ $loop->index }}][quantity]" min="0" max="{{ $available }}" value="0" class="form-control" {{ $available < 1 ? 'disabled' : '' }}></td><td><select name="items[{{ $loop->index }}][condition]" class="form-select" {{ $available < 1 ? 'disabled' : '' }}><option value="good">Good — add to stock</option><option value="damaged">Damaged — do not add to stock</option></select></td></tr>@endforeach</tbody></table></div></div>
+        <div class="text-end"><a href="{{ route('sales.show', $invoice->id) }}" class="btn btn-secondary">Cancel</a> <button class="btn btn-warning">Create Return & Update Stock</button></div>
+    </form>
+</div></div>
+@endsection

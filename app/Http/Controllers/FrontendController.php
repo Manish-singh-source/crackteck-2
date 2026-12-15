@@ -435,8 +435,8 @@ class FrontendController extends Controller
                         'phone' => $request->phone,
                         'email' => $request->email,
                         'password' => $request->customer_password,
-                        'customer_type' => $request->customer_type,
-                        'source_type' => $request->source_type ?? 'ecommerce',
+                        'customer_type' => $request->input('customer_type') ?: 'both',
+                        'source_type' => $request->input('source_type') ?: 'ecommerce',
                         'status' => 'active',
                     ]);
                 } elseif (blank($customer->password) && $request->filled('customer_password')) {

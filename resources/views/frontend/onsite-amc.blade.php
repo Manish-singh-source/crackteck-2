@@ -1064,9 +1064,9 @@
                                             required>
                                     </div>
                                 </div>
-                                <div class="alert alert-info mt-3" id="login-notice" style="display: block;">
+                                <div class="alert alert-info mt-3" id="mac-instruction-notice" style="display: block;">
                                     <i class="fas fa-info-circle me-2"></i>
-                                    <span id="login-notice-text">Please Refer Following Instructions to Find MAC Address of
+                                    <span id="mac-instruction-notice-text">Please Refer Following Instructions to Find MAC Address of
                                         Your System.
                                         <a href="{{ asset('assets/files/MAC Address Instructions.pdf') }}"
                                             target="_blank">Click Here</a>
@@ -1853,11 +1853,13 @@
         async function checkCustomerLogin() {
             try {
                 // const response = await fetch('/beta/api/customer/check-login', {
-                const response = await fetch('{{ route('customer.check-login') }}', {
+                const response = await fetch('{{ route('customer.check-login', [], false) }}', {
                     method: 'GET',
+                    credentials: 'same-origin',
                     headers: {
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute(
-                            'content')
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
                     }
                 });
                 const result = await response.json();
@@ -1873,7 +1875,7 @@
                     document.getElementById('last_name').value = customerData.last_name || '';
                     document.getElementById('phone').value = customerData.phone || '';
                     document.getElementById('email').value = customerData.email || '';
-                    document.getElementById('customer_type').value = customerData.customer_type || '';
+                    document.getElementById('customer_type').value = customerData.customer_type || 'both';
 
                     // Show login notice
                     document.getElementById('login-notice').style.display = 'block';
@@ -1973,12 +1975,14 @@
         async function checkEmailExists(email) {
             try {
                 // const response = await fetch('/beta/api/amc/check-email', {
-                const response = await fetch('{{ route('amc.check-email') }}', {
+                const response = await fetch('{{ route('amc.check-email', [], false) }}', {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute(
-                            'content')
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
                     },
                     body: JSON.stringify({
                         email: email
@@ -2000,7 +2004,10 @@
             try {
                 // Load device types from device_specific_diagnoses table
                 // const deviceTypesResponse = await fetch('/beta/api/amc/get-devic/e-types');
-                const deviceTypesResponse = await fetch('{{ route('amc.get-device-types') }}');
+                const deviceTypesResponse = await fetch('{{ route('amc.get-device-types', [], false) }}', {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' }
+                });
                 const deviceTypesResult = await deviceTypesResponse.json();
                 console.log('Device Types Response:', deviceTypesResult);
                 if (deviceTypesResult.success) {
@@ -2009,7 +2016,10 @@
                 }
 
                 // const plansResponse = await fetch('/beta/api/amc/plans');
-                const plansResponse = await fetch('{{ route('amc.plans') }}');
+                const plansResponse = await fetch('{{ route('amc.plans', [], false) }}', {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' }
+                });
                 const plansResult = await plansResponse.json();
                 if (plansResult.success) {
                     plansData = plansResult.data;
@@ -2491,18 +2501,35 @@
                 console.log('Submitting data:', submitData);
 
                 // const response = await fetch('/beta/api/amc/submit', {
-                const response = await fetch('{{ route('amc.submit') }}', {
+                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+                const csrfInput = document.querySelector('input[name="_token"]');
+                const csrfToken = (csrfMeta && csrfMeta.getAttribute('content')) || (csrfInput && csrfInput.value) || '';
+
+                const response = await fetch('{{ route('amc.submit', [], false) }}', {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': document
-                            .querySelector('meta[name="csrf-token"]')
-                            .getAttribute('content')
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': csrfToken
                     },
                     body: JSON.stringify(submitData)
                 });
 
-                const result = await response.json();
+                const rawText = await response.text();
+                let result;
+                try {
+                    result = rawText ? JSON.parse(rawText) : {};
+                } catch (parseErr) {
+                    console.error('Non-JSON response from server:', response.status, rawText);
+                    if (response.status === 419) {
+                        alert('Your session expired (419). Please refresh the page and submit the form again.');
+                    } else {
+                        alert(`Server returned an unexpected response (HTTP ${response.status}). Check console for details.`);
+                    }
+                    return;
+                }
 
                 console.log('Submission result:', result);
                 if (result.success) {

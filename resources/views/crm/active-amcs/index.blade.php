@@ -84,7 +84,8 @@
                                                                                 $amcType = match ($request->amc_type) {
                                                                                     'remote' => 'Remote',
                                                                                     'onsite' => 'Onsite',
-                                                                                }
+                                                                                    default  => ucfirst((string) ($request->amc_type ?? 'Onsite')),
+                                                                                };
                                                                             @endphp
                                                                             {{ $amcType }}
                                                                         </td>

@@ -10,6 +10,9 @@ Artisan::command('inspire', function () {
 
 Schedule::command('razorpay:reconcile-payments')->everyTenMinutes();
 
+// Send warranty expiry notifications daily at 9 AM
+Schedule::command('warranty:alert')->dailyAt('09:00');
+
 // Shared hosting does not provide a persistent Supervisor worker. This short-lived
 // worker is invoked by the once-per-minute scheduler cron and drains the database
 // queue without keeping the cron process alive indefinitely.

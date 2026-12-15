@@ -12,6 +12,7 @@ class QuotationProduct extends Model
 
     protected $fillable = [
         'quotation_id',
+        'audit_device_id',
         'sku',
         'quantity',
         'unit_price',
@@ -22,11 +23,45 @@ class QuotationProduct extends Model
 
         'name',
         'type',
+        'device_type',
         'model_no',
         'hsn',
+        'serial_number',
+        'os_version',
         'purchase_date',
         'brand',
         'description',
         'images',
+        'existing_issues',
+        'amc_category',
+
+        // warranty
+        'warranty_status',
+        'warranty_type',
+        'warranty_start_date',
+        'warranty_expiry_date',
+        'warranty_provider',
+        'warranty_ref_number',
+
+        // barcode
+        'barcode_value',
+        'barcode_image_url',
+        'barcode_type',
     ];
+
+    protected $casts = [
+        'purchase_date'        => 'date',
+        'warranty_start_date'  => 'date',
+        'warranty_expiry_date' => 'date',
+    ];
+
+    public function quotation()
+    {
+        return $this->belongsTo(Quotation::class);
+    }
+
+    public function auditDevice()
+    {
+        return $this->belongsTo(AuditDevice::class);
+    }
 }

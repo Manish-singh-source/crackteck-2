@@ -1752,7 +1752,9 @@
                 const result = await response.json();
 
                 if (result.success) {
-                    alert(`Success! Your service request has been submitted. Service ID: ${result.service_id}`);
+                    alert(result.lead_id
+                        ? `Success! Your onsite AMC enquiry has been submitted. Lead ID: ${result.lead_id}`
+                        : `Success! Your service request has been submitted. Service ID: ${result.service_id}`);
                     document.getElementById('requestForm').reset();
                     currentStep = 0;
                     showStep(currentStep);
@@ -2504,7 +2506,9 @@
 
                 console.log('Submission result:', result);
                 if (result.success) {
-                    alert(`Success! Your service request has been submitted. Service ID: ${result.service_id}`);
+                    alert(result.lead_id
+                        ? `Success! Your onsite AMC enquiry has been submitted. Lead ID: ${result.lead_id}`
+                        : `Success! Your service request has been submitted. Service ID: ${result.service_id}`);
 
                     // Reset form
                     document.getElementById('requestForm').reset();

@@ -86,8 +86,9 @@
                                         <div class="col-12">
                                             <div class="card shadow-none">
                                                 <div class="card-body">
+                                                    <div class="table-responsive">
                                                     <table id="responsive-datatable"
-                                                        class="table table-striped table-borderless dt-responsive nowrap">
+                                                        class="table table-striped table-borderless align-middle w-100">
                                                         <thead>
                                                             <tr>
                                                                 <th>Lead Id</th>
@@ -168,9 +169,9 @@
                                                                                     => 'bg-danger-subtle text-danger',
                                                                                 'nurture'
                                                                                     => 'bg-secondary-subtle text-secondary',
+                                                                                default
+                                                                                    => 'bg-secondary-subtle text-secondary',
                                                                             };
-                                                                        @endphp
-                                                                        @php
                                                                             $statusTypes = [
                                                                                 'new' => 'New',
                                                                                 'contacted' => 'Contacted',
@@ -184,44 +185,47 @@
 
                                                                         <span
                                                                             class="badge fw-semibold {{ $badgeClass }}">
-                                                                            {{ $statusTypes[$lead->status] }}
+                                                                            {{ $statusTypes[$lead->status] ?? ucfirst($lead->status ?? 'N/A') }}
                                                                         </span>
                                                                     </td>
-                                                                    <td>
-                                                                        <a aria-label="anchor"
-                                                                            href="{{ route('leads.view', $lead->id) }}"
-                                                                            class="btn btn-icon btn-sm bg-primary-subtle me-1"
-                                                                            data-bs-toggle="tooltip"
-                                                                            data-bs-original-title="View">
-                                                                            <i
-                                                                                class="mdi mdi-eye-outline fs-14 text-primary"></i>
-                                                                        </a>
-                                                                        <a aria-label="anchor"
-                                                                            href="{{ route('leads.edit', $lead->id) }}"
-                                                                            class="btn btn-icon btn-sm bg-warning-subtle me-1"
-                                                                            data-bs-toggle="tooltip"
-                                                                            data-bs-original-title="Edit">
-                                                                            <i
-                                                                                class="mdi mdi-pencil-outline fs-14 text-warning"></i>
-                                                                        </a>
-                                                                        <form style="display: inline-block"
-                                                                            action="{{ route('leads.delete', $lead->id) }}"
-                                                                            method="POST"
-                                                                            onsubmit="return confirm('Are you sure?')">
-                                                                            @csrf
-                                                                            @method('DELETE')
-                                                                            <button type="submit"
-                                                                                class="btn btn-icon btn-sm bg-danger-subtle delete-row"
+                                                                    <td class="text-nowrap">
+                                                                        <div class="d-inline-flex align-items-center gap-1">
+                                                                            <a aria-label="anchor"
+                                                                                href="{{ route('leads.view', $lead->id) }}"
+                                                                                class="btn btn-icon btn-sm bg-primary-subtle"
                                                                                 data-bs-toggle="tooltip"
-                                                                                data-bs-original-title="Delete"><i
-                                                                                    class="mdi mdi-delete fs-14 text-danger"></i>
-                                                                            </button>
-                                                                        </form>
+                                                                                data-bs-original-title="View">
+                                                                                <i
+                                                                                    class="mdi mdi-eye-outline fs-14 text-primary"></i>
+                                                                            </a>
+                                                                            <a aria-label="anchor"
+                                                                                href="{{ route('leads.edit', $lead->id) }}"
+                                                                                class="btn btn-icon btn-sm bg-warning-subtle"
+                                                                                data-bs-toggle="tooltip"
+                                                                                data-bs-original-title="Edit">
+                                                                                <i
+                                                                                    class="mdi mdi-pencil-outline fs-14 text-warning"></i>
+                                                                            </a>
+                                                                            <form class="d-inline"
+                                                                                action="{{ route('leads.delete', $lead->id) }}"
+                                                                                method="POST"
+                                                                                onsubmit="return confirm('Are you sure?')">
+                                                                                @csrf
+                                                                                @method('DELETE')
+                                                                                <button type="submit"
+                                                                                    class="btn btn-icon btn-sm bg-danger-subtle delete-row"
+                                                                                    data-bs-toggle="tooltip"
+                                                                                    data-bs-original-title="Delete"><i
+                                                                                        class="mdi mdi-delete fs-14 text-danger"></i>
+                                                                                </button>
+                                                                            </form>
+                                                                        </div>
                                                                     </td>
                                                                 </tr>
                                                             @endforeach
                                                         </tbody>
                                                     </table>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>

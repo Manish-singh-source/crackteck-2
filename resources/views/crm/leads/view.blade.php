@@ -42,6 +42,57 @@
             <div class="row pt-3">
                 <div class="col mx-auto">
 
+                    @if (session('success'))
+                        <div class="alert alert-success alert-dismissible fade show" role="alert">
+                            {{ session('success') }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    @endif
+                    @if (session('error'))
+                        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                            {{ session('error') }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    @endif
+                    @if (isset($errors) && $errors->any())
+                        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                            <ul class="mb-0">
+                                @foreach ($errors->all() as $error)
+                                    <li>{{ $error }}</li>
+                                @endforeach
+                            </ul>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    @endif
+
+                    {{-- Lead & audit quick actions --}}
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="{{ route('audit.create') }}?lead_id={{ $lead->id }}" class="btn btn-warning btn-sm">
+                                <i class="fas fa-clipboard-list me-1"></i> Assign Audit
+                            </a>
+                            <a href="{{ route('audit.index') }}" class="btn btn-outline-secondary btn-sm">
+                                <i class="fas fa-list me-1"></i> All Audits
+                            </a>
+                            @if ($lead->amc_id)
+                                <a href="{{ route('amcs-request.view', $lead->amc_id) }}" class="btn btn-success btn-sm">
+                                    <i class="mdi mdi-shield-check me-1"></i> View AMC
+                                </a>
+                            @endif
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#assignLeadModal">
+                                <i class="mdi mdi-account-plus me-1"></i> Assign
+                            </button>
+                            <button type="button" class="btn btn-info btn-sm text-white" data-bs-toggle="modal" data-bs-target="#changeStatusModal">
+                                <i class="mdi mdi-swap-horizontal me-1"></i> Change Status
+                            </button>
+                            <a href="{{ route('leads.edit', $lead->id) }}" class="btn btn-outline-primary btn-sm">
+                                <i class="mdi mdi-pencil me-1"></i> Edit Lead
+                            </a>
+                        </div>
+                    </div>
+
                     <div class="card">
                         <div class="card-header border-bottom-dashed">
                             <div class="d-flex">
@@ -50,6 +101,12 @@
                                 </h5>
                             </div>
                         </div>
+
+                        @php
+                            $leadNotes = is_string($lead->notes) ? json_decode($lead->notes, true) : null;
+                            $isWebsiteOnsiteAmc = is_array($leadNotes) && ($leadNotes['source'] ?? null) === 'website_onsite_amc';
+                            $isStructuredLead = is_array($leadNotes) && isset($leadNotes['lead_category']);
+                        @endphp
 
                         <div class="card-body">
                             <div class="row">
@@ -215,14 +272,18 @@
                                             <span class="fw-semibold text-break">Budget Range :
                                             </span>
                                             <span>
-                                                {{ $lead->budget_range }}
+                                                {{ $lead->budget_range ?? 'N/A' }}
                                             </span>
                                         </li>
                                         <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                            <span class="fw-semibold text-break">Notes :
+                                            <span class="fw-semibold text-break">Assigned Sales Person :
                                             </span>
                                             <span>
-                                                {{ $lead->notes }}
+                                                @if ($lead->staff)
+                                                    {{ $lead->staff->first_name }} {{ $lead->staff->last_name }}
+                                                @else
+                                                    <span class="badge bg-secondary-subtle text-secondary">Unassigned</span>
+                                                @endif
                                             </span>
                                         </li>
                                     </ul>
@@ -239,17 +300,16 @@
                                                     'high' => 'High',
                                                     'critical' => 'Critical',
                                                 ];
-                                            @endphp
-                                            @php
-                                                $badgeClass = match ($lead->urgency) {
+                                                $urgencyBadgeClass = match ($lead->urgency) {
                                                     'low' => 'bg-success-subtle text-success',
                                                     'medium' => 'bg-warning-subtle text-warning',
                                                     'high' => 'bg-danger-subtle text-danger',
                                                     'critical' => 'bg-danger-subtle text-danger',
+                                                    default => 'bg-secondary-subtle text-secondary',
                                                 };
                                             @endphp
-                                            <span class="badge {{ $badgeClass }} fw-semibold">
-                                                {{ $urgencyTypes[$lead->urgency] }}
+                                            <span class="badge {{ $urgencyBadgeClass }} fw-semibold">
+                                                {{ $urgencyTypes[$lead->urgency] ?? ucfirst($lead->urgency ?? 'N/A') }}
                                             </span>
                                         </li>
                                         <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
@@ -265,9 +325,7 @@
                                                     'lost' => 'Lost',
                                                     'nurture' => 'Nurtured',
                                                 ];
-                                            @endphp
-                                            @php
-                                                $badgeClass = match ($lead->status) {
+                                                $statusBadgeClass = match ($lead->status) {
                                                     'new' => 'bg-success-subtle text-success',
                                                     'contacted' => 'bg-warning-subtle text-warning',
                                                     'qualified' => 'bg-primary-subtle text-primary',
@@ -275,10 +333,11 @@
                                                     'won' => 'bg-success-subtle text-success',
                                                     'lost' => 'bg-danger-subtle text-danger',
                                                     'nurture' => 'bg-secondary-subtle text-secondary',
+                                                    default => 'bg-secondary-subtle text-secondary',
                                                 };
                                             @endphp
-                                            <span class="badge {{ $badgeClass }} fw-semibold">
-                                                {{ $statusTypes[$lead->status] }}
+                                            <span class="badge {{ $statusBadgeClass }} fw-semibold">
+                                                {{ $statusTypes[$lead->status] ?? ucfirst($lead->status ?? 'N/A') }}
                                             </span>
                                         </li>
                                         <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
@@ -292,6 +351,93 @@
                                     </ul>
                                 </div>
                             </div>
+
+                            @if ($isWebsiteOnsiteAmc)
+                                <div class="border-top mt-3 pt-3">
+                                    <h6 class="fw-semibold mb-3">Website Onsite AMC Request</h6>
+                                    <div class="row g-3">
+                                        <div class="col-md-4">
+                                            <div class="text-muted small">AMC Plan</div>
+                                            <div class="fw-semibold">{{ $leadNotes['amc_plan_name'] ?? 'N/A' }}</div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="text-muted small">AMC Type</div>
+                                            <div class="fw-semibold">{{ ucfirst($leadNotes['amc_type'] ?? 'onsite') }}</div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="text-muted small">Preferred Start Date</div>
+                                            <div class="fw-semibold">{{ $leadNotes['preferred_start_date'] ?? 'Not specified' }}</div>
+                                        </div>
+                                        <div class="col-12">
+                                            <div class="text-muted small">Additional Notes</div>
+                                            <div>{{ $leadNotes['additional_notes'] ?? 'No additional notes' }}</div>
+                                        </div>
+                                    </div>
+
+                                    @if (!empty($leadNotes['products']) && is_array($leadNotes['products']))
+                                        <div class="table-responsive mt-3">
+                                            <table class="table table-sm table-bordered align-middle mb-0">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Product</th>
+                                                        <th>Type</th>
+                                                        <th>Brand</th>
+                                                        <th>Model No.</th>
+                                                        <th>MAC Address</th>
+                                                        <th>Purchase Date</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach ($leadNotes['products'] as $product)
+                                                        <tr>
+                                                            <td>{{ $product['product_name'] ?? 'N/A' }}</td>
+                                                            <td>{{ $product['product_type'] ?? 'N/A' }}</td>
+                                                            <td>{{ $product['brand_name'] ?? 'N/A' }}</td>
+                                                            <td>{{ $product['model_number'] ?? 'N/A' }}</td>
+                                                            <td>{{ $product['mac_address'] ?? 'N/A' }}</td>
+                                                            <td>{{ $product['purchase_date'] ?? 'N/A' }}</td>
+                                                        </tr>
+                                                    @endforeach
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    @endif
+                                </div>
+                            @elseif ($isStructuredLead)
+                                <div class="border-top mt-3 pt-3">
+                                    <h6 class="fw-semibold mb-3">{{ ucfirst($leadNotes['lead_category']) }} Lead Details</h6>
+                                    @if (($leadNotes['lead_category'] ?? null) === 'product')
+                                        <div class="row g-3">
+                                            <div class="col-md-3"><div class="text-muted small">Product Name</div><div>{{ $leadNotes['product']['name'] ?? 'N/A' }}</div></div>
+                                            <div class="col-md-3"><div class="text-muted small">Brand</div><div>{{ $leadNotes['product']['brand'] ?? 'N/A' }}</div></div>
+                                            <div class="col-md-3"><div class="text-muted small">Model</div><div>{{ $leadNotes['product']['model'] ?? 'N/A' }}</div></div>
+                                            <div class="col-md-3"><div class="text-muted small">Quantity</div><div>{{ $leadNotes['product']['quantity'] ?? 'N/A' }}</div></div>
+                                            <div class="col-12"><div class="text-muted small">Product Requirements</div><div>{{ $leadNotes['product']['requirements'] ?? 'No product requirements' }}</div></div>
+                                        </div>
+                                    @else
+                                        <div class="row g-3">
+                                            <div class="col-md-3"><div class="text-muted small">Service Type</div><div>{{ ucfirst($leadNotes['service']['type'] ?? 'N/A') }}</div></div>
+                                            <div class="col-md-3"><div class="text-muted small">Service Name</div><div>{{ $leadNotes['service']['name'] ?? 'N/A' }}</div></div>
+                                            <div class="col-md-3"><div class="text-muted small">Location</div><div>{{ $leadNotes['service']['location'] ?? 'N/A' }}</div></div>
+                                            <div class="col-md-3"><div class="text-muted small">Preferred Date</div><div>{{ $leadNotes['service']['preferred_date'] ?? 'N/A' }}</div></div>
+                                            <div class="col-12"><div class="text-muted small">Service Requirements</div><div>{{ $leadNotes['service']['requirements'] ?? 'No service requirements' }}</div></div>
+                                        </div>
+                                        @if (!empty($leadNotes['products']) && is_array($leadNotes['products']))
+                                            <div class="table-responsive mt-3"><table class="table table-sm table-bordered align-middle mb-0"><thead class="table-light"><tr><th>Product</th><th>Type</th><th>Brand</th><th>Model</th><th>MAC / Serial</th><th>Purchase Date</th></tr></thead><tbody>
+                                                @foreach ($leadNotes['products'] as $product)
+                                                    <tr><td>{{ $product['product_name'] ?? $product['name'] ?? 'N/A' }}</td><td>{{ $product['product_type'] ?? $product['type'] ?? 'N/A' }}</td><td>{{ $product['brand_name'] ?? $product['brand'] ?? 'N/A' }}</td><td>{{ $product['model_number'] ?? $product['model_no'] ?? 'N/A' }}</td><td>{{ $product['mac_address'] ?? 'N/A' }}</td><td>{{ $product['purchase_date'] ?? 'N/A' }}</td></tr>
+                                                @endforeach
+                                            </tbody></table></div>
+                                        @endif
+                                    @endif
+                                    <div class="mt-3"><div class="text-muted small">Additional Notes</div><div>{{ $leadNotes['additional_notes'] ?? 'No additional notes' }}</div></div>
+                                </div>
+                            @elseif (!empty($lead->notes))
+                                <div class="border-top mt-3 pt-3">
+                                    <div class="text-muted small">Notes</div>
+                                    <div>{{ $lead->notes }}</div>
+                                </div>
+                            @endif
                         </div>
 
                     </div>
@@ -347,6 +493,71 @@
                     @endif
 
                 </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Assign Sales Person Modal --}}
+    <div class="modal fade" id="assignLeadModal" tabindex="-1" aria-labelledby="assignLeadModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <form action="{{ route('leads.assign', $lead->id) }}" method="POST">
+                    @csrf
+                    @method('PUT')
+                    <div class="modal-header px-4 py-3 border-bottom">
+                        <h5 class="modal-title fw-semibold" id="assignLeadModalLabel">Assign Sales Person</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div>
+                            <label for="assign_staff_id" class="form-label fw-semibold">Select Sales Person <span class="text-danger">*</span></label>
+                            <select name="staff_id" id="assign_staff_id" class="form-select" required>
+                                <option value="">-- Select Sales Person --</option>
+                                @foreach ($salesPersons as $person)
+                                    <option value="{{ $person->id }}" {{ (string) $lead->staff_id === (string) $person->id ? 'selected' : '' }}>
+                                        {{ $person->first_name }} {{ $person->last_name }} ({{ $person->staff_role }})
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer px-4 py-3 border-top bg-light">
+                        <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Assign</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {{-- Change Lead Status Modal --}}
+    <div class="modal fade" id="changeStatusModal" tabindex="-1" aria-labelledby="changeStatusModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <form action="{{ route('leads.update-status', $lead->id) }}" method="POST">
+                    @csrf
+                    @method('PUT')
+                    <div class="modal-header px-4 py-3 border-bottom">
+                        <h5 class="modal-title fw-semibold" id="changeStatusModalLabel">Change Lead Status</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div>
+                            <label for="lead_status_select" class="form-label fw-semibold">Lead Status <span class="text-danger">*</span></label>
+                            <select name="status" id="lead_status_select" class="form-select" required>
+                                @foreach ($statusTypes as $key => $label)
+                                    <option value="{{ $key }}" {{ $lead->status === $key ? 'selected' : '' }}>
+                                        {{ $label }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer px-4 py-3 border-top bg-light">
+                        <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-info text-white">Update Status</button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>

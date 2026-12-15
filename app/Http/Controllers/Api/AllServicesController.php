@@ -10,6 +10,7 @@ use App\Models\AmcPlan;
 use App\Models\AmcProduct;
 use App\Models\Coupon;
 use App\Models\CoveredItem;
+use App\Models\Customer;
 use App\Models\DeviceSpecificDiagnosis;
 use App\Models\EngineerDiagnosisDetail;
 use App\Models\Feedback;
@@ -22,6 +23,7 @@ use App\Models\ServiceRequestProduct;
 use App\Models\ServiceRequestProductPickup;
 use App\Models\ServiceRequestProductRequestPart;
 use App\Models\ServiceRequestQuotation;
+use App\Services\QuotationWorkflowService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -217,25 +219,29 @@ class AllServicesController extends Controller
         }
 
         if ($request->service_type == 'amc') {
+            $isOnsite = $request->amc_type === 'onsite';
             $rules = [
                 'role_id' => 'required|in:4',
                 'user_id' => 'required|integer|exists:customers,id',
                 'customer_address_id' => 'required|integer|exists:customer_address_details,id',
                 'service_type' => 'required|in:amc',
                 'amc_type' => 'required|in:onsite,remote',
-                'products' => 'required|array|min:1',
-                'products.*.name' => 'required|string',
-                'products.*.type' => 'required|string',
+                'products' => $isOnsite ? 'nullable|array' : 'required|array|min:1',
+                'products.*.name' => $isOnsite ? 'nullable|string' : 'required|string',
+                'products.*.type' => $isOnsite ? 'nullable|string' : 'required|string',
                 'products.*.model_no' => 'nullable|string',
                 'products.*.mac_address' => 'nullable|string',
                 'products.*.sku' => 'nullable|string',
                 'products.*.hsn' => 'nullable|string',
                 'products.*.purchase_date' => 'nullable|date',
-                'products.*.brand' => 'required|string',
+                'products.*.brand' => $isOnsite ? 'nullable|string' : 'required|string',
                 'products.*.description' => 'nullable|string',
-                'products.*.images' => 'nullable|array|min:1',
+                'products.*.images' => 'nullable|array',
                 'products.*.images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
                 'amc_plan_id' => 'required|integer|exists:amc_plans,id',
+                'preferred_start_date' => 'nullable|date',
+                'preferred_date' => 'nullable|date',
+                'additional_notes' => 'nullable|string',
             ];
         } else {
             $rules = [
@@ -276,6 +282,69 @@ class AllServicesController extends Controller
             DB::beginTransaction();
             if ($staffRole == 'customers') {
                 $serviceRequest = uniqid();
+
+                if ($request->service_type == 'amc' && $request->amc_type === 'onsite') {
+                    $amcPlan = AmcPlan::find($request->amc_plan_id);
+                    $leadProducts = [];
+                    foreach ($request->input('products', []) as $idx => $product) {
+                        $savedImages = [];
+                        $uploadedImages = $request->file("products.{$idx}.images", []);
+                        if (is_array($uploadedImages)) {
+                            foreach ($uploadedImages as $file) {
+                                if (! $file || ! ($file instanceof \Illuminate\Http\UploadedFile)) {
+                                    continue;
+                                }
+                                $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                                $file->move(public_path('uploads/crm/lead/products'), $filename);
+                                $savedImages[] = 'uploads/crm/lead/products/' . $filename;
+                            }
+                        }
+
+                        $leadProducts[] = [
+                            'product_name'  => $product['name'] ?? null,
+                            'product_type'  => $product['type'] ?? null,
+                            'brand_name'    => $product['brand'] ?? null,
+                            'model_number'  => $product['model_no'] ?? null,
+                            'mac_address'   => $product['mac_address'] ?? null,
+                            'purchase_date' => $product['purchase_date'] ?? null,
+                            'description'   => $product['description'] ?? null,
+                            'images'        => $savedImages,
+                        ];
+                    }
+
+                    $leadNotes = [
+                        'source'               => 'mobile_onsite_amc',
+                        'amc_type'             => 'onsite',
+                        'amc_plan_id'          => $amcPlan?->id ?? $request->amc_plan_id,
+                        'amc_plan_name'        => $amcPlan?->plan_name,
+                        'preferred_start_date' => $request->input('preferred_start_date') ?? $request->input('preferred_date'),
+                        'additional_notes'     => $request->input('additional_notes'),
+                        'products'             => $leadProducts,
+                    ];
+
+                    $lead = Lead::create([
+                        'amc_id'              => null,
+                        'customer_id'         => $request->user_id,
+                        'staff_id'            => null,
+                        'customer_address_id' => $request->customer_address_id ?: null,
+                        'lead_number'         => uniqid(),
+                        'requirement_type'    => 'amc',
+                        'budget_range'        => null,
+                        'estimated_value'     => null,
+                        'status'              => 'new',
+                        'urgency'             => 'medium',
+                        'notes'               => json_encode($leadNotes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    ]);
+
+                    DB::commit();
+
+                    return response()->json([
+                        'success'               => true,
+                        'message'               => 'Onsite AMC enquiry submitted successfully. Our team will contact you to schedule a site audit.',
+                        'lead'                  => $lead->fresh(),
+                        'quick_service_request' => $lead->fresh(),
+                    ], 200);
+                }
 
                 if ($request->service_type == 'amc') {
                     $amc = Amc::create([
@@ -336,7 +405,7 @@ class AllServicesController extends Controller
                     }
                 }
 
-                foreach ($request->products as $product) {
+                foreach ($request->input('products', []) as $product) {
                     $serviceProduct = null;
 
                     if ($request->service_type != 'amc') {
@@ -737,8 +806,7 @@ class AllServicesController extends Controller
             return response()->json(['success' => false, 'message' => 'Invalid role_id provided.'], 400);
         }
 
-        // Pending to implement quotation list logic
-        $leadQuotations = Lead::with(['quotation.products', 'customer', 'quotation' => function ($query) {
+        $leadQuotations = Lead::with(['quotation.products', 'quotation.amcDetail.amcPlan', 'quotation.messages', 'customer', 'quotation' => function ($query) {
             $query->where('status', '!=', 'draft');
             $query->withCount('products');
         }])
@@ -775,18 +843,98 @@ class AllServicesController extends Controller
             return response()->json(['success' => false, 'message' => 'Invalid role_id provided.'], 400);
         }
 
-        // Pending to implement quotation details logic
-        // Current (works fine)
-        $quotationDetails = Quotation::with('leadDetails', 'amcData', 'products')->where('id', $id)->first();
+        $quotationDetails = Quotation::with('leadDetails.customer', 'amcData.amcPlan', 'products', 'messages')
+            ->where('id', $id)
+            ->whereHas('leadDetails', fn ($q) => $q->where('customer_id', $validated['user_id']))
+            ->first();
 
         if (! $quotationDetails) {
             return response()->json(['success' => false, 'message' => 'Quotation not found.'], 404);
         }
 
-        return response()->json(['success' => true, 'message' => $quotationDetails], 200);
+        if (! $quotationDetails->quote_document_path || ! file_exists(public_path($quotationDetails->quote_document_path))) {
+            app(QuotationWorkflowService::class)->generateQuotationPdf($quotationDetails);
+            $quotationDetails->refresh();
+        }
+
+        return response()->json([
+            'success'          => true,
+            'pdf_url'          => $quotationDetails->quote_document_path ? asset($quotationDetails->quote_document_path) : null,
+            'pdf_download_url' => url('api/v1/service-request-quotations/' . $quotationDetails->id . '/pdf'),
+            'data'             => $quotationDetails,
+            'message'          => $quotationDetails,
+        ], 200);
     }
 
-    public function acceptQuotation(Request $request, $id)
+    public function acceptQuotation(Request $request, $id, QuotationWorkflowService $workflow)
+    {
+        $validated = Validator::make($request->all(), [
+            'role_id' => 'required|in:4',
+            'user_id' => 'required|integer|exists:customers,id',
+            'message' => 'nullable|string|max:2000',
+        ]);
+
+        if ($validated->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validated->errors()], 422);
+        }
+
+        $validated = $validated->validated();
+
+        $serviceRequestQuotation = Quotation::with('leadDetails')
+            ->where('id', $id)
+            ->whereHas('leadDetails', fn ($q) => $q->where('customer_id', $validated['user_id']))
+            ->first();
+
+        if (! $serviceRequestQuotation) {
+            return response()->json(['success' => false, 'message' => 'Quotation not found.'], 404);
+        }
+
+        if (! in_array($serviceRequestQuotation->status, ['sent', 'draft'])) {
+            return response()->json(['success' => false, 'message' => 'Quotation cannot be accepted in its current status.'], 422);
+        }
+
+        $customer = Customer::find($validated['user_id']);
+        $updated = $workflow->acceptByCustomer($serviceRequestQuotation, $customer, $request->input('message'));
+
+        return response()->json(['success' => true, 'message' => 'Quotation accepted successfully.', 'data' => $updated], 200);
+    }
+
+    public function rejectQuotation(Request $request, $id, QuotationWorkflowService $workflow)
+    {
+        $validated = Validator::make($request->all(), [
+            'role_id' => 'required|in:4',
+            'user_id' => 'required|integer|exists:customers,id',
+            'reason'  => 'nullable|string|max:2000',
+            'message' => 'nullable|string|max:2000',
+        ]);
+
+        if ($validated->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validated->errors()], 422);
+        }
+
+        $validated = $validated->validated();
+
+        $serviceRequestQuotation = Quotation::with('leadDetails')
+            ->where('id', $id)
+            ->whereHas('leadDetails', fn ($q) => $q->where('customer_id', $validated['user_id']))
+            ->first();
+
+        if (! $serviceRequestQuotation) {
+            return response()->json(['success' => false, 'message' => 'Quotation not found.'], 404);
+        }
+
+        if (! in_array($serviceRequestQuotation->status, ['sent', 'draft'])) {
+            return response()->json(['success' => false, 'message' => 'Quotation cannot be rejected in its current status.'], 422);
+        }
+
+        $customer = Customer::find($validated['user_id']);
+        $reason = $request->input('reason') ?? $request->input('message');
+        $updated = $workflow->rejectByCustomer($serviceRequestQuotation, $customer, $reason);
+
+        return response()->json(['success' => true, 'message' => 'Quotation rejected successfully.', 'data' => $updated], 200);
+    }
+
+    public function quotationMessages(Request $request, $id)
     {
         $validated = Validator::make($request->all(), [
             'role_id' => 'required|in:4',
@@ -797,27 +945,48 @@ class AllServicesController extends Controller
             return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validated->errors()], 422);
         }
 
-        $validated = $validated->validated();
-        $staffRole = $this->getRoleId($validated['role_id']);
+        $quotation = Quotation::with('messages')
+            ->where('id', $id)
+            ->whereHas('leadDetails', fn ($q) => $q->where('customer_id', $request->user_id))
+            ->first();
 
-        if (! $staffRole) {
-            return response()->json(['success' => false, 'message' => 'Invalid role_id provided.'], 400);
-        }
-
-        // Find the service request quotation
-        $serviceRequestQuotation = Quotation::where('id', $id)->first();
-
-        if (! $serviceRequestQuotation) {
+        if (! $quotation) {
             return response()->json(['success' => false, 'message' => 'Quotation not found.'], 404);
         }
 
-        // Update the quotation status to accepted
-        $serviceRequestQuotation->update(['status' => 'accepted']);
-
-        return response()->json(['success' => true, 'message' => 'Quotation accepted successfully.'], 200);
+        return response()->json(['success' => true, 'data' => $quotation->messages], 200);
     }
 
-    public function rejectQuotation(Request $request, $id)
+    public function sendQuotationMessage(Request $request, $id, QuotationWorkflowService $workflow)
+    {
+        $validated = Validator::make($request->all(), [
+            'role_id' => 'required|in:4',
+            'user_id' => 'required|integer|exists:customers,id',
+            'message' => 'required|string|max:2000',
+        ]);
+
+        if ($validated->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validated->errors()], 422);
+        }
+
+        $quotation = Quotation::with('leadDetails')
+            ->where('id', $id)
+            ->whereHas('leadDetails', fn ($q) => $q->where('customer_id', $request->user_id))
+            ->first();
+
+        if (! $quotation) {
+            return response()->json(['success' => false, 'message' => 'Quotation not found.'], 404);
+        }
+
+        $customer = Customer::find($request->user_id);
+        $senderName = trim(($customer?->first_name ?? '') . ' ' . ($customer?->last_name ?? '')) ?: 'Customer';
+
+        $msg = $workflow->addMessage($quotation, 'customer', $customer?->id, $senderName, $request->input('message'));
+
+        return response()->json(['success' => true, 'message' => 'Message sent successfully.', 'data' => $msg], 201);
+    }
+
+    public function downloadQuotationPdf(Request $request, $id, QuotationWorkflowService $workflow)
     {
         $validated = Validator::make($request->all(), [
             'role_id' => 'required|in:4',
@@ -828,24 +997,16 @@ class AllServicesController extends Controller
             return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validated->errors()], 422);
         }
 
-        $validated = $validated->validated();
-        $staffRole = $this->getRoleId($validated['role_id']);
+        $quotation = Quotation::with('leadDetails')
+            ->where('id', $id)
+            ->whereHas('leadDetails', fn ($q) => $q->where('customer_id', $request->user_id))
+            ->first();
 
-        if (! $staffRole) {
-            return response()->json(['success' => false, 'message' => 'Invalid role_id provided.'], 400);
-        }
-
-        // Find the service request quotation
-        $serviceRequestQuotation = Quotation::where('id', $id)->first();
-
-        if (! $serviceRequestQuotation) {
+        if (! $quotation) {
             return response()->json(['success' => false, 'message' => 'Quotation not found.'], 404);
         }
 
-        // Update the quotation status to rejected
-        $serviceRequestQuotation->update(['status' => 'rejected']);
-
-        return response()->json(['success' => true, 'message' => 'Quotation rejected successfully.'], 200);
+        return $workflow->downloadQuotationPdf($quotation);
     }
 
     public function payInvoice(Request $request, $id)

@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Amc;
 use App\Models\AmcTicket;
 use App\Models\CustomerAddressDetail;
+use App\Models\Quotation;
+use App\Services\QuotationWorkflowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -565,5 +567,257 @@ class MyAccountController extends Controller
                 'message' => 'Error creating ticket: '.$e->getMessage(),
             ], 500);
         }
+    }
+
+    private function currentCustomerId(): ?int
+    {
+        $customer = Auth::guard('customer_web')->user();
+        if (! $customer) {
+            return null;
+        }
+
+        return $customer instanceof \App\Models\Customer ? $customer->id : $customer->getAuthIdentifier();
+    }
+
+    private function customerQuotationsQuery(int $customerId)
+    {
+        return Quotation::with(['leadDetails.customer', 'products', 'amcDetail.amcPlan', 'messages'])
+            ->where('status', '!=', 'draft')
+            ->whereHas('leadDetails', function ($q) use ($customerId) {
+                $q->where('customer_id', $customerId);
+            })
+            ->orderByDesc('sent_at')
+            ->orderByDesc('created_at');
+    }
+
+    private function findCustomerQuotation(int $id, int $customerId): ?Quotation
+    {
+        return Quotation::with(['leadDetails.customer', 'leadDetails.customerAddress', 'products', 'amcDetail.amcPlan', 'messages'])
+            ->where('id', $id)
+            ->where('status', '!=', 'draft')
+            ->whereHas('leadDetails', function ($q) use ($customerId) {
+                $q->where('customer_id', $customerId);
+            })
+            ->first();
+    }
+
+    public function dashboard()
+    {
+        $quotations = collect();
+        if (Auth::guard('customer_web')->check() && ($customerId = $this->currentCustomerId())) {
+            $quotations = $this->customerQuotationsQuery($customerId)->get();
+        }
+
+        return view('frontend.my-account', compact('quotations'));
+    }
+
+    public function quotations()
+    {
+        if (! Auth::guard('customer_web')->check()) {
+            return redirect()->back()->with('open_login_modal', true)->with('error', 'Please login to view your quotations.');
+        }
+
+        $customerId = $this->currentCustomerId();
+        $quotations = $this->customerQuotationsQuery($customerId)->get();
+
+        return view('frontend.my-account-quotations', compact('quotations'));
+    }
+
+    public function viewQuotation($id)
+    {
+        if (! Auth::guard('customer_web')->check()) {
+            return redirect()->back()->with('open_login_modal', true)->with('error', 'Please login to view quotation details.');
+        }
+
+        $customerId = $this->currentCustomerId();
+        $quotation = $this->findCustomerQuotation((int) $id, $customerId);
+
+        if (! $quotation) {
+            return redirect()->route('my-account-quotations')->with('error', 'Quotation not found.');
+        }
+
+        return view('frontend.my-account-quotation-view', compact('quotation'));
+    }
+
+    public function approveQuotation(Request $request, $id, QuotationWorkflowService $workflow)
+    {
+        if (! Auth::guard('customer_web')->check()) {
+            return redirect()->back()->with('open_login_modal', true)->with('error', 'Please login to approve quotations.');
+        }
+
+        $customer = Auth::guard('customer_web')->user();
+        $customerId = $this->currentCustomerId();
+        $quotation = $this->findCustomerQuotation((int) $id, $customerId);
+
+        if (! $quotation) {
+            return redirect()->route('my-account-quotations')->with('error', 'Quotation not found.');
+        }
+
+        if (! in_array($quotation->status, ['sent', 'draft'])) {
+            return redirect()->back()->with('error', 'This quotation has already been processed.');
+        }
+
+        $workflow->acceptByCustomer(
+            $quotation,
+            $customer instanceof \App\Models\Customer ? $customer : null,
+            $request->input('message')
+        );
+
+        return redirect()->back()->with('success', "Quotation {$quotation->quote_number} approved successfully.");
+    }
+
+    public function rejectQuotation(Request $request, $id, QuotationWorkflowService $workflow)
+    {
+        if (! Auth::guard('customer_web')->check()) {
+            return redirect()->back()->with('open_login_modal', true)->with('error', 'Please login to reject quotations.');
+        }
+
+        $request->validate([
+            'reason' => 'nullable|string|max:2000',
+        ]);
+
+        $customer = Auth::guard('customer_web')->user();
+        $customerId = $this->currentCustomerId();
+        $quotation = $this->findCustomerQuotation((int) $id, $customerId);
+
+        if (! $quotation) {
+            return redirect()->route('my-account-quotations')->with('error', 'Quotation not found.');
+        }
+
+        if (! in_array($quotation->status, ['sent', 'draft'])) {
+            return redirect()->back()->with('error', 'This quotation has already been processed.');
+        }
+
+        $workflow->rejectByCustomer(
+            $quotation,
+            $customer instanceof \App\Models\Customer ? $customer : null,
+            $request->input('reason')
+        );
+
+        return redirect()->back()->with('success', "Quotation {$quotation->quote_number} rejected.");
+    }
+
+    public function storeQuotationMessage(Request $request, $id, QuotationWorkflowService $workflow)
+    {
+        if (! Auth::guard('customer_web')->check()) {
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => 'Please login to send a message.'], 401);
+            }
+            return redirect()->back()->with('open_login_modal', true)->with('error', 'Please login to send a message.');
+        }
+
+        $request->validate([
+            'message' => 'required|string|max:2000',
+        ]);
+
+        $customer = Auth::guard('customer_web')->user();
+        $customerId = $this->currentCustomerId();
+        $quotation = $this->findCustomerQuotation((int) $id, $customerId);
+
+        if (! $quotation) {
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => 'Quotation not found.'], 404);
+            }
+            return redirect()->route('my-account-quotations')->with('error', 'Quotation not found.');
+        }
+
+        $senderName = $customer instanceof \App\Models\Customer
+            ? trim(($customer->first_name ?? '') . ' ' . ($customer->last_name ?? ''))
+            : 'Customer';
+
+        $msg = $workflow->addMessage(
+            $quotation,
+            'customer',
+            $customerId,
+            $senderName,
+            $request->input('message')
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Message sent successfully.',
+                'data'    => $msg,
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Your message has been sent to our team.');
+    }
+
+    public function downloadQuotationPdf($id, QuotationWorkflowService $workflow)
+    {
+        if (! Auth::guard('customer_web')->check()) {
+            return redirect()->back()->with('open_login_modal', true)->with('error', 'Please login to download quotations.');
+        }
+
+        $customerId = $this->currentCustomerId();
+        $quotation = $this->findCustomerQuotation((int) $id, $customerId);
+
+        if (! $quotation) {
+            return redirect()->route('my-account-quotations')->with('error', 'Quotation not found.');
+        }
+
+        return $workflow->downloadQuotationPdf($quotation);
+    }
+
+    public function downloadProductBarcode($id, $productId, QuotationWorkflowService $workflow)
+    {
+        if (! Auth::guard('customer_web')->check()) {
+            return redirect()->back()->with('open_login_modal', true)->with('error', 'Please login to download barcodes.');
+        }
+
+        $customerId = $this->currentCustomerId();
+        $quotation = $this->findCustomerQuotation((int) $id, $customerId);
+
+        if (! $quotation) {
+            return redirect()->route('my-account-quotations')->with('error', 'Quotation not found.');
+        }
+
+        $workflow->ensureBarcodesForQuotation($quotation);
+        $product = $quotation->products()->find($productId);
+
+        if (! $product || ! $product->barcode_image_url || ! file_exists(public_path($product->barcode_image_url))) {
+            return redirect()->back()->with('error', 'Barcode image not found.');
+        }
+
+        $safeCode = preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $product->barcode_value) ?: $product->id;
+
+        return response()->download(
+            public_path($product->barcode_image_url),
+            'Barcode-' . $safeCode . '.png',
+            ['Content-Type' => 'image/png']
+        );
+    }
+
+    public function downloadBarcodesPdf($id, QuotationWorkflowService $workflow)
+    {
+        if (! Auth::guard('customer_web')->check()) {
+            return redirect()->back()->with('open_login_modal', true)->with('error', 'Please login to download barcodes.');
+        }
+
+        $customerId = $this->currentCustomerId();
+        $quotation = $this->findCustomerQuotation((int) $id, $customerId);
+
+        if (! $quotation) {
+            return redirect()->route('my-account-quotations')->with('error', 'Quotation not found.');
+        }
+
+        return $workflow->downloadBarcodesPdf($quotation);
+    }
+
+    public function downloadBarcodesWord($id, QuotationWorkflowService $workflow)
+    {
+        if (! Auth::guard('customer_web')->check()) {
+            return redirect()->back()->with('open_login_modal', true)->with('error', 'Please login to download barcodes.');
+        }
+
+        $customerId = $this->currentCustomerId();
+        $quotation = $this->findCustomerQuotation((int) $id, $customerId);
+
+        if (! $quotation) {
+            return redirect()->route('my-account-quotations')->with('error', 'Quotation not found.');
+        }
+
+        return $workflow->downloadBarcodesWord($quotation);
     }
 }

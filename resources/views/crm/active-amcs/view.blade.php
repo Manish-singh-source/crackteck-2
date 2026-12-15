@@ -512,7 +512,7 @@
                                                 </td>
                                                 <td>{{ $product->name ?? 'N/A' }}</td>
                                                 <td>{{ $product->mac_address ?? 'N/A' }}</td>
-                                                <td>{{ $product->productType?->device_type ?? '-' }}</td>
+                                                <td>{{ $product->productType?->device_type ?? ($product->type ?: '-') }}</td>
                                                 <td>{{ $product->model_no ?? '-' }}</td>
                                                 <td>{{ $product->purchase_date ?? '-' }}</td>
                                                 <td>{{ $product->brand ?? '-' }}</td>

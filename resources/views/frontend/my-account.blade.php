@@ -34,6 +34,7 @@
                             </li>
                             <li><a href="{{ route('my-account-password') }}" class="my-account-nav-item">Change Password</a></li>
                             <li><a href="{{ route('my-account-amc') }}" class="my-account-nav-item">AMC</a></li>
+                            <li><a href="{{ route('my-account-quotations') }}" class="my-account-nav-item">Quotations</a></li>
                             <li><a href="{{ route('my-account-ticket') }}" class="my-account-nav-item">Support Ticket</a></li>
                             {{-- <li><a href="{{ route('my-account-non-amc') }}" class="my-account-nav-item">NON AMC</a> --}}
                             </li>
@@ -52,7 +53,8 @@
                         </ul>
                     </div>
                 </div>
-                <div class="col-lg-9">
+                <div class="col-lg-9 col-12">
+                    @include('frontend.partials.my-account-mobile-nav', ['activeTab' => 'dashboard'])
                     <div class="my-account-content account-dashboard">
                         <div class="mb_60">
                             <h3 class="fw-semibold mb-20">Hello {{ Auth::guard('customer_web')->user() ? Auth::guard('customer_web')->user()->first_name . ' ' . optional(auth('customer_web')->user())->last_name : 'Guest' }}</h3>
@@ -60,6 +62,10 @@
                                 From your account dashboard you can view your
                                 <a class="text-secondary link fw-medium" href="{{ route('my-account-orders') }}">
                                     recent orders
+                                </a>
+                                , review your
+                                <a class="text-secondary link fw-medium" href="{{ route('my-account-quotations') }}">
+                                    quotations
                                 </a>
                                 , manage your
                                 <a class="text-secondary link fw-medium" href="{{ route('my-account-address') }}">
@@ -71,6 +77,140 @@
                                 </a>.
                             </p>
                         </div>
+
+                        @if (session('success'))
+                            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                                {{ session('success') }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                            </div>
+                        @endif
+                        @if (session('error'))
+                            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                                {{ session('error') }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                            </div>
+                        @endif
+
+                        @if (Auth::guard('customer_web')->check())
+                            <div class="card">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <h5 class="mb-0 fw-semibold">Sent Quotations</h5>
+                                    <a href="{{ route('my-account-quotations') }}" class="btn btn-sm btn-outline-primary">View All Quotations</a>
+                                </div>
+                                <div class="card-body">
+                                    @if (isset($quotations) && $quotations->isNotEmpty())
+                                        <div class="d-none d-md-block table-responsive">
+                                            <table class="table table-hover align-middle mb-0">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th class="text-nowrap">Quotation No.</th>
+                                                        <th class="text-nowrap">Date</th>
+                                                        <th class="text-nowrap">Items</th>
+                                                        <th class="text-nowrap">Total</th>
+                                                        <th class="text-nowrap">Status</th>
+                                                        <th class="text-end text-nowrap">Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach ($quotations->take(5) as $quotation)
+                                                        @php
+                                                            $amcAmount = $quotation->amcDetail->first()?->total_amount;
+                                                            $displayAmount = ($quotation->total_amount ?? 0) > 0 ? $quotation->total_amount : ($amcAmount ?? 0);
+                                                            $statusClass = match ($quotation->status) {
+                                                                'sent'      => 'bg-warning text-dark',
+                                                                'accepted'  => 'bg-success',
+                                                                'rejected'  => 'bg-danger',
+                                                                'converted' => 'bg-primary',
+                                                                default     => 'bg-secondary',
+                                                            };
+                                                            $statusLabel = match ($quotation->status) {
+                                                                'sent'     => 'Pending Approval',
+                                                                'accepted' => 'Approved',
+                                                                default    => ucfirst($quotation->status),
+                                                            };
+                                                        @endphp
+                                                        <tr>
+                                                            <td class="fw-semibold text-nowrap">{{ $quotation->quote_number }}</td>
+                                                            <td class="text-nowrap">{{ $quotation->quote_date ? \Carbon\Carbon::parse($quotation->quote_date)->format('d M Y') : 'N/A' }}</td>
+                                                            <td class="text-nowrap">{{ $quotation->products->count() }} Item(s)</td>
+                                                            <td class="fw-semibold text-nowrap">₹{{ number_format($displayAmount, 2) }}</td>
+                                                            <td class="text-nowrap"><span class="badge {{ $statusClass }}">{{ $statusLabel }}</span></td>
+                                                            <td class="text-end">
+                                                                <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                                                    <a href="{{ route('my-account-quotations.view', $quotation->id) }}" class="btn btn-sm btn-outline-primary text-nowrap">View / Message</a>
+                                                                    <a href="{{ route('my-account-quotations.pdf', $quotation->id) }}" class="btn btn-sm btn-outline-danger text-nowrap">PDF</a>
+                                                                    @if ($quotation->status === 'sent')
+                                                                        <form action="{{ route('my-account-quotations.approve', $quotation->id) }}" method="POST" class="d-inline"
+                                                                            onsubmit="return confirm('Approve quotation {{ $quotation->quote_number }}?')">
+                                                                            @csrf
+                                                                            <button type="submit" class="btn btn-sm btn-success text-nowrap">Approve</button>
+                                                                        </form>
+                                                                        <form action="{{ route('my-account-quotations.reject', $quotation->id) }}" method="POST" class="d-inline"
+                                                                            onsubmit="return confirm('Reject quotation {{ $quotation->quote_number }}?')">
+                                                                            @csrf
+                                                                            <button type="submit" class="btn btn-sm btn-danger text-nowrap">Reject</button>
+                                                                        </form>
+                                                                    @endif
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    @endforeach
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        <div class="d-md-none d-flex flex-column gap-3">
+                                            @foreach ($quotations->take(5) as $quotation)
+                                                @php
+                                                    $amcAmount = $quotation->amcDetail->first()?->total_amount;
+                                                    $displayAmount = ($quotation->total_amount ?? 0) > 0 ? $quotation->total_amount : ($amcAmount ?? 0);
+                                                    $statusClass = match ($quotation->status) {
+                                                        'sent'      => 'bg-warning text-dark',
+                                                        'accepted'  => 'bg-success',
+                                                        'rejected'  => 'bg-danger',
+                                                        'converted' => 'bg-primary',
+                                                        default     => 'bg-secondary',
+                                                    };
+                                                    $statusLabel = match ($quotation->status) {
+                                                        'sent'     => 'Pending Approval',
+                                                        'accepted' => 'Approved',
+                                                        default    => ucfirst($quotation->status),
+                                                    };
+                                                @endphp
+                                                <div class="border rounded p-3">
+                                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                                        <span class="fw-semibold">{{ $quotation->quote_number }}</span>
+                                                        <span class="badge {{ $statusClass }}">{{ $statusLabel }}</span>
+                                                    </div>
+                                                    <div class="d-flex justify-content-between small text-muted mb-2">
+                                                        <span>{{ $quotation->quote_date ? \Carbon\Carbon::parse($quotation->quote_date)->format('d M Y') : 'N/A' }}</span>
+                                                        <span>{{ $quotation->products->count() }} Item(s) • <strong class="text-dark">₹{{ number_format($displayAmount, 2) }}</strong></span>
+                                                    </div>
+                                                    <div class="d-flex flex-wrap gap-2">
+                                                        <a href="{{ route('my-account-quotations.view', $quotation->id) }}" class="btn btn-sm btn-outline-primary flex-fill">View / Message</a>
+                                                        <a href="{{ route('my-account-quotations.pdf', $quotation->id) }}" class="btn btn-sm btn-outline-danger flex-fill">Download PDF</a>
+                                                        @if ($quotation->status === 'sent')
+                                                            <form action="{{ route('my-account-quotations.approve', $quotation->id) }}" method="POST" class="flex-fill"
+                                                                onsubmit="return confirm('Approve quotation {{ $quotation->quote_number }}?')">
+                                                                @csrf
+                                                                <button type="submit" class="btn btn-sm btn-success w-100">Approve</button>
+                                                            </form>
+                                                            <form action="{{ route('my-account-quotations.reject', $quotation->id) }}" method="POST" class="flex-fill"
+                                                                onsubmit="return confirm('Reject quotation {{ $quotation->quote_number }}?')">
+                                                                @csrf
+                                                                <button type="submit" class="btn btn-sm btn-danger w-100">Reject</button>
+                                                            </form>
+                                                        @endif
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @else
+                                        <p class="text-muted mb-0">No sent quotations found yet.</p>
+                                    @endif
+                                </div>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>

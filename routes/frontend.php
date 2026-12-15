@@ -332,10 +332,29 @@ Route::prefix('/website')->group(function () {
     Route::get('/my-account-non-amc', [MyAccountController::class, 'nonAmcServices'])
         ->name('my-account-non-amc')->middleware('auth:customer_web');
 
+    // My Account Quotations
+    Route::get('/my-account-quotations', [MyAccountController::class, 'quotations'])
+        ->name('my-account-quotations');
+    Route::get('/my-account-quotations/{id}', [MyAccountController::class, 'viewQuotation'])
+        ->name('my-account-quotations.view');
+    Route::post('/my-account-quotations/{id}/approve', [MyAccountController::class, 'approveQuotation'])
+        ->name('my-account-quotations.approve');
+    Route::post('/my-account-quotations/{id}/reject', [MyAccountController::class, 'rejectQuotation'])
+        ->name('my-account-quotations.reject');
+    Route::post('/my-account-quotations/{id}/message', [MyAccountController::class, 'storeQuotationMessage'])
+        ->name('my-account-quotations.message');
+    Route::get('/my-account-quotations/{id}/download-pdf', [MyAccountController::class, 'downloadQuotationPdf'])
+        ->name('my-account-quotations.pdf');
+    Route::get('/my-account-quotations/{id}/barcodes/pdf', [MyAccountController::class, 'downloadBarcodesPdf'])
+        ->name('my-account-quotations.barcodes.pdf');
+    Route::get('/my-account-quotations/{id}/barcodes/word', [MyAccountController::class, 'downloadBarcodesWord'])
+        ->name('my-account-quotations.barcodes.word');
+    Route::get('/my-account-quotations/{id}/products/{productId}/download-barcode', [MyAccountController::class, 'downloadProductBarcode'])
+        ->name('my-account-quotations.product.barcode.download');
+
     // My Account
-    Route::get('/my-account', function () {
-        return view('frontend/my-account');
-    })->name('my-account');
+    Route::get('/my-account', [MyAccountController::class, 'dashboard'])
+        ->name('my-account');
 
     // 404
     // Route::get('/404', function () {

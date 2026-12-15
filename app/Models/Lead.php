@@ -54,4 +54,14 @@ class Lead extends Model
     {
         return $this->belongsTo(Amc::class, 'amc_id');
     }
+
+    public function auditAssignments()
+    {
+        return $this->hasMany(AuditAssignment::class, 'lead_id');
+    }
+
+    public function latestAuditAssignment()
+    {
+        return $this->hasOne(AuditAssignment::class, 'lead_id')->latestOfMany();
+    }
 }

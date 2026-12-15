@@ -59,17 +59,21 @@
                                                             @foreach ($quotations as $quotation)
                                                                 <tr>
                                                                     <td>
-                                                                        <a href="">
-                                                                            {{ $quotation->leadDetails->lead_number }}
-                                                                        </a>
+                                                                        @if ($quotation->lead_id)
+                                                                            <a href="{{ route('leads.view', $quotation->lead_id) }}">
+                                                                                {{ $quotation->leadDetails?->lead_number ?? ('#' . $quotation->lead_id) }}
+                                                                            </a>
+                                                                        @else
+                                                                            N/A
+                                                                        @endif
                                                                     </td>
-                                                                    <td>{{ $quotation->leadDetails->staff->first_name ?? 'N/A' }} {{ $quotation->leadDetails->staff->last_name}}</td>
+                                                                    <td>{{ $quotation->leadDetails?->staff?->first_name ?? 'N/A' }} {{ $quotation->leadDetails?->staff?->last_name ?? '' }}</td>
                                                                     <td>{{ $quotation->quote_number }}</td>
                                                                     <td>{{ $quotation->quote_date }}</td>
                                                                     <td>{{ $quotation->expiry_date }}</td>
-                                                                    <td>{{ $quotation->leadDetails->customer->first_name }}
-                                                                        {{ $quotation->leadDetails->customer->last_name }}</td>
-                                                                    <td>{{ $quotation->leadDetails->status }}</td>
+                                                                    <td>{{ $quotation->leadDetails?->customer?->first_name ?? 'N/A' }}
+                                                                        {{ $quotation->leadDetails?->customer?->last_name ?? '' }}</td>
+                                                                    <td>{{ $quotation->leadDetails?->status ?? 'N/A' }}</td>
                                                                     <td>{{ $quotation->status }}</td>
                                                                     <td>{{ $quotation->created_at->format('d M Y') }}</td>
                                                                     <td>{{ $quotation->updated_at->format('d M Y') }}</td>

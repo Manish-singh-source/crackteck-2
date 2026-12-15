@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AMC;
 use App\Models\AmcPlan;
+use App\Models\AuditAssignment;
 use App\Models\Engineer;
 use App\Models\Lead;
 use App\Models\Quotation;
@@ -14,6 +15,7 @@ use App\Models\QuotationInvoice;
 use App\Models\QuotationInvoiceItem;
 use App\Models\QuotationProduct;
 use App\Models\Staff;
+use App\Services\QuotationWorkflowService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -48,58 +50,128 @@ class QuotationController extends Controller
         return view('/crm/quotation/index', compact('quotations'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        $leads = Lead::all();
+        $leads = Lead::with('customer')->latest()->get();
         $quoteId = $this->generateServiceId();
         $amcPlans = AmcPlan::whereIn('status', ['active', 'crm_active'])->get();
 
-        return view('/crm/quotation/create', compact('leads', 'quoteId', 'amcPlans'));
+        $audit = $request->filled('audit_id')
+            ? AuditAssignment::with(['lead.customer', 'devices'])->find($request->query('audit_id'))
+            : null;
+
+        $selectedLeadId = $audit?->lead_id ?? $request->query('lead_id');
+        $selectedLead = $audit?->lead ?? ($selectedLeadId ? $leads->firstWhere('id', (int) $selectedLeadId) : null);
+
+        $leadNotes = is_string($selectedLead?->notes)
+            ? json_decode($selectedLead->notes, true)
+            : (is_array($selectedLead?->notes) ? $selectedLead->notes : []);
+        $leadNotes = is_array($leadNotes) ? $leadNotes : [];
+
+        $prefilledProducts = [];
+        if ($audit && $audit->devices->isNotEmpty()) {
+            $prefilledProducts = $audit->devices->map(fn ($device) => $this->mapAuditDeviceToProduct($device))->values()->all();
+        } elseif (! empty($leadNotes['products']) && is_array($leadNotes['products'])) {
+            $typeMap = ['1' => 'PC', '2' => 'Laptop', '3' => 'Server', '4' => 'Printer'];
+            foreach ($leadNotes['products'] as $lp) {
+                $devType = $typeMap[(string) ($lp['product_type'] ?? '')] ?? ($lp['product_type'] ?? 'PC');
+                $prefilledProducts[] = [
+                    'audit_device_id'      => null,
+                    'name'                 => $lp['product_name'] ?? trim(($lp['brand_name'] ?? '') . ' ' . ($lp['model_number'] ?? '')),
+                    'type'                 => $devType,
+                    'device_type'          => $devType,
+                    'brand'                => $lp['brand_name'] ?? '',
+                    'model_no'             => $lp['model_number'] ?? '',
+                    'serial_number'        => '',
+                    'os_version'           => '',
+                    'sku'                  => '',
+                    'hsn'                  => '',
+                    'purchase_date'        => ! empty($lp['purchase_date']) ? Carbon::parse($lp['purchase_date'])->format('Y-m-d') : '',
+                    'existing_issues'      => '',
+                    'description'          => '',
+                    'amc_category'         => '',
+                    'warranty_status'      => 'unknown',
+                    'warranty_type'        => 'none',
+                    'warranty_start_date'  => '',
+                    'warranty_expiry_date' => '',
+                    'warranty_provider'    => '',
+                    'warranty_ref_number'  => '',
+                    'quantity'             => 1,
+                    'unit_price'           => 0,
+                    'discount_per_unit'    => 0,
+                    'tax_rate'             => 0,
+                    'line_total'           => 0,
+                ];
+            }
+        } elseif (! empty($leadNotes['product']) && is_array($leadNotes['product'])) {
+            $p = $leadNotes['product'];
+            if (! empty($p['name'])) {
+                $qty = max(1, (int) ($p['quantity'] ?? 1));
+                $prefilledProducts[] = [
+                    'audit_device_id'      => null,
+                    'name'                 => $p['name'],
+                    'type'                 => 'Product',
+                    'device_type'          => '',
+                    'brand'                => $p['brand'] ?? '',
+                    'model_no'             => $p['model'] ?? '',
+                    'serial_number'        => '',
+                    'os_version'           => '',
+                    'sku'                  => '',
+                    'hsn'                  => '',
+                    'purchase_date'        => '',
+                    'existing_issues'      => '',
+                    'description'          => $p['requirements'] ?? '',
+                    'amc_category'         => '',
+                    'warranty_status'      => 'unknown',
+                    'warranty_type'        => 'none',
+                    'warranty_start_date'  => '',
+                    'warranty_expiry_date' => '',
+                    'warranty_provider'    => '',
+                    'warranty_ref_number'  => '',
+                    'quantity'             => $qty,
+                    'unit_price'           => 0,
+                    'discount_per_unit'    => 0,
+                    'tax_rate'             => 0,
+                    'line_total'           => 0,
+                ];
+            }
+        }
+
+        $urgencyMap = ['critical' => 'High', 'high' => 'High', 'medium' => 'Medium', 'low' => 'Low'];
+        $prefilledAmc = [
+            'amc_plan_id'      => $leadNotes['amc_plan_id'] ?? '',
+            'plan_start_date'  => $leadNotes['preferred_start_date'] ?? ($leadNotes['service']['preferred_date'] ?? ''),
+            'priority_level'   => $urgencyMap[strtolower((string) ($selectedLead?->urgency ?? ''))] ?? '',
+            'additional_notes' => $leadNotes['additional_notes'] ?? ($audit?->notes ?? ''),
+        ];
+
+        return view('/crm/quotation/create', compact(
+            'leads',
+            'quoteId',
+            'amcPlans',
+            'audit',
+            'selectedLeadId',
+            'selectedLead',
+            'prefilledProducts',
+            'prefilledAmc'
+        ));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, QuotationWorkflowService $workflow)
     {
-        // Convert JSON string to array for products
-        if ($request->has('products')) {
+        if (is_string($request->input('products'))) {
             $request->merge([
-                'products' => json_decode($request->input('products'), true),
+                'products' => json_decode($request->input('products'), true) ?? [],
             ]);
         }
 
-        // Cast plan_duration to int if present
-        if ($request->has('plan_duration')) {
+        if ($request->filled('plan_duration')) {
             $request->merge([
                 'plan_duration' => (int) $request->input('plan_duration'),
             ]);
         }
 
-        $validator = Validator::make($request->all(), [
-            'lead_id' => 'required',
-            'quote_id' => 'required',
-            'quote_date' => 'required|date',
-            'expiry_date' => 'required|date',
-            'products' => 'required|array|min:1',
-            'products.*.name' => 'required|string',
-            'products.*.type' => 'nullable|string',
-            'products.*.brand' => 'nullable|string',
-            'products.*.model_no' => 'nullable|string',
-            'products.*.sku' => 'nullable|string',
-            'products.*.hsn' => 'nullable|string',
-            'products.*.unit_price' => 'nullable|numeric|min:0',
-            'products.*.quantity' => 'required|integer|min:1',
-            'products.*.discount_per_unit' => 'nullable|numeric|min:0',
-            'products.*.tax_rate' => 'nullable|numeric|min:0',
-            'products.*.purchase_date' => 'nullable|date',
-            'products.*.description' => 'nullable|string',
-            'products.*.line_total' => 'nullable|numeric|min:0',
-
-            'amc_plan_id' => 'nullable|string',
-            'plan_duration' => 'nullable|integer|min:0',
-            'plan_start_date' => 'nullable|date',
-            'total_amount' => 'nullable|numeric|min:0',
-            'priority_level' => 'nullable|string',
-            'additional_notes' => 'nullable|string',
-        ]);
+        $validator = $this->validateQuotation($request);
 
         if ($validator->fails()) {
             return response()->json([
@@ -112,74 +184,43 @@ class QuotationController extends Controller
         try {
             DB::beginTransaction();
             $lead = Lead::findOrFail($request->lead_id);
+            $audit = $request->filled('audit_assignment_id')
+                ? AuditAssignment::find($request->audit_assignment_id)
+                : null;
 
             $quotation = new Quotation;
             $quotation->lead_id = $request->lead_id;
-            $quotation->staff_id = $lead->staff_id; // Assuming the logged-in user is creating the quotation
+            $quotation->audit_assignment_id = $audit?->id;
+            $quotation->staff_id = $lead->staff_id
+                ?? auth('staff_web')->id()
+                ?? $audit?->field_executive_id
+                ?? $audit?->assigned_by
+                ?? auth()->id()
+                ?? 1;
             $quotation->quote_id = $request->quote_id;
             $quotation->quote_number = $request->quote_id;
             $quotation->quote_date = $request->quote_date;
             $quotation->expiry_date = $request->expiry_date;
+            $quotation->notes = $request->notes;
+            $quotation->terms_conditions = $request->terms_conditions;
             $quotation->total_items = count($request->products);
-            $quotation->currency = 'INR'; // Assuming currency is INR, this can be made dynamic if needed
-            $quotation->subtotal = 0; // Will be calculated in the loop
-            $quotation->discount_amount = 0; // Will be calculated in the loop
-            $quotation->tax_amount = 0; // Will be calculated in the loop
-            $quotation->total_amount = 0; // This will be calculated after saving products and AMC details
+            $quotation->currency = 'INR';
+            $quotation->subtotal = 0;
+            $quotation->discount_amount = 0;
+            $quotation->tax_amount = 0;
+            $quotation->total_amount = 0;
             $quotation->save();
 
-            $subtotal = 0;
-            $taxAmount = 0;
-            $discount = 0;
-            $total = 0;
-
-            // Save Quotation Products
-            foreach ($request->products as $productData) {
-                $quotationProduct = new QuotationProduct;
-                $quotationProduct->quotation_id = $quotation->id;
-                $quotationProduct->name = $productData['name'] ?? null;
-                $quotationProduct->type = $productData['type'] ?? null;
-                $quotationProduct->model_no = $productData['model_no'] ?? null;
-                $quotationProduct->sku = $productData['sku'] ?? null;
-                $quotationProduct->hsn = $productData['hsn'] ?? null;
-                $quotationProduct->purchase_date = $productData['purchase_date'] ?? null;
-                $quotationProduct->brand = $productData['brand'] ?? null;
-                $quotationProduct->description = $productData['description'] ?? null;
-
-                $quotationProduct->quantity = $productData['quantity'] ?? 1;
-                $quotationProduct->unit_price = $productData['unit_price'] ?? 0;
-                $quotationProduct->discount_per_unit = $productData['discount_per_unit'] ?? 0;
-                $quotationProduct->tax_rate = $productData['tax_rate'] ?? 0;
-                $quotationProduct->line_total = $productData['line_total'] ?? 0;
-                $quotationProduct->save();
-
-                $subtotal += $quotationProduct->unit_price * $quotationProduct->quantity;
-                $taxAmount += ($quotationProduct->unit_price * $quotationProduct->quantity * $quotationProduct->tax_rate) / 100;
-                $discount += $quotationProduct->discount_per_unit * $quotationProduct->quantity;
-                $total += $quotationProduct->line_total;
-            }
-
-            if ($request->filled('amc_plan_id')) {
-                $amcDetail = new QuotationAmcDetail;
-                $amcDetail->quotation_id = $quotation->id;
-                $amcDetail->amc_plan_id = $request->amc_plan_id;
-                $amcDetail->plan_duration = $request->plan_duration;
-                $startDate = Carbon::parse($request->plan_start_date);
-                $amcDetail->plan_start_date = $startDate;
-                $amcDetail->plan_end_date = $startDate->copy()->addMonths($request->plan_duration);
-                $amcDetail->total_amount = $request->total_amount;
-                $amcDetail->priority_level = $request->priority_level;
-                $amcDetail->additional_notes = $request->additional_notes;
-                $amcDetail->save();
-            }
-
-            $quotation->subtotal = $subtotal;
-            $quotation->tax_amount = $taxAmount;
-            $quotation->discount_amount = $discount;
-            $quotation->total_amount = $total;
-            $quotation->save();
+            $this->syncQuotationProductsAndTotals($quotation, $request->products);
+            $this->syncQuotationAmcDetail($quotation, $request);
 
             DB::commit();
+
+            try {
+                $workflow->generateQuotationPdf($quotation);
+            } catch (\Throwable $e) {
+                report($e);
+            }
 
             return response()->json([
                 'success' => true,
@@ -197,14 +238,20 @@ class QuotationController extends Controller
         }
     }
 
-    public function view($id)
+    public function view($id, QuotationWorkflowService $workflow)
     {
         $quotation = Quotation::with([
-            'leadDetails',
+            'leadDetails.customer',
             'leadDetails.customerAddress',
-            'products',
+            'products.auditDevice',
             'amcDetail.amcPlan',
+            'messages',
         ])->findOrFail($id);
+
+        if (in_array($quotation->status, ['accepted', 'converted'])) {
+            $workflow->ensureBarcodesForQuotation($quotation);
+            $quotation->load('products.auditDevice');
+        }
 
         $engineers = Staff::where('staff_role', 'engineer')->get();
 
@@ -219,47 +266,32 @@ class QuotationController extends Controller
     public function edit($id)
     {
         $quotation = Quotation::with([
-            'leadDetails',
+            'leadDetails.customer',
+            'auditAssignment',
             'products',
             'amcDetail.amcPlan',
         ])->findOrFail($id);
-        $leads = Lead::with('customer')->get();
+        $leads = Lead::with('customer')->latest()->get();
         $amcPlans = AmcPlan::whereIn('status', ['active', 'crm_active'])->get();
 
-        // dd($quotation);
         return view('/crm/quotation/edit', compact('quotation', 'leads', 'amcPlans'));
     }
 
-    public function update(Request $request, $id)
+    public function update(Request $request, $id, QuotationWorkflowService $workflow)
     {
-        $validator = Validator::make($request->all(), [
-            'lead_id' => 'required',
-            'quote_id' => 'required',
-            'quote_date' => 'required',
-            'expiry_date' => 'required',
+        if (is_string($request->input('products'))) {
+            $request->merge([
+                'products' => json_decode($request->input('products'), true) ?? [],
+            ]);
+        }
 
-            'products' => 'required|min:1',
-            'products.*.name' => 'required|string',
-            'products.*.type' => 'nullable|string',
-            'products.*.brand' => 'nullable|string',
-            'products.*.model_no' => 'nullable|string',
-            'products.*.sku' => 'nullable|string',
-            'products.*.hsn' => 'nullable|string',
-            'products.*.unit_price' => 'required|numeric|min:0',
-            'products.*.quantity' => 'required|integer|min:1',
-            'products.*.discount_per_unit' => 'nullable|numeric|min:0',
-            'products.*.tax_rate' => 'nullable|numeric|min:0',
-            'products.*.purchase_date' => 'nullable|date',
-            'products.*.description' => 'nullable|string',
-            'products.*.line_total' => 'required|numeric|min:0',
+        if ($request->filled('plan_duration')) {
+            $request->merge([
+                'plan_duration' => (int) $request->input('plan_duration'),
+            ]);
+        }
 
-            'amc_plan_id' => 'nullable|string',
-            'plan_duration' => 'nullable|min:0',
-            'plan_start_date' => 'nullable|date',
-            'total_amount' => 'nullable|numeric|min:0',
-            'priority_level' => 'nullable|string',
-            'additional_notes' => 'nullable|string',
-        ]);
+        $validator = $this->validateQuotation($request);
 
         if ($validator->fails()) {
             return response()->json([
@@ -269,59 +301,221 @@ class QuotationController extends Controller
             ], 422);
         }
 
-        $quotation = Quotation::findOrFail($id);
-        $quotation->lead_id = $request->lead_id;
-        $quotation->quote_id = $request->quote_id;
-        $quotation->quote_date = $request->quote_date;
-        $quotation->expiry_date = $request->expiry_date;
-        $quotation->save();
+        try {
+            DB::beginTransaction();
 
-        // Delete existing products and re-create them
-        $quotation->products()->delete();
+            $quotation = Quotation::findOrFail($id);
+            $quotation->lead_id = $request->lead_id;
+            if ($request->has('audit_assignment_id')) {
+                $quotation->audit_assignment_id = $request->audit_assignment_id ?: null;
+            }
+            $quotation->quote_id = $request->quote_id;
+            $quotation->quote_number = $request->quote_id;
+            $quotation->quote_date = $request->quote_date;
+            $quotation->expiry_date = $request->expiry_date;
+            $quotation->notes = $request->notes;
+            $quotation->terms_conditions = $request->terms_conditions;
+            $quotation->save();
 
-        // Save Quotation Products
-        foreach ($request->products as $productData) {
+            // Replace products and recalculate totals
+            $quotation->products()->delete();
+            $this->syncQuotationProductsAndTotals($quotation, $request->products);
+            $this->syncQuotationAmcDetail($quotation, $request);
+
+            DB::commit();
+
+            try {
+                $workflow->generateQuotationPdf($quotation);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
+            return response()->json([
+                'success' => true,
+                'quotation_id' => $quotation->id,
+                'message' => 'Quotation updated successfully.',
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Something went wrong.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    private function validateQuotation(Request $request)
+    {
+        return Validator::make($request->all(), [
+            'lead_id' => 'required|exists:leads,id',
+            'audit_assignment_id' => 'nullable|exists:audit_assignments,id',
+            'quote_id' => 'required|string',
+            'quote_date' => 'required|date',
+            'expiry_date' => 'required|date',
+            'notes' => 'nullable|string',
+            'terms_conditions' => 'nullable|string',
+            'products' => 'required|array|min:1',
+            'products.*.audit_device_id' => 'nullable|integer',
+            'products.*.name' => 'required|string',
+            'products.*.type' => 'nullable|string',
+            'products.*.device_type' => 'nullable|string',
+            'products.*.brand' => 'nullable|string',
+            'products.*.model_no' => 'nullable|string',
+            'products.*.serial_number' => 'nullable|string',
+            'products.*.os_version' => 'nullable|string',
+            'products.*.sku' => 'nullable|string',
+            'products.*.hsn' => 'nullable|string',
+            'products.*.unit_price' => 'nullable|numeric|min:0',
+            'products.*.quantity' => 'required|integer|min:1',
+            'products.*.discount_per_unit' => 'nullable|numeric|min:0',
+            'products.*.tax_rate' => 'nullable|numeric|min:0',
+            'products.*.purchase_date' => 'nullable|date',
+            'products.*.existing_issues' => 'nullable|string',
+            'products.*.description' => 'nullable|string',
+            'products.*.amc_category' => 'nullable|string',
+            'products.*.warranty_status' => 'nullable|string',
+            'products.*.warranty_type' => 'nullable|string',
+            'products.*.warranty_start_date' => 'nullable|date',
+            'products.*.warranty_expiry_date' => 'nullable|date',
+            'products.*.warranty_provider' => 'nullable|string',
+            'products.*.warranty_ref_number' => 'nullable|string',
+            'products.*.line_total' => 'nullable|numeric|min:0',
+
+            'amc_plan_id' => 'nullable|string',
+            'plan_duration' => 'nullable|integer|min:0',
+            'plan_start_date' => 'nullable|date',
+            'total_amount' => 'nullable|numeric|min:0',
+            'priority_level' => 'nullable|string',
+            'additional_notes' => 'nullable|string',
+        ]);
+    }
+
+    private function syncQuotationProductsAndTotals(Quotation $quotation, array $products): void
+    {
+        $subtotal = 0;
+        $taxAmount = 0;
+        $discount = 0;
+        $total = 0;
+
+        foreach ($products as $index => $productData) {
+            $qty = max(1, (int) ($productData['quantity'] ?? 1));
+            $unitPrice = (float) ($productData['unit_price'] ?? 0);
+            $discountPerUnit = (float) ($productData['discount_per_unit'] ?? 0);
+            $taxRate = (float) ($productData['tax_rate'] ?? 0);
+
+            $lineSubtotal = max(0, ($unitPrice - $discountPerUnit) * $qty);
+            $lineTax = ($lineSubtotal * $taxRate) / 100;
+            $computedLineTotal = $lineSubtotal + $lineTax;
+            $lineTotal = isset($productData['line_total']) && $productData['line_total'] !== '' && $productData['line_total'] !== null
+                ? (float) $productData['line_total']
+                : $computedLineTotal;
+
             $quotationProduct = new QuotationProduct;
             $quotationProduct->quotation_id = $quotation->id;
+            $quotationProduct->audit_device_id = ! empty($productData['audit_device_id']) ? (int) $productData['audit_device_id'] : null;
             $quotationProduct->name = $productData['name'] ?? null;
-            $quotationProduct->type = $productData['type'] ?? null;
+            $quotationProduct->type = $productData['type'] ?? ($productData['device_type'] ?? null);
+            $quotationProduct->device_type = $productData['device_type'] ?? ($productData['type'] ?? null);
             $quotationProduct->brand = $productData['brand'] ?? null;
             $quotationProduct->model_no = $productData['model_no'] ?? null;
+            $quotationProduct->serial_number = $productData['serial_number'] ?? null;
+            $quotationProduct->os_version = $productData['os_version'] ?? null;
             $quotationProduct->sku = $productData['sku'] ?? null;
             $quotationProduct->hsn = $productData['hsn'] ?? null;
+            $quotationProduct->purchase_date = ! empty($productData['purchase_date']) ? $productData['purchase_date'] : null;
+            $quotationProduct->existing_issues = $productData['existing_issues'] ?? null;
             $quotationProduct->description = $productData['description'] ?? null;
-            $quotationProduct->purchase_date = $productData['purchase_date'] ?? null;
-            $quotationProduct->quantity = $productData['quantity'] ?? 1;
-            $quotationProduct->unit_price = $productData['unit_price'] ?? 0;
-            $quotationProduct->discount_per_unit = $productData['discount_per_unit'] ?? 0;
-            $quotationProduct->tax_rate = $productData['tax_rate'] ?? 0;
-            $quotationProduct->line_total = $productData['line_total'] ?? 0;
+            $quotationProduct->amc_category = $productData['amc_category'] ?? null;
+            $quotationProduct->warranty_status = $productData['warranty_status'] ?? null;
+            $quotationProduct->warranty_type = $productData['warranty_type'] ?? null;
+            $quotationProduct->warranty_start_date = ! empty($productData['warranty_start_date']) ? $productData['warranty_start_date'] : null;
+            $quotationProduct->warranty_expiry_date = ! empty($productData['warranty_expiry_date']) ? $productData['warranty_expiry_date'] : null;
+            $quotationProduct->warranty_provider = $productData['warranty_provider'] ?? null;
+            $quotationProduct->warranty_ref_number = $productData['warranty_ref_number'] ?? null;
+            $quotationProduct->quantity = $qty;
+            $quotationProduct->unit_price = $unitPrice;
+            $quotationProduct->discount_per_unit = $discountPerUnit;
+            $quotationProduct->tax_rate = $taxRate;
+            $quotationProduct->line_total = $lineTotal;
+            $quotationProduct->sort_order = $index;
             $quotationProduct->save();
+
+            $subtotal += $unitPrice * $qty;
+            $discount += $discountPerUnit * $qty;
+            $taxAmount += $lineTax;
+            $total += $lineTotal;
         }
 
-        // Update or create AMC Details
-        if ($request->filled('amc_plan_id')) {
-            $quotation->amcDetail()->updateOrCreate(
-                ['quotation_id' => $quotation->id],
-                [
-                    'amc_plan_id' => $request->amc_plan_id,
-                    'plan_duration' => $request->plan_duration,
-                    'plan_start_date' => $request->plan_start_date,
-                    'total_amount' => $request->total_amount,
-                    'priority_level' => $request->priority_level,
-                    'additional_notes' => $request->additional_notes,
-                ]
-            );
-        } else {
-            // Delete AMC details if not provided
+        $quotation->total_items = count($products);
+        $quotation->subtotal = $subtotal;
+        $quotation->discount_amount = $discount;
+        $quotation->tax_amount = $taxAmount;
+        $quotation->total_amount = $total;
+        $quotation->save();
+    }
+
+    private function syncQuotationAmcDetail(Quotation $quotation, Request $request): void
+    {
+        if (! $request->filled('amc_plan_id')) {
             $quotation->amcDetail()->delete();
+            return;
         }
 
-        return response()->json([
-            'success' => true,
-            'quotation_id' => $quotation->id,
-            'message' => 'Quotation updated successfully.',
-        ]);
+        $amcPlan = AmcPlan::find($request->amc_plan_id);
+        $duration = (int) ($request->input('plan_duration') ?: ($amcPlan->duration ?? 12));
+        $startDate = Carbon::parse($request->input('plan_start_date') ?: now()->toDateString());
+        $endDate = $startDate->copy()->addMonths($duration);
+        $totalAmount = ($request->filled('total_amount') && (float) $request->input('total_amount') > 0)
+            ? (float) $request->input('total_amount')
+            : ((float) ($amcPlan->total_cost ?? 0) + (float) ($quotation->total_amount ?? 0));
+
+        $quotation->amcDetail()->updateOrCreate(
+            ['quotation_id' => $quotation->id],
+            [
+                'amc_plan_id'      => $request->amc_plan_id,
+                'plan_duration'    => $duration,
+                'plan_start_date'  => $startDate->toDateString(),
+                'plan_end_date'    => $endDate->toDateString(),
+                'total_amount'     => $totalAmount,
+                'priority_level'   => $request->input('priority_level') ?: 'Medium',
+                'additional_notes' => $request->input('additional_notes'),
+            ]
+        );
+    }
+
+    private function mapAuditDeviceToProduct($device): array
+    {
+        $unitPrice = (float) ($device->amc_suggested_price ?? 0);
+
+        return [
+            'audit_device_id'      => $device->id,
+            'name'                 => trim(($device->brand ?? '') . ' ' . ($device->model ?: $device->device_type)),
+            'type'                 => $device->device_type ?? 'PC',
+            'device_type'          => $device->device_type ?? 'PC',
+            'brand'                => $device->brand ?? '',
+            'model_no'             => $device->model ?? '',
+            'serial_number'        => $device->serial_number ?? '',
+            'os_version'           => $device->os_version ?? '',
+            'sku'                  => '',
+            'hsn'                  => '',
+            'purchase_date'        => $device->purchase_date ? Carbon::parse($device->purchase_date)->format('Y-m-d') : '',
+            'existing_issues'      => $device->existing_issues ?? '',
+            'description'          => $device->installed_software ? ('Software: ' . $device->installed_software) : '',
+            'amc_category'         => '',
+            'warranty_status'      => $device->warranty_status ?? 'unknown',
+            'warranty_type'        => $device->warranty_type ?? 'none',
+            'warranty_start_date'  => $device->warranty_start_date ? Carbon::parse($device->warranty_start_date)->format('Y-m-d') : '',
+            'warranty_expiry_date' => $device->warranty_expiry_date ? Carbon::parse($device->warranty_expiry_date)->format('Y-m-d') : '',
+            'warranty_provider'    => $device->warranty_provider ?? '',
+            'warranty_ref_number'  => $device->warranty_ref_number ?? '',
+            'quantity'             => 1,
+            'unit_price'           => $unitPrice,
+            'discount_per_unit'    => 0,
+            'tax_rate'             => 0,
+            'line_total'           => $unitPrice,
+        ];
     }
 
     public function delete($id)
@@ -589,10 +783,10 @@ class QuotationController extends Controller
     /**
      * Update quotation status
      */
-    public function updateStatus(Request $request, $id)
+    public function updateStatus(Request $request, $id, QuotationWorkflowService $workflow)
     {
         $validator = Validator::make($request->all(), [
-            'status' => 'required|in:draft,sent,converted',
+            'status' => 'required|in:draft,sent,accepted,converted',
         ]);
 
         if ($validator->fails()) {
@@ -606,13 +800,20 @@ class QuotationController extends Controller
         try {
             $quotation = Quotation::findOrFail($id);
             $oldStatus = $quotation->status;
-            $quotation->status = $request->status;
-            $quotation->save();
+
+            if ($request->status === 'sent') {
+                $workflow->sendToCustomer($quotation);
+            } elseif ($request->status === 'accepted') {
+                $workflow->acceptByCustomer($quotation);
+            } else {
+                $quotation->status = $request->status;
+                $quotation->save();
+            }
 
             return response()->json([
                 'success' => true,
                 'message' => 'Quotation status updated from '.$oldStatus.' to '.$request->status.' successfully',
-                'status' => $quotation->status,
+                'status' => $quotation->fresh()->status,
             ]);
         } catch (\Exception $e) {
             return response()->json([
@@ -620,6 +821,103 @@ class QuotationController extends Controller
                 'message' => 'Error updating status: '.$e->getMessage(),
             ], 500);
         }
+    }
+
+    public function sendToCustomer(Request $request, $id, QuotationWorkflowService $workflow)
+    {
+        $quotation = Quotation::findOrFail($id);
+        $workflow->sendToCustomer($quotation);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Quotation sent to customer website and mobile app.',
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Quotation sent to customer (My Account & Mobile App).');
+    }
+
+    public function storeMessage(Request $request, $id, QuotationWorkflowService $workflow)
+    {
+        $request->validate([
+            'message' => 'required|string|max:2000',
+        ]);
+
+        $quotation = Quotation::findOrFail($id);
+        $staff = auth('staff_web')->user() ?? auth()->user();
+        $senderName = trim(($staff?->first_name ?? '').' '.($staff?->last_name ?? '')) ?: ($staff?->name ?? 'CRM Team');
+
+        $msg = $workflow->addMessage(
+            $quotation,
+            'staff',
+            $staff?->id,
+            $senderName,
+            $request->input('message')
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Message sent to customer.',
+                'data'    => $msg,
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Message sent to customer.');
+    }
+
+    public function downloadPdf($id, QuotationWorkflowService $workflow)
+    {
+        $quotation = Quotation::findOrFail($id);
+
+        return $workflow->downloadQuotationPdf($quotation);
+    }
+
+    public function printBarcodes($id, QuotationWorkflowService $workflow)
+    {
+        $quotation = Quotation::with(['leadDetails.customer', 'products.auditDevice'])->findOrFail($id);
+
+        if (in_array($quotation->status, ['accepted', 'converted'])) {
+            $workflow->ensureBarcodesForQuotation($quotation);
+            $quotation->load('products.auditDevice');
+        }
+
+        return view('crm.quotation.barcodes', compact('quotation'));
+    }
+
+    public function downloadProductBarcode($productId, QuotationWorkflowService $workflow)
+    {
+        $product = QuotationProduct::with('quotation')->findOrFail($productId);
+
+        if ($product->quotation) {
+            $workflow->ensureBarcodesForQuotation($product->quotation);
+            $product->refresh();
+        }
+
+        abort_unless($product->barcode_image_url && file_exists(public_path($product->barcode_image_url)), 404, 'Barcode image not found.');
+
+        $safeCode = preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $product->barcode_value) ?: $product->id;
+
+        return response()->download(
+            public_path($product->barcode_image_url),
+            'Barcode-' . $safeCode . '.png',
+            ['Content-Type' => 'image/png']
+        );
+    }
+
+    public function downloadBarcodesPdf($id, QuotationWorkflowService $workflow)
+    {
+        $quotation = Quotation::findOrFail($id);
+
+        return $workflow->downloadBarcodesPdf($quotation);
+    }
+
+    public function downloadBarcodesWord($id, QuotationWorkflowService $workflow)
+    {
+        $quotation = Quotation::findOrFail($id);
+
+        return $workflow->downloadBarcodesWord($quotation);
     }
 
     /**

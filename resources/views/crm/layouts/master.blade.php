@@ -39,8 +39,8 @@
     <link href="{{ asset('assets/css/icons.min.css') }}" rel="stylesheet" type="text/css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
-    <!-- jQuery cdn -->
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <!-- jQuery (single local copy) -->
+    <script src="{{ asset('assets/libs/jquery/jquery.min.js') }}"></script>
     <link href="https://unpkg.com/dragula@3.7.2/dist/dragula.min.css" rel="stylesheet">
     <script src="{{ asset('assets/js/head.js') }}"></script>
     <style>
@@ -113,7 +113,6 @@
 <!-- END wrapper -->
 
 <!-- Vendor -->
-<script src="{{ asset('assets/libs/jquery/jquery.min.js') }}"></script>
 <script src="{{ asset('assets/libs/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
 <script src="{{ asset('assets/libs/simplebar/simplebar.min.js') }}"></script>
 <script src="{{ asset('assets/libs/node-waves/waves.min.js') }}"></script>
@@ -153,21 +152,9 @@
 <!-- Datatable Demo App Js -->
 <script src="{{ asset('assets/js/pages/datatable.init.js') }}"></script>
 
-
 <!-- Apexcharts JS -->
 <script src="{{ asset('assets/libs/apexcharts/apexcharts.min.js') }}"></script>
 
-<!-- Widgets Init Js -->
-<script src="{{ asset('assets/js/pages/crm-dashboard.init.js') }}"></script>
-
-<!-- Boxplot Charts Init Js -->
-<script src="{{ asset('assets/js/pages/apexcharts-heatmap.init.js') }}"></script>
-
-<!-- for basic area chart -->
-<script src="{{ asset('apexcharts.com/samples/assets/stock-prices.js') }}"></script>
-
-<!-- Apexcharts Init Js -->
-<script src="{{ asset('assets/js/pages/apexcharts-line.init.js') }}"></script>
 <!-- App js-->
 <script src="{{ asset('assets/js/app.js') }}"></script>
 @php

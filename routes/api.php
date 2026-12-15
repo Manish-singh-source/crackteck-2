@@ -4,6 +4,8 @@ use App\Http\Controllers\Api\AllServicesController;
 use App\Http\Controllers\Api\AmcServicesController;
 use App\Http\Controllers\Api\ApiAuthController;
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\AuditAssignmentController;
+use App\Http\Controllers\Api\AuditDeviceController;
 use App\Http\Controllers\Api\StaticContentController;
 use App\Http\Controllers\Api\CashReceivedController;
 use App\Http\Controllers\Api\CheckoutController as ApiCheckoutController;
@@ -127,6 +129,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/service-request-quotation-payment', 'makeServiceRequestQuotationPayment'); // Record payment for a service request quotation
             Route::post('/service-request-quotations/{id}/accept', 'acceptQuotation'); // Accept a service request quotation
             Route::post('/service-request-quotations/{id}/reject', 'rejectQuotation'); // Reject a service request quotation
+            Route::get('/service-request-quotations/{id}/messages', 'quotationMessages'); // List customer/staff messages on a quotation
+            Route::post('/service-request-quotations/{id}/message', 'sendQuotationMessage'); // Customer sends a message on a quotation
+            Route::get('/service-request-quotations/{id}/pdf', 'downloadQuotationPdf'); // Download quotation PDF for mobile app
             Route::get('/service-request-invoices', 'serviceRequestInvoicesList'); // List invoices raised for service requests
             Route::get('/service-request-invoice/{id}', 'serviceRequestInvoice'); // Get a specific service request invoice
             Route::post('/service-request-invoice/{id}/accept', 'acceptInvoice'); // Accept a generated service request invoice
@@ -227,10 +232,13 @@ Route::prefix('v1')->group(function () {
 
         //
         Route::controller(LeadController::class)->group(function () {
+            Route::get('/staff-members', 'staffMembers');
             Route::get('/leads', 'index');
             Route::post('/lead', 'store');
             Route::get('/lead/{id}', 'show');
             Route::put('/lead/{id}', 'update');
+            Route::put('/lead/{id}/assign', 'assignStaff');
+            Route::put('/lead/{id}/status', 'updateStatus');
             Route::delete('/lead/{id}', 'destroy');
         });
 
@@ -256,7 +264,62 @@ Route::prefix('v1')->group(function () {
             Route::get('/quotation/{id}', 'show');
             Route::put('/quotation/{id}', 'update');
             Route::delete('/quotation/{id}', 'destroy');
+
+            // Create quotation directly from a completed audit (auto-fills devices)
+            Route::post('/quotation/from-audit/{audit_id}', 'createFromAudit');
+
+            // Add single product to quotation (with optional dual-save to linked audit)
+            Route::post('/quotation/{id}/product', 'addProduct');
+
+            // Send quotation to customer
+            Route::put('/quotation/{id}/send', 'send');
+
+            // Customer accept / reject
+            Route::put('/quotation/{id}/accept', 'accept');
+            Route::put('/quotation/{id}/reject', 'reject');
+
+            // Quotation messages
+            Route::get('/quotation/{id}/messages', 'messages');
+            Route::post('/quotation/{id}/message', 'storeMessage');
+
+            // Quotation PDF download
+            Route::get('/quotation/{id}/pdf', 'downloadPdf');
+
+            // Barcode listing + sheet exports + single barcode download
+            Route::get('/quotation/{id}/barcodes', 'barcodes');
+            Route::get('/quotation/{id}/barcodes/pdf', 'downloadBarcodesPdf');
+            Route::get('/quotation/{id}/barcodes/word', 'downloadBarcodesWord');
+            Route::get('/quotation/barcodes/{product_id}/download', 'downloadSingleBarcode');
         });
+
+        // Audit Assignments (Sales Manager assigns Field Executive)
+        Route::controller(AuditAssignmentController::class)->group(function () {
+            Route::get('/audit-assignments', 'index');
+            Route::post('/audit-assignment', 'store');
+            Route::get('/audit-assignment/{id}', 'show');
+            Route::put('/audit-assignment/{id}/status', 'updateStatus');
+            Route::post('/audit/{id}/submit', 'submit');
+            Route::get('/audit/{id}/pdf', 'downloadPdf');
+            Route::get('/audit-assignment/{id}/pdf', 'downloadPdf');
+        });
+
+        // Audit Devices (Field Executive adds devices per audit + Excel/bulk tools)
+        Route::controller(AuditDeviceController::class)->group(function () {
+            Route::get('/audit/devices/sample-excel', 'downloadSampleExcel');
+            Route::get('/audit/{audit_id}/devices', 'index');
+            Route::post('/audit/{audit_id}/device', 'store');
+            Route::post('/audit/{audit_id}/devices/bulk', 'bulkStore');
+            Route::post('/audit/{audit_id}/devices/import-excel', 'importExcel');
+            Route::put('/audit/{audit_id}/device/{device_id}', 'update');
+            Route::delete('/audit/{audit_id}/device/{device_id}', 'destroy');
+
+            // Warranty alert endpoints
+            Route::get('/devices/warranty-expiring', 'warrantyExpiring');
+            Route::get('/devices/warranty-expired', 'warrantyExpired');
+        });
+
+        // Barcode scan — returns device + warranty + AMC detail
+        Route::get('/device/scan/{barcode_value}', [QuotationController::class, 'scanBarcode']);
 
         Route::controller(ProfileController::class)->group(function () {
             // For Profile APIs

@@ -8,6 +8,29 @@
             <div class="row pt-3">
                 <div class="col-xl-12 mx-auto">
 
+                    @if (session('success'))
+                        <div class="alert alert-success alert-dismissible fade show" role="alert">
+                            {{ session('success') }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    @endif
+                    @if (session('error'))
+                        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                            {{ session('error') }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    @endif
+                    @if (isset($errors) && $errors->any())
+                        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                            <ul class="mb-0">
+                                @foreach ($errors->all() as $error)
+                                    <li>{{ $error }}</li>
+                                @endforeach
+                            </ul>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    @endif
+
                     <div class="card">
                         <div class="card-header border-bottom-dashed">
                             <div class="d-flex">
@@ -194,7 +217,7 @@
                                     </div>
                                 @endif
                                 <div class="col-lg-6">
-                                    <div class="mt-2">
+                                    <div class="mt-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
                                         <ul class="list-group list-group-flush">
                                             <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
                                                 <span class="fw-semibold text-break">Current Status:</span>
@@ -202,8 +225,44 @@
                                                     <span
                                                         class="badge bg-info">{{ ucfirst($quotation->status) ?? 'N/A' }}</span>
                                                 </span>
+                                                @if ($quotation->sent_at)
+                                                    <small class="text-muted">Sent: {{ \Carbon\Carbon::parse($quotation->sent_at)->format('d M Y, h:i A') }}</small>
+                                                @endif
+                                                @if ($quotation->accepted_at)
+                                                    <small class="text-success">Accepted: {{ \Carbon\Carbon::parse($quotation->accepted_at)->format('d M Y, h:i A') }}</small>
+                                                @endif
                                             </li>
                                         </ul>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <a href="{{ route('quotation.downloadPdf', $quotation->id) }}" class="btn btn-outline-danger btn-sm">
+                                                <i class="mdi mdi-file-pdf-box me-1"></i> Download PDF
+                                            </a>
+                                            @if (in_array($quotation->status, ['accepted', 'converted']))
+                                                <a href="{{ route('quotation.barcodes.print', $quotation->id) }}" class="btn btn-outline-dark btn-sm">
+                                                    <i class="mdi mdi-barcode me-1"></i> Print Barcodes
+                                                </a>
+                                                <a href="{{ route('quotation.barcodes.pdf', $quotation->id) }}" class="btn btn-outline-danger btn-sm">
+                                                    <i class="mdi mdi-file-pdf-box me-1"></i> Barcodes PDF
+                                                </a>
+                                                <a href="{{ route('quotation.barcodes.word', $quotation->id) }}" class="btn btn-outline-primary btn-sm">
+                                                    <i class="mdi mdi-file-word-box me-1"></i> Barcodes Word
+                                                </a>
+                                                @if ($quotation->leadDetails?->amc_id)
+                                                    <a href="{{ route('amcs-request.view', $quotation->leadDetails->amc_id) }}" class="btn btn-success btn-sm">
+                                                        <i class="mdi mdi-shield-check me-1"></i> View AMC
+                                                    </a>
+                                                @endif
+                                            @endif
+                                            @if (in_array($quotation->status, ['draft', 'sent']))
+                                                <form action="{{ route('quotation.send', $quotation->id) }}" method="POST" class="d-inline">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-warning btn-sm">
+                                                        <i class="mdi mdi-send me-1"></i>
+                                                        {{ $quotation->status === 'sent' ? 'Resend to Customer (Web & App)' : 'Send to Customer (Web & App)' }}
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
                                     </div>
                                 </div>
                                 @if ($quotation->status === 'accepted' && !$invoice)
@@ -521,11 +580,14 @@
                                 <tr>
                                     <th>Name</th>
                                     <th>Type</th>
-                                    <th>Brand</th>
-                                    <th>Model No.</th>
-                                    <th>SKU</th>
-                                    <th>HSN</th>
+                                    <th>Brand / Model</th>
+                                    <th>Serial No.</th>
+                                    <th>Warranty</th>
+                                    <th>Barcode</th>
                                     <th>Qty</th>
+                                    <th>Unit Price</th>
+                                    <th>Tax %</th>
+                                    <th>Line Total</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -533,93 +595,127 @@
                                     @foreach ($quotation->products as $product)
                                         <tr class="align-middle">
                                             <td>
-                                                <div>
-                                                    {{ $product->name ?? 'N/A' }}
-                                                </div>
+                                                <div>{{ $product->name ?? 'N/A' }}</div>
+                                                @if ($product->existing_issues)
+                                                    <small class="text-danger">{{ $product->existing_issues }}</small>
+                                                @endif
                                             </td>
-                                            <td>
-                                                {{ $product->type ?? 'N/A' }}
-                                            </td>
+                                            <td>{{ $product->type ?? ($product->device_type ?? 'N/A') }}</td>
                                             <td>
                                                 {{ $product->brand ?? 'N/A' }}
+                                                @if ($product->model_no)
+                                                    <br><small class="text-muted">{{ $product->model_no }}</small>
+                                                @endif
+                                            </td>
+                                            <td><code>{{ $product->serial_number ?? '—' }}</code></td>
+                                            <td>
+                                                @if ($product->warranty_status === 'in_warranty')
+                                                    <span class="badge bg-success">In Warranty</span>
+                                                @elseif ($product->warranty_status === 'expired')
+                                                    <span class="badge bg-danger">Expired</span>
+                                                @else
+                                                    <span class="badge bg-secondary">{{ ucfirst($product->warranty_status ?? 'Unknown') }}</span>
+                                                @endif
                                             </td>
                                             <td>
-                                                {{ $product->model_no ?? 'N/A' }}
+                                                @if ($product->barcode_value)
+                                                    @if ($product->barcode_image_url)
+                                                        <img src="{{ asset($product->barcode_image_url) }}" alt="{{ $product->barcode_value }}" style="height: 28px; width: auto;" class="d-block mb-1">
+                                                    @endif
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <code class="small">{{ $product->barcode_value }}</code>
+                                                        <a href="{{ route('quotation.product.barcode.download', $product->id) }}"
+                                                           class="btn btn-xs btn-outline-primary py-0 px-2" style="font-size: 11px;">
+                                                            <i class="mdi mdi-download"></i> Download
+                                                        </a>
+                                                    </div>
+                                                @else
+                                                    <span class="text-muted">—</span>
+                                                @endif
                                             </td>
-                                            <td>
-                                                {{ $product->sku ?? 'N/A' }}
-                                            </td>
-                                            <td>
-                                                {{ $product->hsn ?? 'N/A' }}
-                                            </td>
-                                            <td>
-                                                {{ $product->quantity }}
-                                            </td>
+                                            <td>{{ $product->quantity }}</td>
+                                            <td>₹{{ number_format($product->unit_price ?? 0, 2) }}</td>
+                                            <td>{{ number_format($product->tax_rate ?? 0, 2) }}%</td>
+                                            <td><strong>₹{{ number_format($product->line_total ?? 0, 2) }}</strong></td>
                                         </tr>
                                     @endforeach
                                 @else
                                     <tr>
-                                        <td colspan="7" class="text-center text-muted">No products available.</td>
+                                        <td colspan="10" class="text-center text-muted">No products available.</td>
                                     </tr>
                                 @endif
                             </tbody>
                         </table>
                     </div>
 
-                    {{-- 
-                    <div class="card-footer">
-                        @if ($quotation->products && $quotation->products->count() > 0)
-                            @php
-                                $totalQty = $quotation->products->sum('quantity');
-
-                                $subTotal = $quotation->products->sum(function ($product) {
-                                    return $product->unit_price * $product->quantity;
-                                });
-
-                                $totalDiscount = $quotation->products->sum(function ($product) {
-                                    return $product->discount_per_unit * $product->quantity;
-                                });
-
-                                $taxTotal = $quotation->products->sum(function ($product) {
-                                    $lineSub = $product->unit_price * $product->quantity;
-                                    return ($lineSub * $product->tax_rate) / 100;
-                                });
-
-                                $grandTotal = $quotation->products->sum('line_total');
-                            @endphp
-
+                    @if ($quotation->products && $quotation->products->count() > 0)
+                        <div class="card-footer">
                             <div class="row">
                                 <div class="col-md-6"></div>
-
                                 <div class="col-md-6">
-                                    <table class="table table-borderless mb-0">
-                                        <tr>
-                                            <td class="fw-semibold">Total Quantity:</td>
-                                            <td class="text-end fw-semibold">{{ $totalQty }}</td>
-                                        </tr>
+                                    <table class="table table-sm table-borderless mb-0">
                                         <tr>
                                             <td class="fw-semibold">Subtotal:</td>
-                                            <td class="text-end fw-semibold">₹{{ number_format($subTotal, 2) }}</td>
+                                            <td class="text-end fw-semibold">₹{{ number_format($quotation->subtotal ?? 0, 2) }}</td>
                                         </tr>
                                         <tr>
                                             <td class="fw-semibold">Total Discount:</td>
-                                            <td class="text-end fw-semibold">₹{{ number_format($totalDiscount, 2) }}</td>
+                                            <td class="text-end fw-semibold text-danger">- ₹{{ number_format($quotation->discount_amount ?? 0, 2) }}</td>
                                         </tr>
                                         <tr>
                                             <td class="fw-semibold">Total Tax:</td>
-                                            <td class="text-end fw-semibold">₹{{ number_format($taxTotal, 2) }}</td>
+                                            <td class="text-end fw-semibold">₹{{ number_format($quotation->tax_amount ?? 0, 2) }}</td>
                                         </tr>
                                         <tr class="border-top">
                                             <td class="fw-semibold">Grand Total:</td>
-                                            <td class="text-end fw-semibold text-success">
-                                                ₹{{ number_format($grandTotal, 2) }}</td>
+                                            <td class="text-end fw-semibold text-success">₹{{ number_format($quotation->total_amount ?? 0, 2) }}</td>
                                         </tr>
                                     </table>
                                 </div>
                             </div>
-                        @endif
-                    </div> 
-                    --}}
+                        </div>
+                    @endif
+                </div>
+
+                {{-- Customer Messages & Communication --}}
+                <div class="card mt-3">
+                    <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-center">
+                        <h5 class="card-title mb-0">
+                            Customer Messages
+                            <span class="badge bg-primary ms-1">{{ $quotation->messages->count() }}</span>
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3" style="max-height: 320px; overflow-y: auto;">
+                            @forelse ($quotation->messages as $msg)
+                                <div class="p-3 mb-2 rounded border {{ $msg->sender_type === 'customer' ? 'bg-light border-info' : 'bg-white' }}">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="fw-semibold">
+                                            {{ $msg->sender_name ?? ($msg->sender_type === 'customer' ? 'Customer' : 'CRM Staff') }}
+                                            <span class="badge {{ $msg->sender_type === 'customer' ? 'bg-info' : 'bg-secondary' }} ms-1">
+                                                {{ ucfirst($msg->sender_type) }}
+                                            </span>
+                                        </span>
+                                        <small class="text-muted">{{ $msg->created_at ? $msg->created_at->format('d M Y, h:i A') : '' }}</small>
+                                    </div>
+                                    <div>{{ $msg->message }}</div>
+                                </div>
+                            @empty
+                                <p class="text-muted mb-0">No messages from the customer yet.</p>
+                            @endforelse
+                        </div>
+
+                        <form action="{{ route('quotation.message.store', $quotation->id) }}" method="POST">
+                            @csrf
+                            <div class="mb-2">
+                                <label for="crm_quotation_message" class="form-label fw-semibold">Reply to Customer</label>
+                                <textarea name="message" id="crm_quotation_message" class="form-control" rows="2" required placeholder="Type a message visible on Customer My Account & Mobile App..."></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-sm">
+                                <i class="mdi mdi-send me-1"></i> Send Message
+                            </button>
+                        </form>
+                    </div>
                 </div>
             </div>
         </div>

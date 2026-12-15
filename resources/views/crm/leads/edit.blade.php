@@ -1,6 +1,25 @@
 @extends('crm.layouts.master')
 
 @section('content')
+    @php
+        $leadDetails = is_string($lead->notes) ? json_decode($lead->notes, true) : [];
+        $leadDetails = is_array($leadDetails) ? $leadDetails : [];
+        $productRequirements = ['servers', 'cctv', 'biometric', 'networking', 'laptops', 'desktops', 'accessories', 'other'];
+        $leadCategory = old('lead_category', $leadDetails['lead_category'] ?? (in_array($lead->requirement_type, $productRequirements, true) ? 'product' : 'service'));
+        $productDetails = $leadDetails['product'] ?? [];
+        $serviceDetails = $leadDetails['service'] ?? [];
+        $serviceProducts = is_array($leadDetails['products'] ?? null) ? $leadDetails['products'] : [];
+        if (($leadDetails['source'] ?? null) === 'website_onsite_amc') {
+            $leadCategory = 'service';
+            $serviceDetails = array_merge([
+                'type' => 'amc',
+                'name' => $leadDetails['amc_plan_name'] ?? 'Onsite AMC',
+                'location' => '',
+                'preferred_date' => $leadDetails['preferred_start_date'] ?? '',
+                'requirements' => '',
+            ], $serviceDetails);
+        }
+    @endphp
     <div class="content">
         <div class="container-fluid">
             <div class="py-3 d-flex align-items-sm-center flex-sm-row flex-column">
@@ -143,9 +162,16 @@
 
                                     <div class="card-body">
                                         <div class="row g-3">
-                                            <div class="col-3">
+                                            <div class="col-md-4">
+                                                <label class="form-label">Lead Category <span class="text-danger">*</span></label>
+                                                <select name="lead_category" id="lead_category" class="form-select" required>
+                                                    <option value="product" @selected($leadCategory === 'product')>Product</option>
+                                                    <option value="service" @selected($leadCategory === 'service')>Service</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-4">
                                                 @include('components.form.select', [
-                                                    'label' => 'Requirement Type',
+                                                    'label' => 'Requirement',
                                                     'name' => 'requirement_type',
                                                     'options' => [
                                                         '' => '--Select Requirement--',
@@ -156,14 +182,20 @@
                                                         'laptops' => 'Laptops',
                                                         'desktops' => 'Desktops',
                                                         'accessories' => 'Accessories',
-                                                        'other' => 'Other',
+                                                        'other' => 'Other Product',
+                                                        'amc' => 'AMC',
+                                                        'installation' => 'Installation',
+                                                        'repair' => 'Repair',
+                                                        'maintenance' => 'Maintenance',
+                                                        'consulting' => 'Consulting',
+                                                        'other_service' => 'Other Service',
                                                     ],
                                                     'model' => $lead,
                                                     'selected' => old('requirement_type', $lead->requirement_type),
                                                 ])
                                             </div>
 
-                                            <div class="col-3">
+                                            <div class="col-md-4">
                                                 @include('components.form.input', [
                                                     'label' => 'Budget Range',
                                                     'name' => 'budget_range',
@@ -172,6 +204,32 @@
                                                     'model' => $lead,
                                                     'value' => old('budget_range', $lead->budget_range),
                                                 ])
+                                            </div>
+
+                                            <div id="product_lead_fields" class="row g-3 mt-1" style="display:none">
+                                                <div class="col-md-3"><label class="form-label">Product Name</label><input name="product_name" class="form-control" value="{{ old('product_name', $productDetails['name'] ?? '') }}"></div>
+                                                <div class="col-md-3"><label class="form-label">Brand</label><input name="product_brand" class="form-control" value="{{ old('product_brand', $productDetails['brand'] ?? '') }}"></div>
+                                                <div class="col-md-3"><label class="form-label">Model</label><input name="product_model" class="form-control" value="{{ old('product_model', $productDetails['model'] ?? '') }}"></div>
+                                                <div class="col-md-3"><label class="form-label">Quantity</label><input name="product_quantity" type="number" min="1" class="form-control" value="{{ old('product_quantity', $productDetails['quantity'] ?? '') }}"></div>
+                                                <div class="col-12"><label class="form-label">Product Requirements</label><textarea name="product_requirements" class="form-control" rows="2">{{ old('product_requirements', $productDetails['requirements'] ?? '') }}</textarea></div>
+                                            </div>
+
+                                            <div id="service_lead_fields" class="row g-3 mt-1" style="display:none">
+                                                <div class="col-md-3"><label class="form-label">Service Type</label><select name="service_type" class="form-select"><option value="">-- Select Service --</option><option value="amc" @selected(($serviceDetails['type'] ?? '') === 'amc')>AMC</option><option value="installation" @selected(($serviceDetails['type'] ?? '') === 'installation')>Installation</option><option value="repair" @selected(($serviceDetails['type'] ?? '') === 'repair')>Repair</option><option value="maintenance" @selected(($serviceDetails['type'] ?? '') === 'maintenance')>Maintenance</option><option value="consulting" @selected(($serviceDetails['type'] ?? '') === 'consulting')>Consulting</option></select></div>
+                                                <div class="col-md-3"><label class="form-label">Service Name</label><input name="service_name" class="form-control" value="{{ old('service_name', $serviceDetails['name'] ?? '') }}"></div>
+                                                <div class="col-md-3"><label class="form-label">Service Location</label><input name="service_location" class="form-control" value="{{ old('service_location', $serviceDetails['location'] ?? '') }}"></div>
+                                                <div class="col-md-3"><label class="form-label">Preferred Date</label><input name="service_preferred_date" type="date" class="form-control" value="{{ old('service_preferred_date', $serviceDetails['preferred_date'] ?? '') }}"></div>
+                                                <div class="col-12"><label class="form-label">Service Requirements</label><textarea name="service_requirements" class="form-control" rows="2">{{ old('service_requirements', $serviceDetails['requirements'] ?? '') }}</textarea></div>
+                                                <div class="col-12">
+                                                    <div class="d-flex justify-content-between align-items-center mb-2"><label class="form-label mb-0">Related Products / Audit Items</label><button type="button" class="btn btn-outline-primary btn-sm" id="add_service_product">Add Product</button></div>
+                                                    <div class="table-responsive"><table class="table table-sm table-bordered align-middle mb-0"><thead class="table-light"><tr><th>Product</th><th>Type</th><th>Brand</th><th>Model</th><th>MAC / Serial</th><th>Purchase Date</th><th></th></tr></thead><tbody id="service_products_body">
+                                                        @forelse ($serviceProducts as $index => $product)
+                                                            <tr class="service-product-row"><td><input name="service_products[{{ $index }}][product_name]" class="form-control form-control-sm" value="{{ $product['product_name'] ?? $product['name'] ?? '' }}"></td><td><input name="service_products[{{ $index }}][product_type]" class="form-control form-control-sm" value="{{ $product['product_type'] ?? $product['type'] ?? '' }}"></td><td><input name="service_products[{{ $index }}][brand_name]" class="form-control form-control-sm" value="{{ $product['brand_name'] ?? $product['brand'] ?? '' }}"></td><td><input name="service_products[{{ $index }}][model_number]" class="form-control form-control-sm" value="{{ $product['model_number'] ?? $product['model_no'] ?? '' }}"></td><td><input name="service_products[{{ $index }}][mac_address]" class="form-control form-control-sm" value="{{ $product['mac_address'] ?? '' }}"></td><td><input name="service_products[{{ $index }}][purchase_date]" type="date" class="form-control form-control-sm" value="{{ $product['purchase_date'] ?? '' }}"></td><td><button type="button" class="btn btn-outline-danger btn-sm remove-service-product">×</button></td></tr>
+                                                        @empty
+                                                            <tr class="service-product-row"><td><input name="service_products[0][product_name]" class="form-control form-control-sm"></td><td><input name="service_products[0][product_type]" class="form-control form-control-sm"></td><td><input name="service_products[0][brand_name]" class="form-control form-control-sm"></td><td><input name="service_products[0][model_number]" class="form-control form-control-sm"></td><td><input name="service_products[0][mac_address]" class="form-control form-control-sm"></td><td><input name="service_products[0][purchase_date]" type="date" class="form-control form-control-sm"></td><td><button type="button" class="btn btn-outline-danger btn-sm remove-service-product">×</button></td></tr>
+                                                        @endforelse
+                                                    </tbody></table></div>
+                                                </div>
                                             </div>
 
                                             <div class="col-3">
@@ -202,7 +260,7 @@
                                                         'proposal' => 'Proposal',
                                                         'won' => 'Won',
                                                         'lost' => 'Lost',
-                                                        'nurtured' => 'Nurtured',
+                                                        'nurture' => 'Nurtured',
                                                     ],
                                                     'model' => $lead,
                                                     'selected' => old('status', $lead->status),
@@ -230,15 +288,7 @@
                                                 ])
                                             </div>
 
-                                            <div class="col-6">
-                                                @include('components.form.input', [
-                                                    'label' => 'Notes',
-                                                    'name' => 'notes',
-                                                    'placeholder' => 'Enter any notes',
-                                                    'model' => $lead,
-                                                    'value' => old('notes', $lead->notes),
-                                                ])
-                                            </div>
+                                            <div class="col-12"><label class="form-label">Additional Notes</label><textarea name="notes" class="form-control" rows="2">{{ old('notes', $leadDetails['additional_notes'] ?? (($leadDetails['source'] ?? null) === 'website_onsite_amc' ? ($leadDetails['additional_notes'] ?? '') : $lead->notes)) }}</textarea></div>
                                         </div>
                                     </div>
                                 </div>
@@ -263,6 +313,30 @@
     <script>
         $(document).ready(function() {
             const orderId = {{ $lead->id }};
+            function syncLeadCategoryFields() {
+                const category = $('#lead_category').val();
+                $('#product_lead_fields').toggle(category === 'product');
+                $('#service_lead_fields').toggle(category === 'service');
+                $('#product_lead_fields input, #product_lead_fields textarea').prop('disabled', category !== 'product');
+                $('#service_lead_fields input, #service_lead_fields select, #service_lead_fields textarea').prop('disabled', category !== 'service');
+            }
+            $('#lead_category').on('change', syncLeadCategoryFields);
+            syncLeadCategoryFields();
+            $('#requirement_type').on('change', function() {
+                const value = $(this).val();
+                const productTypes = ['servers', 'cctv', 'biometric', 'networking', 'laptops', 'desktops', 'accessories', 'other'];
+                $('#lead_category').val(productTypes.includes(value) ? 'product' : 'service').trigger('change');
+                if ($('#service_lead_fields select').val() === '') $('#service_lead_fields select').val(value);
+            });
+            let serviceProductIndex = $('#service_products_body .service-product-row').length;
+            $('#add_service_product').on('click', function () {
+                const i = serviceProductIndex++;
+                $('#service_products_body').append(`<tr class="service-product-row"><td><input name="service_products[${i}][product_name]" class="form-control form-control-sm"></td><td><input name="service_products[${i}][product_type]" class="form-control form-control-sm"></td><td><input name="service_products[${i}][brand_name]" class="form-control form-control-sm"></td><td><input name="service_products[${i}][model_number]" class="form-control form-control-sm"></td><td><input name="service_products[${i}][mac_address]" class="form-control form-control-sm"></td><td><input name="service_products[${i}][purchase_date]" type="date" class="form-control form-control-sm"></td><td><button type="button" class="btn btn-outline-danger btn-sm remove-service-product">×</button></td></tr>`);
+            });
+            $(document).on('click', '.remove-service-product', function () {
+                if ($('#service_products_body .service-product-row').length > 1) $(this).closest('tr').remove();
+            });
+
             let lastCustomer = {
                 id: {{ $lead->customer->id }},
                 name: "{{ $lead->customer->first_name }} {{ $lead->customer->last_name }}",

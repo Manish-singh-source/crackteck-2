@@ -483,16 +483,57 @@ class FrontendController extends Controller
                     );
                 }
 
+                $products = $request->input('products', []);
+
+                // An onsite request from the website is a sales enquiry first.
+                // Do not create an AMC contract until the lead is qualified and
+                // the CRM team completes the quotation/approval flow.
+                if ($request->amc_type === 'onsite') {
+                    $amcPlan = AmcPlan::findOrFail($request->amc_plan_id);
+                    $leadNotes = [
+                        'source' => 'website_onsite_amc',
+                        'amc_type' => 'onsite',
+                        'amc_plan_id' => $amcPlan->id,
+                        'amc_plan_name' => $amcPlan->plan_name,
+                        'preferred_start_date' => $request->preferred_start_date,
+                        'additional_notes' => $request->additional_notes,
+                        'products' => $products,
+                    ];
+
+                    $lead = Lead::create([
+                        'customer_id' => $customer->id,
+                        'staff_id' => null,
+                        'customer_address_id' => $customerAddress ? $customerAddress->id : null,
+                        'lead_number' => uniqid(),
+                        'requirement_type' => 'amc',
+                        'budget_range' => null,
+                        'estimated_value' => null,
+                        'status' => 'new',
+                        'urgency' => 'medium',
+                        'notes' => json_encode($leadNotes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    ]);
+
+                    return [
+                        'amc' => null,
+                        'lead' => $lead->fresh(),
+                        'products_count' => count($products),
+                        'selected_address_id' => $request->selected_address_id,
+                        'requires_payment' => false,
+                        'payment' => null,
+                    ];
+                }
+
+                // Remote AMC remains a direct AMC purchase and keeps its payment flow.
                 $amcPlan = AmcPlan::findOrFail($request->amc_plan_id);
-                $paymentAmount = $request->amc_type === 'remote' ? $this->calculateAmcPlanAmountInPaise($amcPlan) : 0;
+                $paymentAmount = $this->calculateAmcPlanAmountInPaise($amcPlan);
                 $paymentCurrency = config('services.razorpay.currency', 'INR');
 
                 $amc = Amc::create([
                     'request_id' => uniqid('SR-'),
                     'service_type' => 'amc',
-                    'amc_type' => $request->amc_type,
+                    'amc_type' => 'remote',
                     'customer_id' => $customer->id,
-                    'customer_address_id' => $customerAddress ? $customerAddress->id : null,
+                    'customer_address_id' => null,
                     'amc_plan_id' => $request->amc_plan_id,
                     'request_date' => now(),
                     'request_source' => $request->source_type ?? 'customer',
@@ -522,7 +563,6 @@ class FrontendController extends Controller
                     $nextVisitDate = $nextVisitDate->addMonths($monthGap);
                 }
 
-                $products = $request->input('products', []);
                 foreach ($products as $productData) {
                     AmcProduct::create([
                         'amc_id' => $amc->id,
@@ -537,24 +577,12 @@ class FrontendController extends Controller
                     ]);
                 }
 
-                if ($request->amc_type === 'onsite') {
-                    Lead::create([
-                        'customer_id' => $customer->id,
-                        'staff_id' => null,
-                        'customer_address_id' => $customerAddress ? $customerAddress->id : null,
-                        'lead_number' => uniqid(),
-                        'requirement_type' => 'amc',
-                        'budget_range' => null,
-                        'estimated_value' => null,
-                        'notes' => $request->additional_notes ?? null,
-                    ]);
-                }
-
                 $response = [
                     'amc' => $amc->fresh(),
+                    'lead' => null,
                     'products_count' => count($products),
                     'selected_address_id' => $request->selected_address_id,
-                    'requires_payment' => false,
+                    'requires_payment' => true,
                     'payment' => null,
                 ];
 
@@ -584,6 +612,7 @@ class FrontendController extends Controller
                     'success' => true,
                     'message' => 'Remote AMC request created. Complete the payment to activate your plan.',
                     'service_id' => $result['amc']->id,
+                    'lead_id' => null,
                     'data' => $result['amc'],
                     'selected_address_id' => $result['selected_address_id'],
                     'products_count' => $result['products_count'],
@@ -594,9 +623,10 @@ class FrontendController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => 'AMC service request submitted successfully!',
-                'service_id' => $result['amc']->id,
-                'data' => $result['amc'],
+                'message' => 'Onsite AMC enquiry submitted successfully. Our sales team will contact you.',
+                'service_id' => null,
+                'lead_id' => $result['lead']->id,
+                'data' => $result['lead'],
                 'selected_address_id' => $result['selected_address_id'],
                 'products_count' => $result['products_count'],
                 'requires_payment' => false,

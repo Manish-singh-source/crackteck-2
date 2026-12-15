@@ -12,6 +12,7 @@ class Quotation extends Model
     //
     protected $fillable = [
         'lead_id',
+        'audit_assignment_id',
         'staff_id',
         'quote_id',
         'quote_number',
@@ -36,6 +37,11 @@ class Quotation extends Model
         return $this->belongsTo(Lead::class, 'lead_id', 'id');
     }
 
+    public function auditAssignment()
+    {
+        return $this->belongsTo(AuditAssignment::class, 'audit_assignment_id', 'id');
+    }
+
     public function products()
     {
         return $this->hasMany(QuotationProduct::class, 'quotation_id', 'id');
@@ -49,5 +55,10 @@ class Quotation extends Model
     public function amcData()
     {
         return $this->hasOne(QuotationAmcDetail::class, 'quotation_id', 'id');
+    }
+
+    public function messages()
+    {
+        return $this->hasMany(QuotationMessage::class, 'quotation_id', 'id')->orderBy('created_at', 'asc');
     }
 }

@@ -9,6 +9,7 @@ use App\Models\LeadBranch;
 use App\Models\Staff;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class LeadController extends Controller
 {
@@ -47,52 +48,159 @@ class LeadController extends Controller
 
     public function store(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'customer_id' => 'required',
-            'sales_person_id' => 'required|exists:staff,id',
-            'shipping_address_id' => 'required',
-            'requirement_type' => 'required',
-            'budget_range' => 'required',
-            'urgency' => 'required',
-            'estimated_value' => 'required|numeric',
-            'notes' => 'nullable',
-            'status' => 'required',
-        ]);
+        $isNewProspect = $request->input('prospect_mode') === 'new';
 
-        if ($validator->fails()) {
-            return back()->withErrors($validator)->withInput();
-        }
+        if ($isNewProspect) {
+            // ── Validate new prospect fields ──
+            $validator = Validator::make($request->all(), [
+                'new_first_name'    => 'required|string|max:255',
+                'new_last_name'     => 'nullable|string|max:255',
+                'new_phone'         => 'required|string|max:30',
+                'new_email'         => 'nullable|email|max:255',
+                'shipping_address1' => 'required|string|max:255',
+                'shipping_city'     => 'required|string|max:100',
+                'shipping_state'    => 'required|string|max:100',
+                'shipping_pincode'  => 'required|string|max:20',
+                'shipping_phone'    => 'required|string|max:30',
+                'sales_person_id'   => 'required|exists:staff,id',
+                'lead_category'    => 'required|in:product,service',
+                'requirement_type'  => 'required',
+                'product_name'     => 'required_if:lead_category,product|nullable|string|max:255',
+                'product_quantity' => 'nullable|integer|min:1',
+                'service_type'     => 'required_if:lead_category,service|nullable|string|max:50',
+                'service_name'     => 'required_if:lead_category,service|nullable|string|max:255',
+                'urgency'           => 'required',
+                'status'            => 'required',
+                'estimated_value'   => 'nullable|numeric',
+            ]);
 
-        $customer = Customer::find($request->customer_id);
-        $customer_address = CustomerAddressDetail::find($request->shipping_address_id);
+            if ($validator->fails()) {
+                return back()->withErrors($validator)->withInput();
+            }
 
-        if (! $customer || ! $customer_address) {
-            return back()->with('error', 'Invalid customer or address selected.')->withInput();
+            // Create customer record for the new prospect
+            $customer = Customer::create([
+                'first_name'    => $request->new_first_name,
+                'last_name'     => $request->new_last_name ?? '',
+                'phone'         => $request->new_phone,
+                'email'         => $request->new_email ?? null,
+                'customer_code' => 'CUST-' . strtoupper(Str::random(6)),
+                'status'        => 'active',
+                'is_lead'       => true,
+                'password'      => bcrypt(Str::random(12)),
+            ]);
+
+            // Create address for the prospect
+            $address = CustomerAddressDetail::create([
+                'customer_id' => $customer->id,
+                'branch_name' => 'Primary',
+                'address1'    => $request->shipping_address1,
+                'address2'    => $request->shipping_address2 ?? null,
+                'city'        => $request->shipping_city,
+                'state'       => $request->shipping_state,
+                'country'     => $request->shipping_country ?? 'India',
+                'pincode'     => $request->shipping_pincode,
+                'is_primary'  => 'yes',
+            ]);
+
+            $customerId = $customer->id;
+            $addressId  = $address->id;
+
+        } else {
+            // ── Validate existing customer fields ──
+            $validator = Validator::make($request->all(), [
+                'customer_id'        => 'required|exists:customers,id',
+                'shipping_address_id' => 'required|exists:customer_address_details,id',
+                'sales_person_id'    => 'required|exists:staff,id',
+                'lead_category'     => 'required|in:product,service',
+                'requirement_type'   => 'required',
+                'product_name'      => 'required_if:lead_category,product|nullable|string|max:255',
+                'product_quantity'  => 'nullable|integer|min:1',
+                'service_type'      => 'required_if:lead_category,service|nullable|string|max:50',
+                'service_name'      => 'required_if:lead_category,service|nullable|string|max:255',
+                'urgency'            => 'required',
+                'status'             => 'required',
+                'estimated_value'    => 'nullable|numeric',
+            ]);
+
+            if ($validator->fails()) {
+                return back()->withErrors($validator)->withInput();
+            }
+
+            $customerId = $request->customer_id;
+            $addressId  = $request->shipping_address_id;
         }
 
         $lead = new Lead;
-        $lead->customer_id = $customer->id;
-        $lead->staff_id = $request->sales_person_id;
-        $lead->customer_address_id = $request->shipping_address_id;
-        $lead->lead_number = 'LEAD'.str_pad(Lead::count() + 1, 3, '0', STR_PAD_LEFT);
-        $lead->requirement_type = $request->requirement_type;
-        $lead->budget_range = $request->budget_range;
-        $lead->urgency = $request->urgency;
-        $lead->status = $request->status;
-        $lead->estimated_value = $request->estimated_value;
-        $lead->notes = $request->notes;
-
+        $lead->customer_id         = $customerId;
+        $lead->staff_id            = $request->sales_person_id;
+        $lead->customer_address_id = $addressId;
+        $lead->lead_number         = 'LEAD' . str_pad(Lead::count() + 1, 3, '0', STR_PAD_LEFT);
+        $lead->requirement_type    = $request->requirement_type;
+        $lead->budget_range        = $request->budget_range;
+        $lead->urgency             = $request->urgency;
+        $lead->status              = $request->status;
+        $lead->estimated_value     = $request->estimated_value;
+        $lead->notes               = $this->prepareLeadNotes($request);
         $lead->save();
 
-        return redirect()->route('leads.index')->with('success', 'Leads added successfully.');
+        return redirect()->route('leads.index')->with('success', 'Lead added successfully.');
     }
 
     public function view($id)
     {
-        $lead = Lead::with('customerAddress', 'companyDetails', 'amcs.amcProducts')->findOrFail($id);
+        $lead = Lead::with('staff', 'customer', 'customerAddress', 'companyDetails', 'amcs.amcProducts')->findOrFail($id);
         $salesPersons = $this->salesPersons();
 
         return view('/crm/leads/view', compact('lead', 'salesPersons'));
+    }
+
+    public function assignStaff(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'staff_id' => 'required|exists:staff,id',
+        ]);
+
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
+            }
+            return back()->withErrors($validator)->withInput();
+        }
+
+        $lead = Lead::findOrFail($id);
+        $lead->staff_id = $request->staff_id;
+        $lead->save();
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Sales person assigned successfully.']);
+        }
+
+        return redirect()->route('leads.view', $lead->id)->with('success', 'Sales person assigned successfully.');
+    }
+
+    public function updateStatus(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'status' => 'required|in:new,contacted,qualified,proposal,won,lost,nurture',
+        ]);
+
+        if ($validator->fails()) {
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
+            }
+            return back()->withErrors($validator)->withInput();
+        }
+
+        $lead = Lead::findOrFail($id);
+        $lead->status = $request->status;
+        $lead->save();
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Lead status updated successfully.']);
+        }
+
+        return redirect()->route('leads.view', $lead->id)->with('success', 'Lead status updated successfully.');
     }
 
     public function edit($id)
@@ -106,15 +214,20 @@ class LeadController extends Controller
     public function update(Request $request, $id)
     {
         $validator = Validator::make($request->all(), [
-            'customer_id' => 'required|exists:customers,id',
+            'customer_id'         => 'required|exists:customers,id',
             'shipping_address_id' => 'required|exists:customer_address_details,id',
-            'requirement_type' => 'required',
-            'budget_range' => 'nullable',
-            'urgency' => 'required|in:low,medium,high,critical',
-            'status' => 'required|in:new,contacted,qualified,proposal,won,lost,nurtured',
-            'staff_id' => 'required|exists:staff,id',
-            'estimated_value' => 'nullable|numeric',
-            'notes' => 'nullable',
+            'lead_category'       => 'required|in:product,service',
+            'requirement_type'    => 'required',
+            'product_name'       => 'required_if:lead_category,product|nullable|string|max:255',
+            'product_quantity'   => 'nullable|integer|min:1',
+            'service_type'       => 'required_if:lead_category,service|nullable|string|max:50',
+            'service_name'       => 'required_if:lead_category,service|nullable|string|max:255',
+            'budget_range'        => 'nullable',
+            'urgency'             => 'required|in:low,medium,high,critical',
+            'status'              => 'required|in:new,contacted,qualified,proposal,won,lost,nurture',
+            'staff_id'            => 'required|exists:staff,id',
+            'estimated_value'     => 'nullable|numeric',
+            'notes'               => 'nullable',
         ]);
 
         if ($validator->fails()) {
@@ -122,16 +235,15 @@ class LeadController extends Controller
         }
 
         $lead = Lead::findOrFail($id);
-        $lead->customer_id = $request->customer_id;
+        $lead->customer_id         = $request->customer_id;
         $lead->customer_address_id = $request->shipping_address_id;
-        $lead->requirement_type = $request->requirement_type;
-        $lead->budget_range = $request->budget_range;
-        $lead->urgency = $request->urgency;
-        $lead->status = $request->status;
-        $lead->staff_id = $request->staff_id;
-        $lead->estimated_value = $request->estimated_value;
-        $lead->notes = $request->notes;
-
+        $lead->requirement_type    = $request->requirement_type;
+        $lead->budget_range        = $request->budget_range;
+        $lead->urgency             = $request->urgency;
+        $lead->status              = $request->status;
+        $lead->staff_id            = $request->staff_id;
+        $lead->estimated_value     = $request->estimated_value;
+        $lead->notes               = $this->prepareLeadNotes($request, $lead);
         $lead->save();
 
         return redirect()->route('leads.index')->with('success', 'Lead updated successfully.');
@@ -143,6 +255,40 @@ class LeadController extends Controller
         $lead->delete();
 
         return redirect()->route('leads.index')->with('success', 'Leads deleted successfully.');
+    }
+
+    private function prepareLeadNotes(Request $request, ?Lead $lead = null): ?string
+    {
+        $existing = $lead && is_string($lead->notes) ? json_decode($lead->notes, true) : null;
+        $details = is_array($existing) ? $existing : [];
+
+        $details['lead_category'] = $request->input('lead_category');
+        $details['requirement_type'] = $request->input('requirement_type');
+        $details['additional_notes'] = $request->input('notes');
+
+        if ($request->input('lead_category') === 'product') {
+            $details['product'] = [
+                'name' => $request->input('product_name'),
+                'brand' => $request->input('product_brand'),
+                'model' => $request->input('product_model'),
+                'quantity' => $request->input('product_quantity'),
+                'requirements' => $request->input('product_requirements'),
+            ];
+        } else {
+            $details['service'] = [
+                'type' => $request->input('service_type'),
+                'name' => $request->input('service_name'),
+                'location' => $request->input('service_location'),
+                'preferred_date' => $request->input('service_preferred_date'),
+                'requirements' => $request->input('service_requirements'),
+            ];
+            $details['products'] = collect($request->input('service_products', $details['products'] ?? []))
+                ->filter(fn ($product) => collect($product)->filter(fn ($value) => filled($value))->isNotEmpty())
+                ->values()
+                ->all();
+        }
+
+        return json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     public function searchCustomers(Request $request)
@@ -160,16 +306,10 @@ class LeadController extends Controller
                     ->orWhere('email', 'LIKE', "%{$query}%")
                     ->orWhere('phone', 'LIKE', "%{$query}%");
             })
-            // ->where('is_lead', true)
             ->select('id', 'first_name', 'last_name', 'email', 'phone')
             ->get();
 
-        if ($customers) {
-
-            return response()->json($customers);
-        }
-
-        return response()->json(['error' => 'No customers found'], 404);
+        return response()->json($customers);
     }
 
     public function deleteBranch($id)

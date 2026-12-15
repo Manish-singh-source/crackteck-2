@@ -189,6 +189,12 @@
                         <span class="ps-1"> Quotations </span>
                     </a>
                 </li>
+                <li>
+                    <a class='tp-link' href="{{ route('audit.index') }}">
+                        <i class="fas fa-clipboard-list"></i>
+                        <span class="ps-1"> Audits </span>
+                    </a>
+                </li>
 
                 <li class="menu-title mt-2">Operation Managers</li>
 

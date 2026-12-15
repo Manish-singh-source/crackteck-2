@@ -49,6 +49,7 @@ use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\TrackRequestController;
 use App\Http\Controllers\TransactionsController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\AuditWebController;
 use App\Http\Controllers\WithdrawController;
 use Illuminate\Support\Facades\Route;
 
@@ -484,6 +485,10 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
         Route::get('/crm/edit-leads/{id}', 'edit')->name('leads.edit');
         // Update Leads Page
         Route::put('/crm/update-leads/{id}', 'update')->name('leads.update');
+        // Assign Sales Person to Lead
+        Route::put('/crm/leads/{id}/assign', 'assignStaff')->name('leads.assign');
+        // Update Lead Status
+        Route::put('/crm/leads/{id}/status', 'updateStatus')->name('leads.update-status');
         // Delete Leads Page
         Route::delete('/crm/delete-leads/{id}', 'delete')->name('leads.delete');
 
@@ -494,6 +499,24 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
         Route::put('/crm/leads/branches/{id}', 'updateBranch')->name('leads.branches.update');
         Route::delete('/crm/leads/branches/{id}', 'deleteBranch')->name('leads.branches.delete');
         Route::get('/crm/leads/{leadId}/branches', 'getBranches')->name('leads.branches.get');
+    });
+
+    // ------------------------------------------------------------ Audit Page -------------------------------------------------------------
+
+    Route::controller(AuditWebController::class)->group(function () {
+        Route::get('/crm/audits', 'index')->name('audit.index');
+        Route::get('/crm/audits/create', 'create')->name('audit.create');
+        Route::post('/crm/audits/store', 'store')->name('audit.store');
+        Route::get('/crm/audits/sample-excel', 'downloadSampleExcel')->name('audit.device.sample-excel');
+        Route::get('/crm/audits/{id}', 'view')->name('audit.view');
+        Route::get('/crm/audits/{id}/download-pdf', 'downloadPdf')->name('audit.downloadPdf');
+        Route::post('/crm/audits/{id}/submit', 'submit')->name('audit.submit');
+        Route::put('/crm/audits/{id}/status', 'updateStatus')->name('audit.status');
+        Route::get('/crm/audits/{auditId}/add-device', 'addDevice')->name('audit.device.add');
+        Route::post('/crm/audits/{auditId}/devices', 'storeDevice')->name('audit.device.store');
+        Route::post('/crm/audits/{auditId}/import-excel', 'importDevicesExcel')->name('audit.device.import-excel');
+        Route::delete('/crm/audits/{auditId}/devices/{deviceId}', 'deleteDevice')->name('audit.device.delete');
+        Route::put('/crm/audits/{auditId}/devices/{deviceId}', 'updateDevice')->name('audit.device.update');
     });
 
     // ------------------------------------------------------------ Follow Up Page -------------------------------------------------------------
@@ -557,6 +580,13 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
 
         // Update Status
         Route::put('/crm/quotation/{id}/update-status', 'updateStatus')->name('quotation.updateStatus');
+        Route::post('/crm/quotation/{id}/send', 'sendToCustomer')->name('quotation.send');
+        Route::post('/crm/quotation/{id}/message', 'storeMessage')->name('quotation.message.store');
+        Route::get('/crm/quotation/{id}/download-pdf', 'downloadPdf')->name('quotation.downloadPdf');
+        Route::get('/crm/quotation/{id}/barcodes', 'printBarcodes')->name('quotation.barcodes.print');
+        Route::get('/crm/quotation/{id}/barcodes/pdf', 'downloadBarcodesPdf')->name('quotation.barcodes.pdf');
+        Route::get('/crm/quotation/{id}/barcodes/word', 'downloadBarcodesWord')->name('quotation.barcodes.word');
+        Route::get('/crm/quotation/products/{productId}/download-barcode', 'downloadProductBarcode')->name('quotation.product.barcode.download');
 
         // Product Management Routes
         Route::post('/crm/quotation/products/store', 'storeProduct')->name('quotation.products.store');

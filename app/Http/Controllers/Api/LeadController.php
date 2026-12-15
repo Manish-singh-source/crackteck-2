@@ -28,31 +28,94 @@ class LeadController extends Controller
         return in_array($role, ['sales_person', 'salesperson'], true);
     }
 
+    private function isManagerOrAdmin(Staff $staff): bool
+    {
+        $role = strtolower(trim((string) $staff->staff_role));
+        $role = str_replace([' ', '-'], '_', $role);
+
+        return in_array($role, ['admin', 'super_admin', 'manager', 'crm_manager', 'operation_manager', 'operations_manager'], true);
+    }
+
+    private function leadRelations(): array
+    {
+        return ['customer', 'companyDetails', 'customerAddress', 'staff', 'latestAuditAssignment', 'quotation', 'amcs'];
+    }
+
     private function salesPersonForbiddenResponse(Request $request): ?JsonResponse
     {
         $staff = Staff::find($request->integer('user_id'));
 
-        if ($staff && $this->isSalesPerson($staff)) {
+        if ($staff && ($this->isSalesPerson($staff) || $this->isManagerOrAdmin($staff))) {
             return null;
         }
 
         return response()->json([
             'success' => false,
-            'message' => 'User is not a sales person.',
+            'message' => 'User is not authorized for lead management.',
         ], 403);
     }
 
+    private function findAccessibleLead(Staff $staff, $leadId): ?Lead
+    {
+        $query = Lead::with($this->leadRelations())->where('id', $leadId);
+
+        if (! $this->isManagerOrAdmin($staff)) {
+            $query->where(function ($q) use ($staff) {
+                $q->where('staff_id', $staff->id)
+                    ->orWhereNull('staff_id');
+            });
+        }
+
+        return $query->first();
+    }
+
     /**
-     * Get all leads for a user
-     * description: Get all leads for a user
-     *
-     * @return void
+     * List active staff members filtered by role (e.g., field_executive, sales_person).
+     */
+    public function staffMembers(Request $request): JsonResponse
+    {
+        $roleParam = strtolower(str_replace([' ', '-'], '_', trim((string) $request->query('role', ''))));
+
+        $query = Staff::query()
+            ->where(function ($q) {
+                $q->whereNull('status')
+                    ->orWhereNotIn('status', ['inactive', 'Inactive', 'deleted']);
+            });
+
+        if ($roleParam === 'field_executive' || $roleParam === 'engineer') {
+            $query->whereIn('staff_role', ['engineer', 'field_executive', 'Field Executive', 'Field_executive', 'field_exec']);
+        } elseif ($roleParam === 'sales_person' || $roleParam === 'salesperson') {
+            $query->whereIn('staff_role', ['sales_person', 'Salesperson', 'Sales Person']);
+        } elseif ($roleParam !== '') {
+            $query->whereRaw("LOWER(REPLACE(REPLACE(staff_role, ' ', '_'), '-', '_')) = ?", [$roleParam]);
+        }
+
+        $members = $query->orderBy('first_name')->orderBy('last_name')->get()->map(fn (Staff $member) => [
+            'id'         => $member->id,
+            'staff_code' => $member->staff_code,
+            'first_name' => $member->first_name,
+            'last_name'  => $member->last_name,
+            'full_name'  => trim(($member->first_name ?? '') . ' ' . ($member->last_name ?? '')),
+            'staff_role' => $member->staff_role,
+            'phone'      => $member->phone,
+            'email'      => $member->email,
+        ])->values();
+
+        return response()->json([
+            'success' => true,
+            'data'    => $members,
+        ]);
+    }
+
+    /**
+     * Get all leads for a user (with optional status & unassigned filters).
      */
     public function index(Request $request)
     {
         // Create validator
         $validator = Validator::make($request->all(), [
             'user_id' => 'required|integer|exists:staff,id',
+            'status'  => 'nullable|in:new,contacted,qualified,proposal,won,lost,nurture',
         ]);
 
         // Check for validation errors
@@ -68,13 +131,27 @@ class LeadController extends Controller
             return $forbidden;
         }
 
-        // Get validated data as array
         $validatedData = $validator->validated();
+        $staff = Staff::find($validatedData['user_id']);
 
-        // Query leads
-        $leads = Lead::with('customer', 'companyDetails')->where('staff_id', $validatedData['user_id'])->paginate();
+        $query = Lead::with($this->leadRelations())->orderByDesc('created_at');
 
-        // Return paginated leads as resource collection
+        if ($staff && ! $this->isManagerOrAdmin($staff)) {
+            $includeUnassigned = $request->boolean('include_unassigned', false);
+            $query->where(function ($q) use ($validatedData, $includeUnassigned) {
+                $q->where('staff_id', $validatedData['user_id']);
+                if ($includeUnassigned) {
+                    $q->orWhereNull('staff_id');
+                }
+            });
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->query('status'));
+        }
+
+        $leads = $query->paginate();
+
         return LeadResource::collection($leads);
     }
 
@@ -164,11 +241,12 @@ class LeadController extends Controller
 
             $lead = Lead::create([
                 'customer_id' => $customer->id,
-                'staff_id' => $request->user_id,
+                'staff_id' => $request->input('staff_id', $request->user_id),
                 'customer_address_id' => $customerAddress->id,
                 'lead_number' => $leadNumber,
                 'requirement_type' => $request->requirement_type,
                 'budget_range' => $request->budget_range,
+                'estimated_value' => $request->estimated_value,
                 'urgency' => $request->urgency,
                 'status' => $request->status ?? 'new',
                 'notes' => $request->notes,
@@ -180,7 +258,7 @@ class LeadController extends Controller
                 return response()->json(['message' => 'Lead not created'], 500);
             }
 
-            $lead->load('customer', 'companyDetails');
+            $lead->load($this->leadRelations());
 
             return new LeadResource($lead);
 
@@ -206,10 +284,11 @@ class LeadController extends Controller
         }
 
         $validated = $validated->validated();
+        $staff = Staff::find($validated['user_id']);
+        $lead = $this->findAccessibleLead($staff, $lead_id);
 
-        $lead = Lead::with('customer', 'companyDetails')->where('staff_id', $validated['user_id'])->where('id', $lead_id)->first();
         if (! $lead) {
-            return response()->json(['message' => 'Lead not found'], 404);
+            return response()->json(['success' => false, 'message' => 'Lead not found'], 404);
         }
 
         return new LeadResource($lead);
@@ -217,38 +296,116 @@ class LeadController extends Controller
 
     public function update(Request $request, $lead_id)
     {
-        $validated = Validator::make($request->all(), ([
-            // validation rules if any
-            'user_id' => 'required|integer|exists:staff,id',
-        ]));
+        $validator = Validator::make($request->all(), [
+            'user_id'          => 'required|integer|exists:staff,id',
+            'staff_id'         => 'nullable|integer|exists:staff,id',
+            'requirement_type' => 'nullable|string|max:255',
+            'budget_range'     => 'nullable|string|max:255',
+            'estimated_value'  => 'nullable|numeric|min:0',
+            'urgency'          => 'nullable|in:low,medium,high,critical',
+            'status'           => 'nullable|in:new,contacted,qualified,proposal,won,lost,nurture',
+            'notes'            => 'nullable|string',
+        ]);
 
-        if ($validated->fails()) {
-            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validated->errors()], 422);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validator->errors()], 422);
         }
 
         if ($forbidden = $this->salesPersonForbiddenResponse($request)) {
             return $forbidden;
         }
 
-        $validated = $validated->validated();
-
-        $lead = Lead::where('staff_id', $validated['user_id'])->find($lead_id);
+        $validated = $validator->validated();
+        $staff = Staff::find($validated['user_id']);
+        $lead = $this->findAccessibleLead($staff, $lead_id);
 
         if (! $lead) {
-            return response()->json(['message' => 'Lead not found'], 404);
+            return response()->json(['success' => false, 'message' => 'Lead not found'], 404);
         }
 
-        $lead->update($request->all());
+        $updatable = collect($validated)->except('user_id')->filter(fn ($v) => $v !== null)->all();
+        if (! empty($updatable)) {
+            $lead->update($updatable);
+        }
 
-        $lead->load('customer', 'companyDetails');
+        $lead->load($this->leadRelations());
 
         return new LeadResource($lead);
+    }
+
+    /**
+     * Assign a sales person to a lead (matches Web CRM assignStaff).
+     */
+    public function assignStaff(Request $request, $lead_id): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'user_id'  => 'required|integer|exists:staff,id',
+            'staff_id' => 'required|integer|exists:staff,id',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validator->errors()], 422);
+        }
+
+        if ($forbidden = $this->salesPersonForbiddenResponse($request)) {
+            return $forbidden;
+        }
+
+        $staff = Staff::find($request->integer('user_id'));
+        $lead = $this->findAccessibleLead($staff, $lead_id);
+
+        if (! $lead) {
+            return response()->json(['success' => false, 'message' => 'Lead not found'], 404);
+        }
+
+        $lead->update(['staff_id' => $request->integer('staff_id')]);
+        $lead->load($this->leadRelations());
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Sales person assigned successfully.',
+            'data'    => new LeadResource($lead),
+        ]);
+    }
+
+    /**
+     * Update only the status of a lead (matches Web CRM updateStatus).
+     */
+    public function updateStatus(Request $request, $lead_id): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'user_id' => 'required|integer|exists:staff,id',
+            'status'  => 'required|in:new,contacted,qualified,proposal,won,lost,nurture',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validator->errors()], 422);
+        }
+
+        if ($forbidden = $this->salesPersonForbiddenResponse($request)) {
+            return $forbidden;
+        }
+
+        $staff = Staff::find($request->integer('user_id'));
+        $lead = $this->findAccessibleLead($staff, $lead_id);
+
+        if (! $lead) {
+            return response()->json(['success' => false, 'message' => 'Lead not found'], 404);
+        }
+
+        $lead->update(['status' => $request->input('status')]);
+        $lead->load($this->leadRelations());
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Lead status updated successfully.',
+            'data'    => new LeadResource($lead),
+        ]);
     }
 
     public function destroy(Request $request, $lead_id)
     {
         $validated = Validator::make($request->all(), ([
-            // validation rules if any
             'user_id' => 'required|integer|exists:staff,id',
         ]));
 
@@ -260,12 +417,15 @@ class LeadController extends Controller
             return $forbidden;
         }
 
-        $lead = Lead::where('staff_id', $request->user_id)->where('id', $lead_id)->delete();
+        $staff = Staff::find($request->integer('user_id'));
+        $lead = $this->findAccessibleLead($staff, $lead_id);
 
         if (! $lead) {
-            return response()->json(['message' => 'Lead not found'], 404);
+            return response()->json(['success' => false, 'message' => 'Lead not found'], 404);
         }
 
-        return response()->json(['message' => 'Lead deleted successfully'], 200);
+        $lead->delete();
+
+        return response()->json(['success' => true, 'message' => 'Lead deleted successfully'], 200);
     }
 }

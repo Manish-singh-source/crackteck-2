@@ -95,19 +95,22 @@ class AssignedJobController extends Controller
             }
             return redirect()->back()->with('error', 'Failed to start diagnosis.');
         } else if ($step == '4') {
-            $result = 'in_progress';
-            if ($request->result == 'resolved') {
-                $result = 'resolved';
-            } else if ($request->result == 'unresolved') {
-                $result = 'unresolved';
-            }
-            $remoteSupportDiagnose = RemoteSupportDiagnosis::where('remote_support_job_id', $remote_support_id)->first();
-            $remoteSupportDiagnose->time_spent = $request->time_spent;
-            $remoteSupportDiagnose->client_feedback = $request->client_feedback;
+            $data = $request->validate([
+                'time_spent' => 'required|string|max:20',
+                'result' => 'required|in:resolved,unresolved',
+                'client_feedback' => 'required|string',
+            ]);
+
+            $result = $data['result'];
+            $remoteSupportDiagnose = RemoteSupportDiagnosis::where('remote_support_job_id', $remote_support_id)->firstOrFail();
+            $remoteSupportDiagnose->time_spent = $data['time_spent'];
+            $remoteSupportDiagnose->client_feedback = $data['client_feedback'];
             $remoteSupportDiagnose->status = $result;
             $remoteSupportDiagnose->save();
 
             $remoteSupportJob = RemoteSupportJob::findOrFail($remote_support_id);
+            $remoteSupportJob->time_spent = $data['time_spent'];
+            $remoteSupportJob->client_feedback = $data['client_feedback'];
             $remoteSupportJob->status = $result;
             $remoteSupportJob->save();
 
@@ -121,8 +124,10 @@ class AssignedJobController extends Controller
 
             if ($serviceRequest->service_type == 'amc') {
                 $amcScheduleMeeting = AmcScheduleMeeting::where('id', $remoteSupportJob->amc_schedule_meeting_id)->first();
-                $amcScheduleMeeting->status = 'completed';
-                $amcScheduleMeeting->save();
+                if ($amcScheduleMeeting) {
+                    $amcScheduleMeeting->status = 'completed';
+                    $amcScheduleMeeting->save();
+                }
             }
 
             if ($remoteSupportDiagnose) {

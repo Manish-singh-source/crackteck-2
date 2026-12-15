@@ -1,311 +1,52 @@
 @extends('crm/layouts/master')
 
 @section('content')
-
-<div class="content">
-
-    <div class="container-fluid">
-        <div class="pb-3 d-flex align-items-sm-center flex-sm-row flex-column">
-            <div class="flex-grow-1">
-                <h4 class="fs-18 fw-semibold m-0">Create Sales Invoice</h4>
+<div class="content"><div class="container-fluid">
+    <div class="py-3 d-flex justify-content-between align-items-center"><h4 class="fs-18 fw-semibold m-0">Create Manual Invoice</h4><a href="{{ route('sales.index') }}" class="btn btn-outline-secondary">Invoice List</a></div>
+    @if ($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+    <form method="POST" action="{{ route('sales.store') }}" id="invoiceForm">@csrf
+        <div class="card mb-3"><div class="card-header"><h5 class="mb-0">Invoice Details</h5></div><div class="card-body"><div class="row g-3">
+            <div class="col-md-4"><label class="form-label">Customer *</label><select name="customer_id" class="form-select" required><option value="">Select customer</option>@foreach($customers as $customer)<option value="{{ $customer->id }}">{{ $customer->first_name }} {{ $customer->last_name }} — {{ $customer->email }}</option>@endforeach</select></div>
+            <div class="col-md-4"><label class="form-label">Invoice Number</label><input name="invoice_number" class="form-control" placeholder="Auto-generated if blank"></div>
+            <div class="col-md-4"><label class="form-label">Invoice Date *</label><input type="date" name="invoice_date" value="{{ now()->toDateString() }}" class="form-control" required></div>
+            <div class="col-md-4"><label class="form-label">Due Date *</label><input type="date" name="due_date" value="{{ now()->addDays(7)->toDateString() }}" class="form-control" required></div>
+            <div class="col-md-4"><label class="form-label">Discount</label><input type="number" step="0.01" min="0" name="discount_amount" value="0" class="form-control"></div>
+            <div class="col-md-4"><label class="form-label">Tax Amount</label><input type="number" step="0.01" min="0" name="tax_amount" value="0" class="form-control"></div>
+            <div class="col-md-4"><label class="form-label">Paid Amount</label><input type="number" step="0.01" min="0" name="paid_amount" value="0" class="form-control"></div>
+            <div class="col-md-4"><label class="form-label">Save As *</label><select name="status" class="form-select" required><option value="draft">Draft</option><option value="issued">Issue Invoice & Deduct Stock</option></select></div>
+            <div class="col-12"><label class="form-label">Notes</label><textarea name="notes" class="form-control" rows="2"></textarea></div>
+        </div></div></div>
+        <div class="card mb-3"><div class="card-header d-flex justify-content-between align-items-center"><h5 class="mb-0">Invoice Items</h5><button type="button" class="btn btn-sm btn-primary" id="addItem">Add Item</button></div><div class="card-body"><div id="items">
+            <div class="item-row row g-2 align-items-end mb-2">
+                <div class="col-md-3"><label class="form-label">Product</label><select name="product_id[]" class="form-select"><option value="">Service / Other</option>@foreach($products as $product)<option value="{{ $product->id }}" data-price="{{ $product->selling_price ?? $product->final_price ?? 0 }}">{{ $product->product_name }} (Stock: {{ $product->stock_quantity }})</option>@endforeach</select></div>
+                <div class="col-md-3"><label class="form-label">Description *</label><input name="item_description[]" class="form-control" required></div>
+                <div class="col-md-2"><label class="form-label">Qty *</label><input type="number" name="quantity[]" min="1" value="1" class="form-control" required></div>
+                <div class="col-md-2"><label class="form-label">Unit Price *</label><input type="number" step="0.01" name="unit_price[]" min="0" value="0" class="form-control" required></div>
+                <div class="col-md-1"><label class="form-label">Tax %</label><input type="number" step="0.01" name="tax_rate[]" min="0" value="0" class="form-control"></div>
+                <div class="col-md-1"><button type="button" class="btn btn-outline-danger remove-item">×</button></div>
             </div>
-        </div>
-
-        <div class="row">
-            <div class="col-12">
-                <div class="card">
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">Invoice Details</h5>
-                    </div>
-                    <div class="card-body">
-                        <form action="#" method="POST" enctype="multipart/form-data">
-                            <div class="row g-3 pb-3">
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Quotation ID',
-                                        'name' => 'quotation_id',
-                                        'type' => 'text',
-                                        'placeholder' => 'Enter Quotation ID',
-                                        ])
-                                    </div>
-                                </div>
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Invoice No',
-                                        'name' => 'invoice_no',
-                                        'type' => 'text',
-                                        'placeholder' => 'Enter Invoice No',
-                                        ])
-                                    </div>
-                                </div>
-                                <div class="col-xl-4 col-lg-6">
-                                    @include('components.form.select', [
-                                    'label' => 'Client Name',
-                                    'name' => 'clientName',
-                                    'options' => ["0" => "--Select--", "1" => "Saurabh", "2" => "Manish"]
-                                    ])
-                                </div>
-
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Bill Date',
-                                        'name' => 'bill_date',
-                                        'type' => 'date',
-                                        'placeholder' => 'Enter Bill Date',
-                                        ])
-                                    </div>
-                                </div>
-
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Bill Due Date',
-                                        'name' => 'bill_due_date',
-                                        'type' => 'date',
-                                        'placeholder' => 'Enter Bill Due Date',
-                                        ])
-                                    </div>
-                                </div>
-
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Total Amount',
-                                        'name' => 'total_amount',
-                                        'type' => 'text',
-                                        'placeholder' => 'Enter Total Amount',
-                                        ])
-                                    </div>
-                                </div>
-
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Paid Amount',
-                                        'name' => 'paid_amount',
-                                        'type' => 'text',
-                                        'placeholder' => 'Enter Total Paid Amount',
-                                        ])
-                                    </div>
-                                </div>
-
-                                <div class="col-xl-4 col-lg-6">
-                                    @include('components.form.select', [
-                                    'label' => 'Payment Status',
-                                    'name' => 'payStatus',
-                                    'options' => ["0" => "--Select--", "1" => "Paid", "2" => "Unpaid", "3" => "Partially Paid"]
-                                    ])
-                                </div>
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Notes/Remarks',
-                                        'name' => 'remarks',
-                                        'type' => 'text',
-                                        'placeholder' => 'Enter Total Notes/Remarks',
-                                        ])
-                                    </div>
-                                </div>
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Attachment',
-                                        'name' => 'attachment',
-                                        'type' => 'file',
-                                        ])
-                                    </div>
-                                </div>
-
-                            </div>
-                        </form>
-                    </div>
-                </div>
-
-
-                <div class="card">
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">Product Details</h5>
-                    </div>
-                    <div class="card-body">
-                        <form action="#" method="POST" enctype="multipart/form-data">
-                            <div class="row g-3 pb-3">
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Product Name',
-                                        'name' => 'product_name',
-                                        'type' => 'text',
-                                        'placeholder' => 'Dell Inspiron 15 Laptop Windows 11',
-                                        ])
-                                    </div>
-                                </div>
-
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.select', [
-                                        'label' => 'Product Type',
-                                        'name' => 'product_type',
-                                        'options' => ["0" => "--Select--", "1" => "Computer", "2" => "Laptop", "3" => "Accessories"]
-                                        ])
-                                    </div>
-                                </div>
-
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Product Brand',
-                                        'name' => 'brand',
-                                        'type' => 'text',
-                                        'placeholder' => 'Dell, HP, Asus',
-                                        ])
-                                    </div>
-                                </div>
-
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Model Number',
-                                        'name' => 'model_no',
-                                        'type' => 'text',
-                                        'placeholder' => 'Inspiron 3511',
-                                        ])
-                                    </div>
-                                </div>
-                                
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Serial Number',
-                                        'name' => 'serial_no',
-                                        'type' => 'text',
-                                        'placeholder' => 'B0BB7FQBBS',
-                                        ])
-                                    </div>
-                                </div>
-
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Purchase Date',
-                                        'name' => 'purchase_date',
-                                        'type' => 'date',
-                                        'placeholder' => 'Enter Purchase Date',
-                                        ])
-                                    </div>
-                                </div>
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Image',
-                                        'name' => 'image',
-                                        'type' => 'file',
-                                        'placeholder' => 'Enter Purchase Date',
-                                        ])
-                                    </div>
-                                </div>
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        @include('components.form.input', [
-                                        'label' => 'Issue type',
-                                        'name' => 'issue',
-                                        'type' => 'text',
-                                        'placeholder' => 'Enter Issue type',
-                                        ])
-                                    </div>
-                                </div>
-                                <div class="col-xl-4 col-lg-6">
-                                    <div>
-                                        <label for="serial_no" class="form-label">
-                                            Issue Description
-                                        </label>
-                                        <textarea name="" class="form-control" id=""></textarea>
-                                    </div>
-                                </div>
-
-
-                                <div class="col-12">
-                                    <div class="text-end">
-                                        <button type="submit" class="btn btn-success">
-                                            Add
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-
-
-                <div class="card">
-                    <div class="card-body">
-                        <table
-                            class="table table-striped table-borderless dt-responsive nowrap">
-                            <thead>
-                                <tr>
-                                    <th>Product Image</th>
-                                    <th>Name</th>
-                                    <th>Type</th>
-                                    <th>Brand</th>
-                                    <th>Modal Number</th>
-                                    <th>Serial Number</th>
-                                    <th>Purchase Date</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-
-                                <tr class="align-middle">
-                                    <td>
-                                        <div class="d-flex align-items-center">
-                                            <div>
-                                                <img src="https://placehold.co/100x100" alt="Headphone" width="100px" class="img-fluid d-block">
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <div>
-                                            Headphone
-                                        </div>
-                                    </td>
-                                    <td>
-                                        Computer
-                                    </td>
-                                    <td>
-                                        Sony
-                                    </td>
-                                    <td>
-                                        Inspiron 3511
-                                    </td>
-                                    <td>
-                                        B0BB7FQBBS
-                                    </td>
-                                    <td>2025-04-04 06:09 PM</td>
-                                    <td>
-                                        <a aria-label="anchor"
-                                            class="btn btn-icon btn-sm bg-danger-subtle delete-row"
-                                            data-bs-toggle="tooltip" data-bs-original-title="Delete">
-                                            <i class="mdi mdi-delete fs-14 text-danger"></i>
-                                        </a>
-                                    </td>
-                                </tr>
-
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-            <div class="col-12 mb-3">
-                <div class="text-end ">
-                    <a href="{{ route('sales.index') }}" type="submit" class="btn btn-primary">
-                        Submit
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
+        </div></div></div>
+        <div class="text-end"><button class="btn btn-success btn-lg">Save Invoice</button></div>
+    </form>
+</div></div>
+<script>
+const itemContainer = document.getElementById('items');
+document.getElementById('addItem').addEventListener('click', () => {
+    const row = itemContainer.querySelector('.item-row').cloneNode(true);
+    row.querySelectorAll('input').forEach(input => input.value = input.name.includes('quantity') ? 1 : 0);
+    row.querySelector('input[name="item_description[]"]').value = '';
+    row.querySelector('select').value = '';
+    itemContainer.appendChild(row);
+});
+itemContainer.addEventListener('click', event => {
+    if (event.target.classList.contains('remove-item') && itemContainer.querySelectorAll('.item-row').length > 1) event.target.closest('.item-row').remove();
+});
+itemContainer.addEventListener('change', event => {
+    if (event.target.matches('select[name="product_id[]"]')) {
+        const price = event.target.selectedOptions[0]?.dataset.price;
+        if (price) event.target.closest('.item-row').querySelector('input[name="unit_price[]"]').value = price;
+        if (event.target.value) event.target.closest('.item-row').querySelector('input[name="item_description[]"]').value = event.target.selectedOptions[0].text.split(' (Stock:')[0];
+    }
+});
+</script>
 @endsection

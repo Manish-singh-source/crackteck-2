@@ -23,8 +23,8 @@ class StoreProductRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'vendor_id' => 'required|exists:vendors,id',
-            'vendor_purchase_order_id' => 'required|exists:vendor_purchase_orders,id',
+            'vendor_id' => 'nullable|exists:vendors,id',
+            'vendor_purchase_order_id' => 'nullable|exists:vendor_purchase_orders,id',
             'brand_id' => 'required|exists:brands,id',
             'parent_category_id' => 'required|exists:parent_categories,id',
             'sub_category_id' => 'nullable|exists:sub_categories,id',
@@ -72,9 +72,7 @@ class StoreProductRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'vendor_id.required' => 'Vendor is required.',
             'vendor_id.exists' => 'Selected vendor is invalid.',
-            'vendor_purchase_order_id.required' => 'Vendor Invoice Number is required.',
             'vendor_purchase_order_id.exists' => 'Selected Vendor Invoice Number is invalid.',
             'brand_id.required' => 'Brand is required.',
             'brand_id.exists' => 'Selected brand is invalid.',
@@ -139,6 +137,11 @@ class StoreProductRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
+            if ($this->filled('vendor_purchase_order_id') && ! $this->filled('vendor_id')) {
+                $validator->errors()->add('vendor_purchase_order_id', 'Select a vendor before selecting a vendor invoice.');
+                return;
+            }
+
             if ($this->filled('vendor_purchase_order_id') && ! VendorPurchaseOrder::whereKey($this->vendor_purchase_order_id)
                 ->where('vendor_id', $this->vendor_id)->exists()) {
                 $validator->errors()->add('vendor_purchase_order_id', 'Selected Vendor Invoice does not belong to the selected vendor.');

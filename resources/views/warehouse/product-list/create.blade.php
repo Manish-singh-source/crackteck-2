@@ -51,7 +51,6 @@
                                                     @include('components.form.select', [
                                                         'label' => 'Vendor',
                                                         'name' => 'vendor_id',
-                                                        'required' => true,
                                                         'options' => ['' => '-- Select Vendor --'] + $vendors->toArray(),
                                                     ])
                                                 </div>
@@ -59,10 +58,10 @@
 
                                             <div class="col-xl-6 col-lg-6">
                                                 <div>
-                                                    <label for="vendor_purchase_order_id" class="form-label">Vendor Invoice Number <span class="text-danger">*</span></label>
+                                                    <label for="vendor_purchase_order_id" class="form-label">Vendor Invoice Number <span class="text-muted">(Optional)</span></label>
                                                     <select name="vendor_purchase_order_id" id="vendor_purchase_order_id"
                                                         class="form-select @error('vendor_purchase_order_id') is-invalid @enderror"
-                                                        data-old-value="{{ old('vendor_purchase_order_id') }}" required>
+                                                        data-old-value="{{ old('vendor_purchase_order_id') }}">
                                                         <option value="">--Select--</option>
                                                     </select>
                                                     @error('vendor_purchase_order_id')

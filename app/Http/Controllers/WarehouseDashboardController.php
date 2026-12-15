@@ -172,7 +172,7 @@ class WarehouseDashboardController extends Controller
         $reviewAverage = $feedback->count() ? round((float) $feedback->avg('star'), 1) : null;
 
         return [
-            'summary_cards' => array_map(function ($card) { $card['sparkline'] = [$card['trend']['previous'], $card['trend']['current']]; return $card; }, $summaryCards),
+            'summary_cards' => array_map(function ($card) use ($from, $to) { $card['sparkline'] = [$card['trend']['previous'], $card['trend']['current']]; $card['url'] = $this->cardUrl($card['key'], $from, $to); return $card; }, $summaryCards),
             'meta' => ['range' => ['date_from' => $from->toDateString(), 'date_to' => $to->toDateString(), 'days' => $from->diffInDays($to) + 1], 'last_updated' => now()->format('d M Y, h:i A'), 'currency' => 'INR', 'low_stock_threshold' => self::LOW_STOCK_THRESHOLD],
             'overview' => ['inventory_value' => $inventoryValue, 'rack_capacity' => $rackCapacity, 'rack_filled' => $rackFilled, 'rack_utilization' => $rackCapacity > 0 ? round(($rackFilled / $rackCapacity) * 100, 1) : 0, 'inventory_turnover' => $inventoryValue > 0 ? round($currentRevenue / $inventoryValue, 2) : 0, 'active_serials' => $serials->where('status', 'active')->count(), 'sold_serials' => $serials->where('status', 'sold')->count(), 'scrap_value' => round((float) $scrapItems->sum(fn ($item) => ((float) optional($item->product)->cost_price) * (int) $item->quantity_scrapped), 2), 'return_rate' => $returnRate, 'review_average' => $reviewAverage, 'payment_mix' => $paymentMix, 'customer_mix' => $customerMix, 'review_mix' => $reviewMix],
             'charts' => [
@@ -206,6 +206,24 @@ class WarehouseDashboardController extends Controller
                 'revenue_by_category' => $this->currencyList($revenueByCategory),
             ],
         ];
+    }
+
+    /** List page each summary card opens when clicked. */
+    private function cardUrl(string $key, Carbon $from, Carbon $to): ?string
+    {
+        $links = [
+            'warehouses' => ['warehouses-list.index', []],
+            'products' => ['products.index', []],
+            'scrap' => ['scrap-items.index', []],
+            'out' => ['warehouse.low-stock.index', []],
+            'low' => ['warehouse.low-stock.index', []],
+            // Revenue comes from e-commerce order items, so open those orders for the same dates.
+            'revenue' => ['order.index', ['date_from' => $from->toDateString(), 'date_to' => $to->toDateString()]],
+        ];
+
+        [$name, $params] = $links[$key] ?? [null, []];
+
+        return $name && \Illuminate\Support\Facades\Route::has($name) ? route($name, $params) : null;
     }
 
     private function filters(Request $request): array

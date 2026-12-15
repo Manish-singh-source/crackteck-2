@@ -71,13 +71,13 @@
                             <li>
                                 <a class='tp-link' href="{{ route('reimbursement') }}">Re-Imbursement</a>
                             </li>
-                            {{-- <li>
+                            <li>
                                 <a class='tp-link' href="{{ route('sales.index') }}">
                                     Sales Invoicing
                                 </a>
                             </li>
 
-                            <li>
+                            {{-- <li>
                                 <a class='tp-link' href="{{ route('client.index') }}">
                                     Client Receipts
                                 </a>

@@ -15,6 +15,7 @@ class Invoice extends Model
         'customer_id',
         'invoice_number',
         'invoice_id',
+        'invoice_type',
         'invoice_date',
         'due_date',
         'currency',
@@ -23,7 +24,9 @@ class Invoice extends Model
         'tax_amount',
         'total_amount',
         'paid_amount',
+        'returned_amount',
         'status',
+        'return_status',
         'notes',
         'invoice_document_path',
         'sent_at',
@@ -44,6 +47,11 @@ class Invoice extends Model
     public function items()
     {
         return $this->hasMany(InvoiceItem::class);
+    }
+
+    public function returns()
+    {
+        return $this->hasMany(SalesReturn::class);
     }
 }
 

@@ -178,14 +178,15 @@ class AmcController extends Controller
             $amc->duration = $request->duration;          // already months from form
             $amc->total_visits = $request->total_visits;
             
-            // Only save pricing if support_type is remote or both
+            // The database requires payment terms even for onsite plans.
+            // Onsite pricing is zero, so use the default full-payment term.
             if (in_array($request->support_type, ['remote', 'both'])) {
                 $amc->plan_cost = $request->plan_cost;
                 $amc->tax = $request->tax;
                 $amc->total_cost = $request->total_cost;
-                $amc->pay_terms = $request->pay_terms;
+                $amc->pay_terms = $request->pay_terms ?: 'full_payment';
             } else {
-                // For onsite, set pricing to null
+                // For onsite, pricing is not applicable but pay_terms cannot be null.
                 $amc->plan_cost = 0;
                 $amc->tax = 0;
                 $amc->total_cost = 0;

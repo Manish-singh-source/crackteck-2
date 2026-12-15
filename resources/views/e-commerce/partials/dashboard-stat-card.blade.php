@@ -1,4 +1,5 @@
 <div class="col-sm-6 col-xl-4 col-xxl-2">
+    @if (!empty($card['url']))<a href="{{ $card['url'] }}" class="stat-card-link" title="View {{ $card['label'] }}">@endif
     <div class="dashboard-card stat-card h-100">
         <div class="stat-icon bg-{{ $card['direction'] === 'up' ? 'success' : 'danger' }}-subtle text-{{ $card['direction'] === 'up' ? 'success' : 'danger' }}">
             <i class="{{ $card['icon'] }}"></i>
@@ -21,4 +22,5 @@
             <div class="sparkline" data-series='@json($card['trend'])'></div>
         </div>
     </div>
+    @if (!empty($card['url']))</a>@endif
 </div>

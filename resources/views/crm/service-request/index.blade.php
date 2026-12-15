@@ -97,7 +97,7 @@
                                                         <a href="{{ route('amc-service-requests.create', ['context' => 'service_request']) }}" class="btn btn-primary">Create AMC</a>
                                                     </div>
                                                     <table
-                                                        class="table table-striped table-borderless dt-responsive nowrap service-datatable">
+                                                        class="table table-striped table-borderless dt-responsive nowrap service-datatable w-100">
                                                         <thead>
                                                             <tr>
                                                                 <th>Request ID</th>
@@ -315,7 +315,7 @@
                                                         <a href="{{ route('installation-service-requests.create') }}" class="btn btn-primary">Create Installation</a>
                                                     </div>
                                                     <table
-                                                        class="table table-striped table-borderless nowrap service-datatable">
+                                                        class="table table-striped table-borderless dt-responsive nowrap service-datatable w-100">
                                                         <thead>
                                                             <tr>
                                                                 <th>Request ID</th>
@@ -533,7 +533,7 @@
                                                         <a href="{{ route('repairing-service-requests.create') }}" class="btn btn-primary">Create Repairing</a>
                                                     </div>
                                                     <table
-                                                        class="table table-striped table-borderless nowrap service-datatable">
+                                                        class="table table-striped table-borderless dt-responsive nowrap service-datatable w-100">
                                                         <thead>
                                                             <tr>
                                                                 <th>Request ID</th>
@@ -751,7 +751,7 @@
                                                         <a href="{{ route('quick-service-requests.create') }}" class="btn btn-primary">Create Quick</a>
                                                     </div>
                                                     <table
-                                                        class="table table-striped table-borderless nowrap service-datatable">
+                                                        class="table table-striped table-borderless dt-responsive nowrap service-datatable w-100">
                                                         <thead>
                                                             <tr>
                                                                 <th>Request ID</th>
@@ -958,11 +958,33 @@
     <script>
         $(document).ready(function() {
             $('.service-datatable').each(function() {
-                if (!$.fn.DataTable.isDataTable(this)) {
-                    $(this).DataTable({
-                        pageLength: 10
-                    });
-                }
+                if ($.fn.DataTable.isDataTable(this)) return;
+
+                const $table = $(this);
+                const actionCol = $table.find('thead th').length - 1;
+
+                // DataTables cannot handle a colspan row in tbody: use its content as the empty-table message
+                const $emptyCell = $table.find('tbody td[colspan]');
+                const emptyHtml = $emptyCell.length ? $emptyCell.html() : 'No requests found.';
+                $emptyCell.closest('tr').remove();
+
+                $table.DataTable({
+                    pageLength: 10,
+                    autoWidth: false,
+                    // columns that do not fit collapse behind a "+" toggle instead of being cut off
+                    responsive: true,
+                    language: { emptyTable: emptyHtml },
+                    columnDefs: [
+                        // Action and Request ID are the last to collapse, so Action is always visible
+                        { targets: actionCol, responsivePriority: 1, orderable: false },
+                        { targets: 0, responsivePriority: 2 },
+                    ],
+                });
+            });
+
+            // Tables in hidden tabs are measured at width 0: re-measure when a tab is opened
+            $('a[data-bs-toggle="tab"]').on('shown.bs.tab', function() {
+                $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust().responsive.recalc();
             });
 
             // Filtering functionality for both request status and status

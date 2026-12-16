@@ -315,6 +315,8 @@ Route::prefix('/website')->group(function () {
     // My Account AMC Service Details
     Route::get('/my-account-amc/{id}', [MyAccountController::class, 'viewAmcService'])
         ->name('my-account-amc.view');
+    Route::get('/my-account-amc/{id}/barcode-lookup', [MyAccountController::class, 'lookupAmcProductByBarcode'])
+        ->name('my-account-amc.barcode-lookup');
 
     // My Account AMC
     Route::get('/my-account-ticket', [MyAccountController::class, 'ticket'])

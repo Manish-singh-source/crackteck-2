@@ -234,13 +234,22 @@
                                                     <th>Type</th>
                                                     <th>Brand</th>
                                                     <th>Model No</th>
+                                                    <th>Serial / Barcode</th>
                                                     <th>SKU</th>
                                                     <th>HSN</th>
                                                     <th>Purchase Date</th>
+                                                    <th>Action</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 @foreach ($amcService->amcProducts as $index => $product)
+                                                    @php
+                                                        $rowBarcode = '';
+                                                        if (preg_match('/Barcode:\s*([A-Za-z0-9\-_]+)/i', (string) $product->description, $bm)) {
+                                                            $rowBarcode = $bm[1];
+                                                        }
+                                                        $rowLookupCode = $rowBarcode ?: ($product->mac_address ?: ($product->sku ?: ''));
+                                                    @endphp
                                                     <tr>
                                                         <td>{{ $index + 1 }}</td>
                                                         <td>{{ $product->name ?? ($product->item_name ?? 'N/A') }}
@@ -248,9 +257,27 @@
                                                         <td>{{ $product->productType->device_type ?? '-' }}</td>
                                                         <td>{{ $product->brand ?? '-' }}</td>
                                                         <td>{{ $product->model_no ?? '-' }}</td>
+                                                        <td>
+                                                            @if ($product->mac_address)
+                                                                <div><small class="text-muted">SN:</small> <code>{{ $product->mac_address }}</code></div>
+                                                            @endif
+                                                            @if ($rowBarcode)
+                                                                <div><small class="text-muted">Code:</small> <code>{{ $rowBarcode }}</code></div>
+                                                            @endif
+                                                            @if (!$product->mac_address && !$rowBarcode)
+                                                                -
+                                                            @endif
+                                                        </td>
                                                         <td>{{ $product->sku ?? '-' }}</td>
                                                         <td>{{ $product->hsn ?? '-' }}</td>
                                                         <td>{{ $product->purchase_date ? \Carbon\Carbon::parse($product->purchase_date)->format('d M Y') : '-' }}
+                                                        </td>
+                                                        <td>
+                                                            <button type="button"
+                                                                class="btn btn-sm btn-outline-danger btn-raise-product-ticket"
+                                                                data-code="{{ $rowLookupCode }}">
+                                                                <i class="fas fa-ticket-alt"></i> Raise Ticket
+                                                            </button>
                                                         </td>
                                                     </tr>
                                                 @endforeach
@@ -375,7 +402,7 @@
     <!-- Raise Ticket Modal -->
     <div class="modal fade" id="raiseTicketModal" tabindex="-1" aria-labelledby="raiseTicketModalLabel"
         aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title" id="raiseTicketModalLabel">Raise Support Ticket</h5>
@@ -384,17 +411,124 @@
                 <form id="raiseTicketForm">
                     @csrf
                     <input type="hidden" name="amc_id" value="{{ $amcService->id }}">
+                    <input type="hidden" name="amc_product_id" id="ticketAmcProductId">
+                    <input type="hidden" name="quotation_product_id" id="ticketQuotationProductId">
+                    <input type="hidden" name="barcode_value" id="ticketBarcodeValue">
+                    <input type="hidden" name="serial_number" id="ticketSerialNumber">
+                    <input type="hidden" name="product_name" id="ticketProductName">
+                    <input type="hidden" name="product_brand" id="ticketProductBrand">
+                    <input type="hidden" name="product_model" id="ticketProductModel">
+                    <input type="hidden" name="product_type" id="ticketProductType">
+                    <input type="hidden" name="warranty_status" id="ticketWarrantyStatus">
+
                     <div class="modal-body">
-                        <div class="mb-3">
-                            <label for="ticketSubject" class="form-label">Subject <span
-                                    class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="ticketSubject" name="subject" required
-                                placeholder="Enter issue subject">
+                        <!-- Barcode / Serial Scanner Section -->
+                        <div class="p-3 mb-3 rounded border bg-light">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                                <label for="ticketBarcodeInput" class="form-label fw-semibold mb-0">
+                                    <i class="fas fa-barcode me-1 text-danger"></i> Scan Product Barcode / Serial Number
+                                </label>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="btnToggleCameraScan">
+                                        <i class="fas fa-camera"></i> Camera Scan
+                                    </button>
+                                    <label for="barcodeImageFile" class="btn btn-sm btn-outline-secondary mb-0" style="cursor: pointer;">
+                                        <i class="fas fa-file-image"></i> Scan Image
+                                    </label>
+                                    <input type="file" id="barcodeImageFile" accept="image/*" class="d-none">
+                                    <button type="button" class="btn btn-sm btn-outline-dark d-none" id="btnClearScannedProduct">
+                                        Clear
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="ticketBarcodeInput"
+                                    placeholder="Scan barcode via camera / scanner or enter serial number">
+                                <button class="btn btn-dark" type="button" id="btnLookupBarcode">
+                                    <i class="fas fa-search"></i> Find Product
+                                </button>
+                            </div>
+                            <small class="text-muted d-block mt-1">
+                                Scan the product barcode or enter its serial number to auto-load full device details before describing your issue.
+                            </small>
+
+                            <!-- Live Camera Scanner Box -->
+                            <div id="barcodeCameraContainer" class="mt-3 d-none">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <small class="fw-semibold text-primary">Point camera at the product barcode...</small>
+                                    <button type="button" class="btn btn-sm btn-link text-danger p-0" id="btnStopCameraScan">Stop Camera</button>
+                                </div>
+                                <div id="barcodeQrReader" class="border rounded bg-white" style="width: 100%; max-width: 460px; margin: 0 auto;"></div>
+                            </div>
+
+                            <!-- File / Helper hidden container for html5-qrcode image scanning -->
+                            <div id="barcodeImageReaderHelper" class="d-none"></div>
+
+                            <!-- Lookup Status Message -->
+                            <div id="barcodeLookupAlert" class="alert mt-2 mb-0 py-2 d-none" role="alert"></div>
+
+                            <!-- Scanned Product Preview Card -->
+                            <div id="scannedProductCard" class="card mt-3 border-success d-none">
+                                <div class="card-header bg-success text-white py-2 d-flex justify-content-between align-items-center">
+                                    <span class="fw-semibold"><i class="fas fa-check-circle me-1"></i> Scanned Product Details</span>
+                                    <span class="badge bg-light text-dark" id="spWarrantyBadge">Warranty: -</span>
+                                </div>
+                                <div class="card-body py-2 px-3">
+                                    <div class="row g-2 small">
+                                        <div class="col-md-6">
+                                            <strong>Product:</strong> <span id="spName">-</span>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>Type:</strong> <span id="spType">-</span>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>Brand / Model:</strong> <span id="spBrandModel">-</span>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>Serial No:</strong> <code id="spSerial">-</code>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>Barcode:</strong> <code id="spBarcode">-</code>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>OS / Purchase Date:</strong> <span id="spOsPurchase">-</span>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>AMC Plan / Category:</strong> <span id="spAmcInfo">-</span>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>Warranty Details:</strong> <span id="spWarrantyInfo">-</span>
+                                        </div>
+                                        <div class="col-12 d-none" id="spConditionWrap">
+                                            <strong>Condition / Existing Notes:</strong> <span id="spConditionNotes"></span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
+
+                        <div class="row">
+                            <div class="col-md-8 mb-3">
+                                <label for="ticketSubject" class="form-label">Subject <span
+                                        class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="ticketSubject" name="subject" required
+                                    placeholder="Enter issue subject (e.g., Fan making noise / Screen issue)">
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label for="ticketPriority" class="form-label">Priority</label>
+                                <select class="form-select" id="ticketPriority" name="priority">
+                                    <option value="low">Low</option>
+                                    <option value="medium" selected>Medium</option>
+                                    <option value="high">High</option>
+                                </select>
+                            </div>
+                        </div>
+
                         <div class="mb-3">
-                            <label for="ticketDescription" class="form-label">Description</label>
+                            <label for="ticketDescription" class="form-label">Description (Issue Faced)</label>
                             <textarea class="form-control" id="ticketDescription" name="description" rows="4"
-                                placeholder="Describe your issue in detail"></textarea>
+                                placeholder="Describe the issue you are facing with this product in detail"></textarea>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -407,8 +541,242 @@
     </div>
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script>
         $(document).ready(function() {
+            var lookupUrl = "{{ route('my-account-amc.barcode-lookup', $amcService->id, false) }}";
+            var storeTicketUrl = "{{ route('my-account-amc.ticket.store', [], false) }}";
+            var html5CameraScanner = null;
+            var isCameraRunning = false;
+
+            function setLookupAlert(type, message) {
+                var $alert = $('#barcodeLookupAlert');
+                if (!message) {
+                    $alert.addClass('d-none').removeClass('alert-danger alert-success alert-info').text('');
+                    return;
+                }
+                $alert.removeClass('d-none alert-danger alert-success alert-info')
+                    .addClass('alert-' + type)
+                    .text(message);
+            }
+
+            function clearScannedProduct() {
+                $('#ticketAmcProductId, #ticketQuotationProductId, #ticketBarcodeValue, #ticketSerialNumber, #ticketProductName, #ticketProductBrand, #ticketProductModel, #ticketProductType, #ticketWarrantyStatus').val('');
+                $('#ticketBarcodeInput').val('');
+                $('#scannedProductCard').addClass('d-none');
+                $('#btnClearScannedProduct').addClass('d-none');
+                setLookupAlert(null, '');
+            }
+
+            function populateScannedProduct(data) {
+                $('#ticketAmcProductId').val(data.amc_product_id || '');
+                $('#ticketQuotationProductId').val(data.quotation_product_id || '');
+                $('#ticketBarcodeValue').val(data.barcode_value || '');
+                $('#ticketSerialNumber').val(data.serial_number || '');
+                $('#ticketProductName').val(data.product_name || '');
+                $('#ticketProductBrand').val(data.brand || '');
+                $('#ticketProductModel').val(data.model || '');
+                $('#ticketProductType').val(data.device_type || '');
+                $('#ticketWarrantyStatus').val(data.warranty_status || '');
+
+                if (data.barcode_value) {
+                    $('#ticketBarcodeInput').val(data.barcode_value);
+                } else if (data.serial_number) {
+                    $('#ticketBarcodeInput').val(data.serial_number);
+                }
+
+                $('#spName').text(data.product_name || '-');
+                $('#spType').text(data.device_type || '-');
+                var brandModel = [data.brand, data.model].filter(Boolean).join(' / ');
+                $('#spBrandModel').text(brandModel || '-');
+                $('#spSerial').text(data.serial_number || '-');
+                $('#spBarcode').text(data.barcode_value || '-');
+
+                var osPurchase = [data.os_version, data.purchase_date].filter(Boolean).join(' | ');
+                $('#spOsPurchase').text(osPurchase || '-');
+
+                var amcInfo = [data.amc_plan_name, data.amc_category].filter(Boolean).join(' - ');
+                $('#spAmcInfo').text(amcInfo || '-');
+
+                var warrantyLabel = data.warranty_status || 'Unknown';
+                $('#spWarrantyBadge').text('Warranty: ' + warrantyLabel);
+                var warrantyMeta = [data.warranty_type, data.warranty_provider, data.warranty_expiry_date ? 'Exp: ' + data.warranty_expiry_date : null]
+                    .filter(Boolean).join(' | ');
+                $('#spWarrantyInfo').text(warrantyMeta || warrantyLabel);
+
+                var condNotes = [
+                    data.physical_condition ? ('Condition: ' + data.physical_condition) : null,
+                    data.existing_issues ? ('Prior Issues: ' + data.existing_issues) : null,
+                    data.installed_software ? ('Software: ' + data.installed_software) : null
+                ].filter(Boolean).join(' ; ');
+
+                if (condNotes) {
+                    $('#spConditionNotes').text(condNotes);
+                    $('#spConditionWrap').removeClass('d-none');
+                } else {
+                    $('#spConditionWrap').addClass('d-none');
+                }
+
+                $('#scannedProductCard').removeClass('d-none');
+                $('#btnClearScannedProduct').removeClass('d-none');
+
+                // Auto-focus subject if empty
+                if (!$('#ticketSubject').val().trim()) {
+                    $('#ticketSubject').focus();
+                }
+            }
+
+            function lookupBarcode(code) {
+                var trimmed = (code || '').trim();
+                if (!trimmed) {
+                    setLookupAlert('danger', 'Please scan or enter a barcode or serial number.');
+                    return;
+                }
+
+                var $btn = $('#btnLookupBarcode');
+                var origHtml = $btn.html();
+                $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span>');
+                setLookupAlert('info', 'Looking up product details...');
+
+                $.ajax({
+                    url: lookupUrl,
+                    type: 'GET',
+                    data: { code: trimmed },
+                    success: function(response) {
+                        if (response.success && response.data) {
+                            setLookupAlert(null, '');
+                            populateScannedProduct(response.data);
+                        } else {
+                            setLookupAlert('danger', response.message || 'Product not found.');
+                        }
+                    },
+                    error: function(xhr) {
+                        var msg = (xhr.responseJSON && xhr.responseJSON.message)
+                            ? xhr.responseJSON.message
+                            : 'No product found matching "' + trimmed + '".';
+                        setLookupAlert('danger', msg);
+                    },
+                    complete: function() {
+                        $btn.prop('disabled', false).html(origHtml);
+                    }
+                });
+            }
+
+            function stopCameraScanner() {
+                if (html5CameraScanner && isCameraRunning) {
+                    html5CameraScanner.stop().then(function() {
+                        html5CameraScanner.clear();
+                        isCameraRunning = false;
+                        $('#barcodeCameraContainer').addClass('d-none');
+                    }).catch(function() {
+                        isCameraRunning = false;
+                        $('#barcodeCameraContainer').addClass('d-none');
+                    });
+                } else {
+                    $('#barcodeCameraContainer').addClass('d-none');
+                }
+            }
+
+            $('#btnLookupBarcode').on('click', function() {
+                lookupBarcode($('#ticketBarcodeInput').val());
+            });
+
+            // USB barcode scanners usually send Enter after scanning
+            $('#ticketBarcodeInput').on('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    lookupBarcode($(this).val());
+                }
+            });
+
+            $('#btnClearScannedProduct').on('click', function() {
+                clearScannedProduct();
+            });
+
+            // Quick "Raise Ticket" button from AMC Products row
+            $(document).on('click', '.btn-raise-product-ticket', function() {
+                var code = $(this).data('code');
+                clearScannedProduct();
+                $('#raiseTicketModal').modal('show');
+                if (code) {
+                    $('#ticketBarcodeInput').val(code);
+                    lookupBarcode(String(code));
+                }
+            });
+
+            $('#btnToggleCameraScan').on('click', function() {
+                if (isCameraRunning) {
+                    stopCameraScanner();
+                    return;
+                }
+                if (typeof Html5Qrcode === 'undefined') {
+                    setLookupAlert('danger', 'Barcode scanner library could not load. Please enter barcode/serial manually or check internet connection.');
+                    return;
+                }
+
+                setLookupAlert(null, '');
+                $('#barcodeCameraContainer').removeClass('d-none');
+
+                var formats = (typeof Html5QrcodeSupportedFormats !== 'undefined')
+                    ? [
+                        Html5QrcodeSupportedFormats.CODE_128,
+                        Html5QrcodeSupportedFormats.CODE_39,
+                        Html5QrcodeSupportedFormats.QR_CODE,
+                        Html5QrcodeSupportedFormats.EAN_13,
+                        Html5QrcodeSupportedFormats.EAN_8
+                    ]
+                    : undefined;
+
+                html5CameraScanner = new Html5Qrcode('barcodeQrReader', formats ? { formatsToSupport: formats } : undefined);
+                html5CameraScanner.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 280, height: 140 } },
+                    function(decodedText) {
+                        stopCameraScanner();
+                        $('#ticketBarcodeInput').val(decodedText);
+                        lookupBarcode(decodedText);
+                    },
+                    function() {
+                        // ignore frame scan misses
+                    }
+                ).then(function() {
+                    isCameraRunning = true;
+                }).catch(function(err) {
+                    isCameraRunning = false;
+                    $('#barcodeCameraContainer').addClass('d-none');
+                    setLookupAlert('danger', 'Camera unavailable (' + err + '). You can upload a barcode image or enter the barcode/serial manually.');
+                });
+            });
+
+            $('#btnStopCameraScan').on('click', function() {
+                stopCameraScanner();
+            });
+
+            $('#barcodeImageFile').on('change', function(e) {
+                var file = e.target.files && e.target.files[0];
+                if (!file) {
+                    return;
+                }
+                if (typeof Html5Qrcode === 'undefined') {
+                    setLookupAlert('danger', 'Barcode scanner library could not load.');
+                    return;
+                }
+                setLookupAlert('info', 'Reading barcode from image...');
+                var fileScanner = new Html5Qrcode('barcodeImageReaderHelper');
+                fileScanner.scanFile(file, true).then(function(decodedText) {
+                    fileScanner.clear();
+                    $('#ticketBarcodeInput').val(decodedText);
+                    lookupBarcode(decodedText);
+                }).catch(function() {
+                    setLookupAlert('danger', 'Could not detect a clear barcode from that image. Please try another image or enter the serial/barcode number.');
+                });
+                $(this).val('');
+            });
+
+            $('#raiseTicketModal').on('hidden.bs.modal', function() {
+                stopCameraScanner();
+            });
+
             $('#raiseTicketForm').on('submit', function(e) {
                 e.preventDefault();
 
@@ -421,15 +789,18 @@
                 );
 
                 $.ajax({
-                    url: "{{ route('my-account-amc.ticket.store') }}",
+                    url: storeTicketUrl,
                     type: 'POST',
                     data: formData,
                     success: function(response) {
                         if (response.success) {
+                            stopCameraScanner();
                             $('#raiseTicketModal').modal('hide');
                             $('#raiseTicketForm')[0].reset();
+                            clearScannedProduct();
                             alert(response.message + '\nTicket No: ' + response.ticket
                                 .ticket_no);
+                            window.location.reload();
                         } else {
                             alert(response.message);
                         }

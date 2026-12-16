@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AmcTicket;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,7 @@ class CrmDashboardController extends Controller
             'dashboardDataUrl' => route('crm.dashboard.data'),
             'dashboardAssumptions' => $this->assumptions(),
             'sectionMeta' => $this->definitions(),
+            'recentTickets' => $this->recentSupportTickets(),
         ]);
     }
 
@@ -124,6 +126,7 @@ class CrmDashboardController extends Controller
             'service_request_product_pickups' => 'pickup-requests.index',
             'field_issues' => 'field-issues.index',
             'service_request_product_request_parts' => 'spare-parts-requests.index',
+            'amc_tickets' => 'support-ticket.index',
         ];
 
         $name = $routes[$key] ?? null;
@@ -146,6 +149,7 @@ class CrmDashboardController extends Controller
             'service_request_product_pickups' => ['title' => 'Product Pickups Insights', 'description' => 'Pickup flow, assignment mix and completion.', 'summary_label' => 'Total Product Pickups', 'filter_key' => 'service_request_product_pickup_source', 'filter_label' => 'Pickup source', 'options_key' => 'service_request_product_pickup_sources', 'icon' => 'las la-truck-loading', 'tone' => 'success', 'timeline_label' => 'Pickups', 'distribution_label' => 'Pickup Source', 'segments_label' => 'Assigned Types', 'value_label' => 'Pickup Completion Rate', 'value_mode' => 'rate'],
             'field_issues' => ['title' => 'Field Issues Insights', 'description' => 'Issue intake, issue type mix and resolution.', 'summary_label' => 'Total Field Issues', 'filter_key' => 'field_issue_source', 'filter_label' => 'Field issue source', 'options_key' => 'field_issue_sources', 'icon' => 'las la-exclamation-circle', 'tone' => 'danger', 'timeline_label' => 'Issues', 'distribution_label' => 'Field Issue Source', 'segments_label' => 'Issue Types', 'value_label' => 'Issue Resolution Rate', 'value_mode' => 'rate'],
             'service_request_product_request_parts' => ['title' => 'Part Requests Insights', 'description' => 'Part demand, request-type mix and fulfilment.', 'summary_label' => 'Total Product Request Parts', 'filter_key' => 'service_request_product_request_part_source', 'filter_label' => 'Part request source', 'options_key' => 'service_request_product_request_part_sources', 'icon' => 'las la-cubes', 'tone' => 'secondary', 'timeline_label' => 'Part Requests', 'distribution_label' => 'Part Request Source', 'segments_label' => 'Part Status', 'value_label' => 'Requested Quantity Trend', 'value_mode' => 'sum'],
+            'amc_tickets' => ['title' => 'AMC Support Tickets Insights', 'description' => 'Client-raised support tickets, scanned product issues and resolution pace.', 'summary_label' => 'Total Support Tickets', 'filter_key' => 'amc_ticket_source', 'filter_label' => 'Ticket priority', 'options_key' => 'amc_ticket_sources', 'icon' => 'las la-ticket-alt', 'tone' => 'danger', 'timeline_label' => 'Support Tickets', 'distribution_label' => 'Ticket Priority Mix', 'segments_label' => 'Ticket Status', 'value_label' => 'Ticket Resolution Rate', 'value_mode' => 'rate'],
         ];
     }
     private function dataset(string $key, array $filters): Builder
@@ -230,6 +234,14 @@ class CrmDashboardController extends Controller
                 ->when($filters['customer_type'] ?? null, fn ($q, $v) => $q->where('customers.customer_type', $v))
                 ->when($filters['service_request_product_request_part_source'] ?? null, fn ($q, $v) => $q->where('service_request_product_request_parts.request_type', $v))
                 ->when($sectionFilter, fn ($q, $v) => $q->where('service_request_product_request_parts.request_type', $v)),
+            'amc_tickets' => $this->hasTable('amc_tickets')
+                ? $this->table('amc_tickets')
+                    ->leftJoin('customers', 'customers.id', '=', 'amc_tickets.customer_id')
+                    ->selectRaw('amc_tickets.id, amc_tickets.created_at as event_date, COALESCE(amc_tickets.priority, "medium") as source_label, COALESCE(amc_tickets.status, "pending") as segment_label, 1 as metric_value, CASE WHEN amc_tickets.status = "resolved" THEN 100 ELSE 0 END as rate_flag')
+                    ->when($filters['customer_type'] ?? null, fn ($q, $v) => $q->where('customers.customer_type', $v))
+                    ->when($filters['amc_ticket_source'] ?? null, fn ($q, $v) => $q->where('amc_tickets.priority', $v))
+                    ->when($sectionFilter, fn ($q, $v) => $q->where('amc_tickets.priority', $v))
+                : $this->table('customers')->whereRaw('1 = 0')->selectRaw('id, created_at as event_date, "Unknown" as source_label, "Unknown" as segment_label, 0 as metric_value, 0 as rate_flag'),
             default => $this->table('customers')->selectRaw('id, created_at as event_date, "Unknown" as source_label, "Unknown" as segment_label, 0 as metric_value, 0 as rate_flag'),
         };
     }
@@ -263,6 +275,7 @@ class CrmDashboardController extends Controller
             'service_request_product_pickup_source' => $this->clean($request->input('service_request_product_pickup_source')),
             'field_issue_source' => $this->clean($request->input('field_issue_source')),
             'service_request_product_request_part_source' => $this->clean($request->input('service_request_product_request_part_source')),
+            'amc_ticket_source' => $this->clean($request->input('amc_ticket_source')),
             'section_filters' => $sectionFilters,
         ];
     }
@@ -314,7 +327,20 @@ class CrmDashboardController extends Controller
             'service_request_product_pickup_sources' => $this->pluckQueryOptions($this->dataset('service_request_product_pickups', $this->filters(new Request())), 'source_label'),
             'field_issue_sources' => $this->pluckQueryOptions($this->dataset('field_issues', $this->filters(new Request())), 'source_label'),
             'service_request_product_request_part_sources' => $this->pluckTableOptions('service_request_product_request_parts', 'request_type'),
+            'amc_ticket_sources' => $this->hasTable('amc_tickets') ? $this->pluckTableOptions('amc_tickets', 'priority') : [],
         ];
+    }
+
+    private function recentSupportTickets()
+    {
+        if (! $this->hasTable('amc_tickets')) {
+            return collect();
+        }
+
+        return AmcTicket::with(['customer', 'amc'])
+            ->orderByDesc('created_at')
+            ->limit(10)
+            ->get();
     }
     private function wrappedDatasetCount(Builder $query, Carbon $from, Carbon $to): int
     {

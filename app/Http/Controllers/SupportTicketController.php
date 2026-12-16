@@ -9,7 +9,7 @@ class SupportTicketController extends Controller
     //
     public function index()
     {
-        $amcTickets = AmcTicket::with(['customer', 'amc'])
+        $amcTickets = AmcTicket::with(['customer', 'amc', 'amcProduct', 'quotationProduct'])
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -18,7 +18,7 @@ class SupportTicketController extends Controller
 
     public function view($id)
     {
-        $amcTicket = AmcTicket::with(['customer', 'amc'])->findOrFail($id);
+        $amcTicket = AmcTicket::with(['customer', 'amc', 'amcProduct', 'quotationProduct'])->findOrFail($id);
 
         return view('/crm/support-ticket/view', compact('amcTicket'));
     }

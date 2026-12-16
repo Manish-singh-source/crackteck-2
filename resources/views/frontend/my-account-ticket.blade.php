@@ -70,6 +70,7 @@
                                         <tr>
                                             <th class="title-sidebar fw-medium">Ticket No</th>
                                             <th class="title-sidebar fw-medium">Service ID</th>
+                                            <th class="title-sidebar fw-medium">Product / Serial</th>
                                             <th class="title-sidebar fw-medium">Subject</th>
                                             <th class="title-sidebar fw-medium">Priority</th>
                                             <th class="title-sidebar fw-medium">Status</th>
@@ -81,7 +82,28 @@
                                         <tr class="td-order-item">
                                             <td class="body-text-3">#{{ $ticket->ticket_no }}</td>
                                             <td class="body-text-3">{{ $ticket->service_id }}</td>
-                                            <td class="body-text-3">{{ $ticket->subject }}</td>
+                                            <td class="body-text-3">
+                                                @if($ticket->product_name || $ticket->serial_number || $ticket->barcode_value)
+                                                    <div class="fw-semibold">{{ $ticket->product_name ?: 'Device' }}</div>
+                                                    @if($ticket->product_brand || $ticket->product_model)
+                                                        <small class="text-muted d-block">{{ trim(($ticket->product_brand ?? '') . ' ' . ($ticket->product_model ?? '')) }}</small>
+                                                    @endif
+                                                    @if($ticket->serial_number)
+                                                        <small class="text-muted d-block">SN: <code>{{ $ticket->serial_number }}</code></small>
+                                                    @endif
+                                                    @if($ticket->barcode_value && $ticket->barcode_value !== $ticket->serial_number)
+                                                        <small class="text-muted d-block">Code: <code>{{ $ticket->barcode_value }}</code></small>
+                                                    @endif
+                                                @else
+                                                    <span class="text-muted">-</span>
+                                                @endif
+                                            </td>
+                                            <td class="body-text-3">
+                                                <div class="fw-semibold">{{ $ticket->subject }}</div>
+                                                @if($ticket->description)
+                                                    <small class="text-muted d-block">{{ \Illuminate\Support\Str::limit($ticket->description, 80) }}</small>
+                                                @endif
+                                            </td>
                                             <td class="body-text-3">
                                                 @php
                                                     $priorityClass = match($ticket->priority) {

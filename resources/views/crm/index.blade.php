@@ -60,6 +60,145 @@
 
         <div class="row g-4" id="summaryCards"></div>
 
+        <!-- Recent AMC Support Tickets (Scanned Barcode Issues) -->
+        <div class="section-shell mt-4" id="recentSupportTicketsPanel">
+            <div class="section-head">
+                <div>
+                    <div class="section-title">
+                        <i class="las la-ticket-alt text-danger me-1"></i> Recent AMC Support Tickets
+                        <span class="badge bg-danger-subtle text-danger ms-2">{{ ($recentTickets ?? collect())->count() }}</span>
+                    </div>
+                    <p class="section-copy">Client-raised support tickets with scanned product barcode, serial number, and issue description.</p>
+                </div>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    @if(isset($recentTickets) && $recentTickets->isNotEmpty())
+                        <span class="badge bg-danger-subtle text-danger px-2 py-1">
+                            Pending: {{ $recentTickets->where('status', 'pending')->count() }}
+                        </span>
+                        <span class="badge bg-warning-subtle text-warning px-2 py-1">
+                            In Progress: {{ $recentTickets->where('status', 'in_progress')->count() }}
+                        </span>
+                        <span class="badge bg-success-subtle text-success px-2 py-1">
+                            Resolved: {{ $recentTickets->where('status', 'resolved')->count() }}
+                        </span>
+                    @endif
+                    <a href="{{ route('support-ticket.index') }}" class="btn btn-sm btn-primary">
+                        View All Support Tickets
+                    </a>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Ticket No</th>
+                            <th>Customer</th>
+                            <th>Service ID</th>
+                            <th>Scanned Product &amp; Barcode</th>
+                            <th>Subject &amp; Issue</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse(($recentTickets ?? collect()) as $ticket)
+                            @php
+                                $priorityClass = match($ticket->priority) {
+                                    'high' => 'bg-danger-subtle text-danger',
+                                    'medium' => 'bg-warning-subtle text-warning',
+                                    'low' => 'bg-info-subtle text-info',
+                                    default => 'bg-secondary-subtle text-secondary',
+                                };
+                                $statusClass = match($ticket->status) {
+                                    'pending' => 'bg-danger-subtle text-danger',
+                                    'in_progress' => 'bg-warning-subtle text-warning',
+                                    'resolved' => 'bg-success-subtle text-success',
+                                    default => 'bg-secondary-subtle text-secondary',
+                                };
+                            @endphp
+                            <tr>
+                                <td>
+                                    <a href="{{ route('support-ticket.view', $ticket->id) }}" class="fw-semibold text-primary">
+                                        #{{ $ticket->ticket_no }}
+                                    </a>
+                                    <div class="text-muted small">{{ $ticket->created_at?->format('d M Y, h:i A') }}</div>
+                                </td>
+                                <td>
+                                    <div class="fw-semibold">
+                                        {{ trim(($ticket->customer->first_name ?? '') . ' ' . ($ticket->customer->last_name ?? '')) ?: 'N/A' }}
+                                    </div>
+                                    @if(!empty($ticket->customer?->phone))
+                                        <small class="text-muted">{{ $ticket->customer->phone }}</small>
+                                    @endif
+                                </td>
+                                <td>
+                                    <span class="badge bg-light text-dark border">{{ $ticket->service_id ?? '-' }}</span>
+                                </td>
+                                <td>
+                                    @if($ticket->product_name || $ticket->serial_number || $ticket->barcode_value)
+                                        <div class="fw-semibold">{{ $ticket->product_name ?: 'Product' }}</div>
+                                        <div class="small text-muted">
+                                            {{ trim(($ticket->product_brand ?? '') . ' ' . ($ticket->product_model ?? '')) }}
+                                            @if($ticket->product_type)
+                                                ({{ $ticket->product_type }})
+                                            @endif
+                                        </div>
+                                        <div class="small mt-1">
+                                            @if($ticket->serial_number)
+                                                <span class="badge bg-light text-dark border">SN: {{ $ticket->serial_number }}</span>
+                                            @endif
+                                            @if($ticket->barcode_value)
+                                                <span class="badge bg-dark-subtle text-dark">Code: {{ $ticket->barcode_value }}</span>
+                                            @endif
+                                            @if($ticket->warranty_status)
+                                                <span class="badge bg-info-subtle text-info">{{ $ticket->warranty_status }}</span>
+                                            @endif
+                                        </div>
+                                    @else
+                                        <span class="text-muted small">General / No device scanned</span>
+                                    @endif
+                                </td>
+                                <td style="max-width: 260px;">
+                                    <div class="fw-semibold">{{ $ticket->subject }}</div>
+                                    @if($ticket->description)
+                                        <div class="text-muted small text-truncate" title="{{ $ticket->description }}">
+                                            {{ $ticket->description }}
+                                        </div>
+                                    @endif
+                                </td>
+                                <td>
+                                    <span class="badge {{ $priorityClass }} fw-semibold">{{ ucfirst($ticket->priority ?? 'low') }}</span>
+                                </td>
+                                <td>
+                                    <span class="badge {{ $statusClass }} fw-semibold">{{ ucfirst(str_replace('_', ' ', $ticket->status ?? 'pending')) }}</span>
+                                </td>
+                                <td>
+                                    <div class="d-flex gap-1">
+                                        <a href="{{ route('support-ticket.view', $ticket->id) }}" class="btn btn-sm btn-outline-primary">
+                                            View Ticket
+                                        </a>
+                                        @if($ticket->amc_id)
+                                            <a href="{{ route('amcs-request.view', $ticket->amc_id) }}" class="btn btn-sm btn-outline-secondary">
+                                                AMC
+                                            </a>
+                                        @endif
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="8" class="text-center text-muted py-4">
+                                    No support tickets raised yet.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
         @foreach($sectionMeta as $key => $section)
             <div class="section-shell mt-4">
                 <div class="section-head">

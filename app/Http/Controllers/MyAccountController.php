@@ -2,10 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendFcmNotification;
 use App\Models\Amc;
+use App\Models\AmcProduct;
 use App\Models\AmcTicket;
 use App\Models\CustomerAddressDetail;
 use App\Models\Quotation;
+use App\Models\QuotationProduct;
+use App\Models\Staff;
+use App\Notifications\CrmActivityNotification;
 use App\Services\QuotationWorkflowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -513,9 +518,59 @@ class MyAccountController extends Controller
     }
 
     /**
-     * Store a new AMC ticket
+     * Lookup a product by scanned barcode or serial number inside customer AMC.
      */
-    public function storeAmcTicket(Request $request): JsonResponse
+    public function lookupAmcProductByBarcode(Request $request, $id, QuotationWorkflowService $workflow): JsonResponse
+    {
+        if (! Auth::guard('customer_web')->check()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please login to look up product details.',
+            ], 401);
+        }
+
+        $customerId = $this->currentCustomerId();
+        $code = trim((string) $request->query('code', ''));
+
+        if ($code === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please scan or enter a barcode or serial number.',
+            ], 422);
+        }
+
+        $amc = Amc::with(['amcPlan', 'amcProducts'])
+            ->where('id', $id)
+            ->where('customer_id', $customerId)
+            ->first();
+
+        if (! $amc) {
+            return response()->json([
+                'success' => false,
+                'message' => 'AMC service not found.',
+            ], 404);
+        }
+
+        $resolved = $this->resolveCustomerBarcodeProduct($amc, $customerId, $code, $workflow);
+
+        if (! $resolved) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No product found matching barcode or serial number "' . $code . '" for your account.',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Product details found.',
+            'data'    => $resolved,
+        ]);
+    }
+
+    /**
+     * Store a new AMC ticket (with optional scanned barcode / product snapshot).
+     */
+    public function storeAmcTicket(Request $request, QuotationWorkflowService $workflow): JsonResponse
     {
         if (! Auth::guard('customer_web')->check()) {
             return response()->json([
@@ -528,13 +583,26 @@ class MyAccountController extends Controller
         $customerId = $customer instanceof \App\Models\Customer ? $customer->id : $customer->getAuthIdentifier();
 
         $request->validate([
-            'amc_id' => 'required|exists:amcs,id',
-            'subject' => 'required|string|max:255',
-            'description' => 'nullable|string',
+            'amc_id'               => 'required|exists:amcs,id',
+            'subject'              => 'required|string|max:255',
+            'description'          => 'nullable|string',
+            'priority'             => 'nullable|in:low,medium,high',
+            'barcode_value'        => 'nullable|string|max:255',
+            'serial_number'        => 'nullable|string|max:255',
+            'amc_product_id'       => 'nullable|integer',
+            'quotation_product_id' => 'nullable|integer',
+            'product_name'         => 'nullable|string|max:255',
+            'product_brand'        => 'nullable|string|max:255',
+            'product_model'        => 'nullable|string|max:255',
+            'product_type'         => 'nullable|string|max:255',
+            'warranty_status'      => 'nullable|string|max:100',
         ]);
 
         try {
-            $amc = Amc::where('id', $request->amc_id)->where('customer_id', $customerId)->first();
+            $amc = Amc::with(['amcPlan', 'amcProducts'])
+                ->where('id', $request->amc_id)
+                ->where('customer_id', $customerId)
+                ->first();
 
             if (! $amc) {
                 return response()->json([
@@ -543,21 +611,38 @@ class MyAccountController extends Controller
                 ], 404);
             }
 
+            $lookupCode = trim((string) ($request->input('barcode_value') ?: $request->input('serial_number')));
+            $resolved = $lookupCode !== ''
+                ? $this->resolveCustomerBarcodeProduct($amc, (int) $customerId, $lookupCode, $workflow)
+                : null;
+
             $ticket = \App\Models\AmcTicket::create([
-                'ticket_no' => \App\Models\AmcTicket::generateTicketNo(),
-                'customer_id' => $customerId,
-                'amc_id' => $request->amc_id,
-                'service_id' => $amc->request_id,
-                'subject' => $request->subject,
-                'description' => $request->description,
-                'priority' => 'low',
-                'status' => 'pending',
+                'ticket_no'            => \App\Models\AmcTicket::generateTicketNo(),
+                'customer_id'          => $customerId,
+                'amc_id'               => $request->amc_id,
+                'amc_product_id'       => $resolved['amc_product_id'] ?? $request->input('amc_product_id'),
+                'quotation_product_id' => $resolved['quotation_product_id'] ?? $request->input('quotation_product_id'),
+                'service_id'           => $amc->request_id,
+                'barcode_value'        => $resolved['barcode_value'] ?? $request->input('barcode_value'),
+                'serial_number'        => $resolved['serial_number'] ?? $request->input('serial_number'),
+                'product_name'         => $resolved['product_name'] ?? $request->input('product_name'),
+                'product_brand'        => $resolved['brand'] ?? $request->input('product_brand'),
+                'product_model'        => $resolved['model'] ?? $request->input('product_model'),
+                'product_type'         => $resolved['device_type'] ?? $request->input('product_type'),
+                'warranty_status'      => $resolved['warranty_status'] ?? $request->input('warranty_status'),
+                'subject'              => $request->subject,
+                'description'          => $request->description,
+                'product_snapshot'     => $resolved,
+                'priority'             => $request->input('priority', 'low') ?: 'low',
+                'status'               => 'pending',
             ]);
+
+            $this->notifyCrmNewSupportTicket($ticket, $amc);
 
             return response()->json([
                 'success' => true,
                 'message' => 'Ticket raised successfully!',
-                'ticket' => $ticket,
+                'ticket' => $ticket->fresh(),
             ]);
         } catch (\Exception $e) {
             Log::error('Error creating AMC ticket: '.$e->getMessage());
@@ -566,6 +651,134 @@ class MyAccountController extends Controller
                 'success' => false,
                 'message' => 'Error creating ticket: '.$e->getMessage(),
             ], 500);
+        }
+    }
+
+    private function resolveCustomerBarcodeProduct(Amc $amc, int $customerId, string $code, QuotationWorkflowService $workflow): ?array
+    {
+        $trimmed = trim($code);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $barcodeData = $workflow->lookupByBarcode($trimmed);
+        $quotationProduct = null;
+
+        if ($barcodeData && ! empty($barcodeData['product_id'])) {
+            $quotationProduct = QuotationProduct::with('quotation.leadDetails')
+                ->find($barcodeData['product_id']);
+            $ownerCustomerId = (int) ($quotationProduct?->quotation?->leadDetails?->customer_id ?? 0);
+
+            // Allow only if linked to this customer (or fallback check in AMC products)
+            if ($ownerCustomerId !== 0 && $ownerCustomerId !== $customerId) {
+                $barcodeData = null;
+                $quotationProduct = null;
+            }
+        }
+
+        $amc->loadMissing(['amcProducts', 'amcPlan']);
+        $amcProduct = $amc->amcProducts->first(function (AmcProduct $p) use ($trimmed) {
+            return strcasecmp((string) $p->mac_address, $trimmed) === 0
+                || strcasecmp((string) $p->sku, $trimmed) === 0
+                || stripos((string) $p->description, 'Barcode: ' . $trimmed) !== false;
+        });
+
+        if (! $amcProduct && $barcodeData) {
+            $serial = (string) ($barcodeData['serial_number'] ?? '');
+            $barVal = (string) ($barcodeData['barcode_value'] ?? '');
+            $amcProduct = $amc->amcProducts->first(function (AmcProduct $p) use ($serial, $barVal) {
+                return ($serial !== '' && strcasecmp((string) $p->mac_address, $serial) === 0)
+                    || ($barVal !== '' && stripos((string) $p->description, 'Barcode: ' . $barVal) !== false);
+            });
+        }
+
+        if (! $barcodeData && ! $amcProduct) {
+            return null;
+        }
+
+        $extractedBarcode = $barcodeData['barcode_value'] ?? null;
+        if (! $extractedBarcode && $amcProduct && preg_match('/Barcode:\s*([A-Za-z0-9\-_]+)/i', (string) $amcProduct->description, $m)) {
+            $extractedBarcode = $m[1];
+        }
+
+        return [
+            'amc_product_id'       => $amcProduct?->id,
+            'quotation_product_id' => $quotationProduct?->id ?? ($barcodeData['product_id'] ?? null),
+            'barcode_value'        => $extractedBarcode ?: $trimmed,
+            'barcode_image_url'    => $barcodeData['barcode_image_url'] ?? null,
+            'product_name'         => $barcodeData['product_name'] ?? $amcProduct?->name,
+            'brand'                => $barcodeData['brand'] ?? $amcProduct?->brand,
+            'model'                => $barcodeData['model'] ?? $amcProduct?->model_no,
+            'device_type'          => $barcodeData['device_type'] ?? ($amcProduct?->productType?->device_type ?? $amcProduct?->type),
+            'serial_number'        => $barcodeData['serial_number'] ?? $amcProduct?->mac_address,
+            'sku'                  => $barcodeData['sku'] ?? $amcProduct?->sku,
+            'hsn'                  => $barcodeData['hsn'] ?? $amcProduct?->hsn,
+            'os_version'           => $barcodeData['os_version'] ?? null,
+            'purchase_date'        => $barcodeData['purchase_date'] ?? ($amcProduct?->purchase_date ? \Carbon\Carbon::parse($amcProduct->purchase_date)->format('Y-m-d') : null),
+            'physical_condition'   => $barcodeData['physical_condition'] ?? null,
+            'installed_software'   => $barcodeData['installed_software'] ?? null,
+            'existing_issues'      => $barcodeData['existing_issues'] ?? null,
+            'description'          => $barcodeData['description'] ?? $amcProduct?->description,
+            'warranty_status'      => $barcodeData['warranty_status'] ?? null,
+            'warranty_type'        => $barcodeData['warranty_type'] ?? null,
+            'warranty_start_date'  => $barcodeData['warranty_start_date'] ?? null,
+            'warranty_expiry_date' => $barcodeData['warranty_expiry_date'] ?? null,
+            'warranty_provider'    => $barcodeData['warranty_provider'] ?? null,
+            'warranty_ref_number'  => $barcodeData['warranty_ref_number'] ?? null,
+            'amc_plan_name'        => $barcodeData['amc_plan_name'] ?? $amc->amcPlan?->plan_name,
+            'amc_category'         => $barcodeData['amc_category'] ?? null,
+            'amc_start_date'       => $barcodeData['amc_start_date'] ?? null,
+            'amc_valid_till'       => $barcodeData['amc_valid_till'] ?? null,
+            'quotation_number'     => $barcodeData['quotation_number'] ?? null,
+        ];
+    }
+
+    private function notifyCrmNewSupportTicket(AmcTicket $ticket, Amc $amc): void
+    {
+        try {
+            $recipients = Staff::query()
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhereNotIn('status', ['inactive', 'Inactive', 'deleted']);
+                })
+                ->get();
+
+            if ($recipients->isEmpty()) {
+                return;
+            }
+
+            $productSummary = $ticket->product_name
+                ? " ({$ticket->product_name}" . ($ticket->serial_number ? " / SN: {$ticket->serial_number}" : '') . ')'
+                : '';
+
+            $url = route('support-ticket.view', $ticket->id);
+            $title = 'New AMC Support Ticket Raised';
+            $body = "Ticket #{$ticket->ticket_no}{$productSummary}: {$ticket->subject}";
+
+            $payload = [
+                'title'      => $title,
+                'message'    => $body,
+                'category'   => 'support_ticket',
+                'route_name' => 'support_ticket_created',
+                'url'        => $url,
+                'created_at' => now()->toIso8601String(),
+            ];
+
+            $recipients->each(fn (Staff $staff) => $staff->notify(new CrmActivityNotification($payload)));
+
+            SendFcmNotification::dispatch(
+                $recipients->pluck('id')->all(),
+                $title,
+                $body,
+                [
+                    'category'  => 'support_ticket',
+                    'type'      => 'support_ticket_created',
+                    'ticket_id' => (string) $ticket->id,
+                    'ticket_no' => (string) $ticket->ticket_no,
+                    'url'       => $url,
+                ]
+            );
+        } catch (\Throwable $e) {
+            report($e);
         }
     }
 

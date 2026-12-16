@@ -76,6 +76,7 @@
                                                             <th>Ticket No</th>
                                                             <th>Customer</th>
                                                             <th>Service ID</th>
+                                                            <th>Product / Barcode</th>
                                                             <th>Subject</th>
                                                             <th>Priority</th>
                                                             <th>Status</th>
@@ -90,7 +91,7 @@
                                                                     <div>{{ $ticket->created_at->format('Y-m-d h:i A') }}</div>
                                                                 </td>
                                                                 <td>
-                                                                    <a href="#">
+                                                                    <a href="{{ route('support-ticket.view', $ticket->id) }}">
                                                                         {{ $ticket->ticket_no }}
                                                                     </a>
                                                                 </td>
@@ -103,7 +104,25 @@
                                                                     </div>
                                                                 </td>
                                                                 <td>{{ $ticket->service_id }}</td>
-                                                                <td>{{ $ticket->subject }}</td>
+                                                                <td>
+                                                                    @if($ticket->product_name || $ticket->serial_number || $ticket->barcode_value)
+                                                                        <div class="fw-semibold">{{ $ticket->product_name ?: 'Device' }}</div>
+                                                                        @if($ticket->serial_number)
+                                                                            <small class="text-muted d-block">SN: {{ $ticket->serial_number }}</small>
+                                                                        @endif
+                                                                        @if($ticket->barcode_value)
+                                                                            <small class="text-muted d-block">Barcode: {{ $ticket->barcode_value }}</small>
+                                                                        @endif
+                                                                    @else
+                                                                        <span class="text-muted">-</span>
+                                                                    @endif
+                                                                </td>
+                                                                <td>
+                                                                    <div class="fw-semibold">{{ $ticket->subject }}</div>
+                                                                    @if($ticket->description)
+                                                                        <small class="text-muted d-block">{{ \Illuminate\Support\Str::limit($ticket->description, 60) }}</small>
+                                                                    @endif
+                                                                </td>
                                                                 <td>
                                                                     @php
                                                                         $priorityClass = match($ticket->priority) {
@@ -132,11 +151,18 @@
                                                                 </td>
                                                                 <td>
                                                                     <div class="d-flex gap-2">
-                                                                        <a aria-label="anchor" href="{{ route('amcs-request.view', $ticket->amc_id) }}"
+                                                                        <a aria-label="anchor" href="{{ route('support-ticket.view', $ticket->id) }}"
                                                                             class="btn btn-icon btn-sm bg-primary-subtle me-1"
-                                                                            data-bs-toggle="tooltip" data-bs-original-title="View">
+                                                                            data-bs-toggle="tooltip" data-bs-original-title="View Ticket">
                                                                             <i class="mdi mdi-eye-outline fs-14 text-primary"></i>
                                                                         </a>
+                                                                        @if($ticket->amc_id)
+                                                                            <a aria-label="anchor" href="{{ route('amcs-request.view', $ticket->amc_id) }}"
+                                                                                class="btn btn-icon btn-sm bg-info-subtle"
+                                                                                data-bs-toggle="tooltip" data-bs-original-title="View AMC">
+                                                                                <i class="mdi mdi-shield-check-outline fs-14 text-info"></i>
+                                                                            </a>
+                                                                        @endif
                                                                         {{-- <a aria-label="anchor"
                                                                             class="btn btn-icon btn-sm bg-danger-subtle delete-row"
                                                                             data-bs-toggle="tooltip" data-bs-original-title="Delete">

@@ -4,18 +4,22 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Print Barcodes - {{ $product->product_name }}</title>
+    <style id="dynamicPageStyle">
+        @page { size: 50mm 30mm; margin: 1mm; }
+    </style>
     <style>
         :root {
-            --label-columns: auto-fit;
-            --label-track-min: min(100%, 55mm);
-            --label-min-height: 42mm;
-            --barcode-width: 100%;
-            --barcode-height: auto;
-            --barcode-max-height: 22mm;
-            --price-font-size: 13px;
+            --label-columns: 1;
+            --label-track-min: 0px;
+            --label-width: 50mm;
+            --label-height: 30mm;
+            --barcode-width: 42mm;
+            --barcode-height: 9.5mm;
+            --price-font-size: 11px;
+            --text-font-size: 8.5px;
+            --title-font-size: 9px;
         }
-        @page { margin: 8mm; }
-        body { font-family: Arial, sans-serif; margin: 0; color: #111; }
+        body { font-family: Arial, sans-serif; margin: 0; color: #000; background: #fff; }
         .toolbar {
             position: sticky;
             top: 0;
@@ -27,54 +31,125 @@
             display: flex;
             justify-content: center;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
             flex-wrap: wrap;
         }
         .toolbar button { padding: 7px 14px; cursor: pointer; font-weight: 600; border: 1px solid #ccc; border-radius: 4px; background: #fff; }
         .toolbar .print-btn { background: #0d6efd; color: #fff; border-color: #0d6efd; }
-        .toolbar .control { font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+        .toolbar .control { font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
         .toolbar select, .toolbar input[type="number"] { padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; }
-        .toolbar input[type="number"] { width: 58px; }
-        .toolbar input[type="range"] { width: 85px; cursor: pointer; }
+        .toolbar input[type="number"] { width: 54px; }
+        .toolbar input[type="range"] { width: 75px; cursor: pointer; }
         .labels {
             width: 100%;
-            padding: 0 4mm 8mm;
+            padding: 8px 16px 24px;
             margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            box-sizing: border-box;
+        }
+        .labels.grid-mode {
             display: grid;
             grid-template-columns: repeat(var(--label-columns), minmax(var(--label-track-min), 1fr));
             gap: 5mm;
-            box-sizing: border-box;
+            padding: 0 4mm 8mm;
         }
         .label {
+            width: var(--label-width);
+            height: var(--label-height);
             min-width: 0;
-            min-height: var(--label-min-height);
             border: 1px dashed #aaa;
             text-align: center;
-            padding: 3mm;
+            padding: 1.5mm 2mm;
             box-sizing: border-box;
-            break-inside: avoid;
-            page-break-inside: avoid;
+            overflow: hidden;
             display: flex;
             flex-direction: column;
             justify-content: center;
             align-items: center;
         }
-        .product { font-size: 11px; font-weight: 700; margin: 0 0 1.5mm; max-width: 100%; overflow-wrap: break-word; }
-        .sku, .serial { font-size: 10px; margin: 1mm 0; max-width: 100%; overflow-wrap: break-word; }
-        .price { font-size: var(--price-font-size); font-weight: 700; margin: 1.5mm 0; }
+        .labels.grid-mode .label {
+            width: 100%;
+            height: auto;
+            min-height: var(--label-height);
+            padding: 3mm;
+        }
+        .product {
+            font-size: var(--title-font-size);
+            line-height: 1.15;
+            font-weight: 700;
+            margin: 0 0 0.5mm;
+            max-width: 100%;
+            overflow-wrap: break-word;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .sku, .serial {
+            font-size: var(--text-font-size);
+            line-height: 1.1;
+            margin: 0.4mm 0;
+            max-width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .price {
+            font-size: var(--price-font-size);
+            line-height: 1.15;
+            font-weight: 700;
+            margin: 0.5mm 0;
+        }
         .label img {
             display: block;
-            margin: 1.5mm auto;
+            margin: 0.5mm auto;
             width: var(--barcode-width);
             max-width: 100%;
             height: var(--barcode-height);
-            max-height: var(--barcode-max-height);
-            object-fit: contain;
+            object-fit: fill;
+            image-rendering: pixelated;
+            flex-shrink: 0;
         }
         @media print {
             .toolbar { display: none; }
-            .labels { width: 100%; max-width: 100%; padding: 0; gap: 4mm; }
-            .label { border-color: transparent; }
+            .labels {
+                display: block;
+                width: 100%;
+                padding: 0;
+                margin: 0;
+            }
+            .labels .label {
+                width: 100%;
+                height: calc(var(--label-height) - 2.2mm);
+                border-color: transparent;
+                margin: 0;
+                padding: 0.5mm 1.5mm;
+                break-inside: avoid;
+                page-break-inside: avoid;
+                break-after: page;
+                page-break-after: always;
+            }
+            .labels .label:last-child {
+                break-after: auto;
+                page-break-after: auto;
+            }
+            .labels.grid-mode {
+                display: grid;
+                width: 100%;
+                max-width: 100%;
+                padding: 0;
+                gap: 4mm;
+            }
+            .labels.grid-mode .label {
+                height: auto;
+                min-height: var(--label-height);
+                padding: 3mm;
+                break-after: auto;
+                page-break-after: auto;
+            }
         }
     </style>
 </head>
@@ -82,17 +157,39 @@
     <div class="toolbar">
         <button type="button" class="print-btn" onclick="window.print()">Print {{ $serials->count() }} Barcode Label(s)</button>
         <label class="control">
-            Size Preset:
+            Printer / Size:
             <select id="sizePreset">
-                <option value="auto" selected>Auto (Fit Page)</option>
-                <option value="small">Small</option>
-                <option value="medium">Medium</option>
-                <option value="large">Large</option>
-                <option value="xlarge">Extra Large</option>
+                <option value="thermal_50_30" selected>Thermal 50 × 30 mm</option>
+                <option value="thermal_50_25">Thermal 50 × 25 mm</option>
+                <option value="thermal_40_30">Thermal 40 × 30 mm</option>
+                <option value="thermal_58_40">Thermal 58 × 40 mm</option>
+                <option value="a4_auto">A4 Sheet (Auto Grid)</option>
                 <option value="custom">Custom</option>
             </select>
         </label>
         <label class="control">
+            Label W (mm):
+            <input type="number" id="labelWidth" value="50" min="20" max="210" step="1">
+        </label>
+        <label class="control">
+            Label H (mm):
+            <input type="number" id="labelHeight" value="30" min="15" max="150" step="1">
+        </label>
+        <label class="control">
+            Barcode W (mm):
+            <input type="range" id="barcodeWidthRange" value="42" min="15" max="160" step="1">
+            <input type="number" id="barcodeWidth" value="42" min="15" max="160" step="1">
+        </label>
+        <label class="control">
+            Barcode H (mm):
+            <input type="range" id="barcodeHeightRange" value="9.5" min="5" max="50" step="0.5">
+            <input type="number" id="barcodeHeight" value="9.5" min="5" max="50" step="0.5">
+        </label>
+        <label class="control">
+            Price Font (px):
+            <input type="number" id="priceFontSize" value="11" min="8" max="26" step="1">
+        </label>
+        <label class="control" id="columnsWrap" style="display: none;">
             Columns:
             <select id="labelColumns">
                 <option value="auto" selected>Auto</option>
@@ -102,27 +199,9 @@
                 <option value="4">4</option>
             </select>
         </label>
-        <label class="control">
-            Width (mm):
-            <input type="range" id="barcodeWidthRange" value="50" min="15" max="160" step="1">
-            <input type="number" id="barcodeWidth" value="50" min="15" max="160" step="1">
-        </label>
-        <label class="control">
-            Height (mm):
-            <input type="range" id="barcodeHeightRange" value="20" min="8" max="60" step="1">
-            <input type="number" id="barcodeHeight" value="20" min="8" max="60" step="1">
-        </label>
-        <label class="control">
-            Label Height (mm):
-            <input type="number" id="labelHeight" value="42" min="25" max="120" step="1">
-        </label>
-        <label class="control">
-            Price Font (px):
-            <input type="number" id="priceFontSize" value="13" min="9" max="26" step="1">
-        </label>
         <button type="button" id="resetBarcodeSize">Reset</button>
     </div>
-    <main class="labels">
+    <main class="labels" id="labelsContainer">
         @foreach ($serials as $serial)
             @php
                 $price = $serial->final_price ?? $serial->selling_price ?? $product->final_price ?? $product->selling_price;
@@ -139,56 +218,69 @@
         @endforeach
     </main>
     <script>
-        const STORAGE_KEY = 'warehouse_barcode_print_settings_v3';
+        const STORAGE_KEY = 'warehouse_barcode_print_settings_v4';
         const PRESETS = {
-            auto:   { columns: 'auto', width: 'auto', height: 'auto', labelHeight: 42, priceFont: 13 },
-            small:  { columns: 'auto', width: 32, height: 12, labelHeight: 34, priceFont: 11 },
-            medium: { columns: 'auto', width: 48, height: 18, labelHeight: 42, priceFont: 13 },
-            large:  { columns: 'auto', width: 72, height: 26, labelHeight: 54, priceFont: 15 },
-            xlarge: { columns: 'auto', width: 120, height: 34, labelHeight: 64, priceFont: 18 }
+            thermal_50_30: { mode: 'thermal', labelWidth: 50, labelHeight: 30, width: 42, height: 9.5, priceFont: 11, textFont: 8.5, titleFont: 9, columns: '1' },
+            thermal_50_25: { mode: 'thermal', labelWidth: 50, labelHeight: 25, width: 42, height: 7.5, priceFont: 10, textFont: 7.5, titleFont: 8.5, columns: '1' },
+            thermal_40_30: { mode: 'thermal', labelWidth: 40, labelHeight: 30, width: 34, height: 9.5, priceFont: 10, textFont: 7.5, titleFont: 8.5, columns: '1' },
+            thermal_58_40: { mode: 'thermal', labelWidth: 58, labelHeight: 40, width: 50, height: 14, priceFont: 12, textFont: 9.5, titleFont: 10.5, columns: '1' },
+            a4_auto:       { mode: 'grid', labelWidth: 55, labelHeight: 42, width: 48, height: 18, priceFont: 13, textFont: 10, titleFont: 11, columns: 'auto' }
         };
 
         const root = document.documentElement;
+        const dynamicPageStyle = document.getElementById('dynamicPageStyle');
+        const labelsContainer = document.getElementById('labelsContainer');
+        const columnsWrap = document.getElementById('columnsWrap');
         const presetSelect = document.getElementById('sizePreset');
+        const labelWidthInput = document.getElementById('labelWidth');
+        const labelHeightInput = document.getElementById('labelHeight');
         const columnsSelect = document.getElementById('labelColumns');
         const widthRange = document.getElementById('barcodeWidthRange');
         const widthInput = document.getElementById('barcodeWidth');
         const heightRange = document.getElementById('barcodeHeightRange');
         const heightInput = document.getElementById('barcodeHeight');
-        const labelHeightInput = document.getElementById('labelHeight');
         const priceFontInput = document.getElementById('priceFontSize');
         const resetBtn = document.getElementById('resetBarcodeSize');
 
         function applySettings(settings, save = true) {
-            const isAutoPreset = settings.preset === 'auto';
-            const rawCols = settings.columns ?? 'auto';
+            const mode = settings.mode === 'grid' ? 'grid' : 'thermal';
+            const labelWidth = Math.min(210, Math.max(20, Number(settings.labelWidth) || 50));
+            const labelHeight = Math.min(150, Math.max(15, Number(settings.labelHeight) || 30));
+            const width = Math.min(160, Math.max(15, Number(settings.width) || 42));
+            const height = Math.min(50, Math.max(5, Number(settings.height) || 9.5));
+            const priceFont = Math.min(26, Math.max(8, Number(settings.priceFont) || 11));
+            const textFont = Number(settings.textFont) || (mode === 'grid' ? 10 : 8.5);
+            const titleFont = Number(settings.titleFont) || (mode === 'grid' ? 11 : 9);
+            const rawCols = settings.columns ?? (mode === 'grid' ? 'auto' : '1');
             const isAutoCols = rawCols === 'auto';
             const cols = isAutoCols ? 'auto' : String(Math.min(4, Math.max(1, Number(rawCols) || 3)));
-            const isAutoBarcode = isAutoPreset || settings.width === 'auto' || settings.height === 'auto';
-            const width = isAutoBarcode ? 50 : Math.min(160, Math.max(15, Number(settings.width) || 48));
-            const height = isAutoBarcode ? 20 : Math.min(60, Math.max(8, Number(settings.height) || 18));
-            const labelHeight = Math.min(120, Math.max(25, Number(settings.labelHeight) || 42));
-            const priceFont = Math.min(26, Math.max(9, Number(settings.priceFont) || 13));
 
-            root.style.setProperty('--label-columns', isAutoCols ? 'auto-fit' : cols);
-            root.style.setProperty(
-                '--label-track-min',
-                isAutoCols
-                    ? (isAutoBarcode ? 'min(100%, 55mm)' : `min(100%, ${width + 10}mm)`)
-                    : '0px'
-            );
-            root.style.setProperty('--barcode-width', isAutoBarcode ? '100%' : `${width}mm`);
-            root.style.setProperty('--barcode-height', isAutoBarcode ? 'auto' : `${height}mm`);
-            root.style.setProperty('--barcode-max-height', isAutoBarcode ? '22mm' : 'none');
-            root.style.setProperty('--label-min-height', `${labelHeight}mm`);
+            labelsContainer.classList.toggle('grid-mode', mode === 'grid');
+            columnsWrap.style.display = mode === 'grid' ? 'inline-flex' : 'none';
+
+            if (mode === 'thermal') {
+                dynamicPageStyle.textContent = `@page { size: ${labelWidth}mm ${labelHeight}mm; margin: 1mm; }`;
+            } else {
+                dynamicPageStyle.textContent = `@page { margin: 8mm; }`;
+                root.style.setProperty('--label-columns', isAutoCols ? 'auto-fit' : cols);
+                root.style.setProperty('--label-track-min', isAutoCols ? `min(100%, ${width + 10}mm)` : '0px');
+            }
+
+            root.style.setProperty('--label-width', `${labelWidth}mm`);
+            root.style.setProperty('--label-height', `${labelHeight}mm`);
+            root.style.setProperty('--barcode-width', `${width}mm`);
+            root.style.setProperty('--barcode-height', `${height}mm`);
             root.style.setProperty('--price-font-size', `${priceFont}px`);
+            root.style.setProperty('--text-font-size', `${textFont}px`);
+            root.style.setProperty('--title-font-size', `${titleFont}px`);
 
+            labelWidthInput.value = String(labelWidth);
+            labelHeightInput.value = String(labelHeight);
             columnsSelect.value = cols;
             widthRange.value = String(width);
             widthInput.value = String(width);
             heightRange.value = String(height);
             heightInput.value = String(height);
-            labelHeightInput.value = String(labelHeight);
             priceFontInput.value = String(priceFont);
             if (settings.preset) {
                 presetSelect.value = settings.preset;
@@ -197,23 +289,32 @@
             if (save) {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify({
                     preset: presetSelect.value,
-                    columns: cols,
-                    width: isAutoBarcode ? 'auto' : width,
-                    height: isAutoBarcode ? 'auto' : height,
+                    mode,
+                    labelWidth,
                     labelHeight,
-                    priceFont
+                    columns: cols,
+                    width,
+                    height,
+                    priceFont,
+                    textFont,
+                    titleFont
                 }));
             }
         }
 
         function currentSettings(preset = 'custom') {
+            const isGrid = labelsContainer.classList.contains('grid-mode');
             return {
                 preset,
-                columns: columnsSelect.value,
-                width: preset === 'auto' ? 'auto' : widthInput.value,
-                height: preset === 'auto' ? 'auto' : heightInput.value,
+                mode: isGrid ? 'grid' : 'thermal',
+                labelWidth: labelWidthInput.value,
                 labelHeight: labelHeightInput.value,
-                priceFont: priceFontInput.value
+                columns: columnsSelect.value,
+                width: widthInput.value,
+                height: heightInput.value,
+                priceFont: priceFontInput.value,
+                textFont: isGrid ? 10 : 8.5,
+                titleFont: isGrid ? 11 : 9
             };
         }
 
@@ -246,23 +347,25 @@
             }
         });
 
-        [columnsSelect, labelHeightInput, priceFontInput].forEach(el => {
-            el.addEventListener('input', () => applySettings(currentSettings(presetSelect.value === 'auto' ? 'auto' : 'custom')));
-            el.addEventListener('change', () => applySettings(currentSettings(presetSelect.value === 'auto' ? 'auto' : 'custom')));
+        [labelWidthInput, labelHeightInput, columnsSelect, priceFontInput].forEach(el => {
+            el.addEventListener('input', () => applySettings(currentSettings(presetSelect.value === 'a4_auto' ? 'a4_auto' : 'custom')));
+            el.addEventListener('change', () => applySettings(currentSettings(presetSelect.value === 'a4_auto' ? 'a4_auto' : 'custom')));
         });
 
         resetBtn.addEventListener('click', () => {
             localStorage.removeItem(STORAGE_KEY);
-            applySettings({ ...PRESETS.auto, preset: 'auto' }, false);
+            applySettings({ ...PRESETS.thermal_50_30, preset: 'thermal_50_30' }, false);
         });
 
         try {
             const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
             if (saved) {
                 applySettings(saved, false);
+            } else {
+                applySettings({ ...PRESETS.thermal_50_30, preset: 'thermal_50_30' }, false);
             }
         } catch (e) {
-            applySettings({ ...PRESETS.auto, preset: 'auto' }, false);
+            applySettings({ ...PRESETS.thermal_50_30, preset: 'thermal_50_30' }, false);
         }
     </script>
 </body>

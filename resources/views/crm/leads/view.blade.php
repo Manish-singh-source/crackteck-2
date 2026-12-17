@@ -103,9 +103,22 @@
                         </div>
 
                         @php
-                            $leadNotes = is_string($lead->notes) ? json_decode($lead->notes, true) : null;
-                            $isWebsiteOnsiteAmc = is_array($leadNotes) && ($leadNotes['source'] ?? null) === 'website_onsite_amc';
+                            $leadNotes = is_string($lead->notes)
+                                ? json_decode($lead->notes, true)
+                                : (is_array($lead->notes) ? $lead->notes : null);
+                            $noteSource = is_array($leadNotes) ? ($leadNotes['source'] ?? null) : null;
+                            $isOnsiteAmcLead = is_array($leadNotes) && (
+                                in_array($noteSource, ['website_onsite_amc', 'mobile_onsite_amc', 'app_onsite_amc'], true)
+                                || (!isset($leadNotes['lead_category']) && (
+                                    isset($leadNotes['amc_type'])
+                                    || isset($leadNotes['amc_plan_id'])
+                                    || isset($leadNotes['amc_plan_name'])
+                                    || !empty($leadNotes['products'])
+                                ))
+                            );
                             $isStructuredLead = is_array($leadNotes) && isset($leadNotes['lead_category']);
+                            $isGenericJsonNotes = is_array($leadNotes) && !$isOnsiteAmcLead && !$isStructuredLead;
+                            $deviceTypeMap = $deviceTypes ?? [];
                         @endphp
 
                         <div class="card-body">
@@ -352,13 +365,33 @@
                                 </div>
                             </div>
 
-                            @if ($isWebsiteOnsiteAmc)
+                            @if ($isOnsiteAmcLead)
+                                @php
+                                    $onsiteTitle = match ($noteSource) {
+                                        'mobile_onsite_amc', 'app_onsite_amc' => 'Mobile App Onsite AMC Request',
+                                        'website_onsite_amc' => 'Website Onsite AMC Request',
+                                        default => 'Onsite AMC Request',
+                                    };
+                                    $sourceBadge = match ($noteSource) {
+                                        'mobile_onsite_amc', 'app_onsite_amc' => 'Mobile App',
+                                        'website_onsite_amc' => 'Website',
+                                        default => $noteSource ? ucwords(str_replace('_', ' ', $noteSource)) : 'AMC Request',
+                                    };
+                                @endphp
                                 <div class="border-top mt-3 pt-3">
-                                    <h6 class="fw-semibold mb-3">Website Onsite AMC Request</h6>
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                        <h6 class="fw-semibold mb-0">{{ $onsiteTitle }}</h6>
+                                        <span class="badge bg-info-subtle text-info fw-semibold">{{ $sourceBadge }}</span>
+                                    </div>
                                     <div class="row g-3">
                                         <div class="col-md-4">
                                             <div class="text-muted small">AMC Plan</div>
-                                            <div class="fw-semibold">{{ $leadNotes['amc_plan_name'] ?? 'N/A' }}</div>
+                                            <div class="fw-semibold">
+                                                {{ $leadNotes['amc_plan_name'] ?? 'N/A' }}
+                                                @if (!empty($leadNotes['amc_plan_id']))
+                                                    <span class="text-muted small fw-normal">(#{{ $leadNotes['amc_plan_id'] }})</span>
+                                                @endif
+                                            </div>
                                         </div>
                                         <div class="col-md-4">
                                             <div class="text-muted small">AMC Type</div>
@@ -370,36 +403,79 @@
                                         </div>
                                         <div class="col-12">
                                             <div class="text-muted small">Additional Notes</div>
-                                            <div>{{ $leadNotes['additional_notes'] ?? 'No additional notes' }}</div>
+                                            <div>{{ !empty($leadNotes['additional_notes']) ? $leadNotes['additional_notes'] : 'No additional notes' }}</div>
                                         </div>
                                     </div>
 
                                     @if (!empty($leadNotes['products']) && is_array($leadNotes['products']))
-                                        <div class="table-responsive mt-3">
-                                            <table class="table table-sm table-bordered align-middle mb-0">
-                                                <thead class="table-light">
-                                                    <tr>
-                                                        <th>Product</th>
-                                                        <th>Type</th>
-                                                        <th>Brand</th>
-                                                        <th>Model No.</th>
-                                                        <th>MAC Address</th>
-                                                        <th>Purchase Date</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    @foreach ($leadNotes['products'] as $product)
+                                        <div class="mt-3">
+                                            <div class="text-muted small fw-semibold mb-2">Submitted Products / Devices ({{ count($leadNotes['products']) }})</div>
+                                            <div class="table-responsive">
+                                                <table class="table table-sm table-bordered align-middle mb-0">
+                                                    <thead class="table-light">
                                                         <tr>
-                                                            <td>{{ $product['product_name'] ?? 'N/A' }}</td>
-                                                            <td>{{ $product['product_type'] ?? 'N/A' }}</td>
-                                                            <td>{{ $product['brand_name'] ?? 'N/A' }}</td>
-                                                            <td>{{ $product['model_number'] ?? 'N/A' }}</td>
-                                                            <td>{{ $product['mac_address'] ?? 'N/A' }}</td>
-                                                            <td>{{ $product['purchase_date'] ?? 'N/A' }}</td>
+                                                            <th>#</th>
+                                                            <th>Product</th>
+                                                            <th>Type</th>
+                                                            <th>Brand</th>
+                                                            <th>Model No.</th>
+                                                            <th>Serial / MAC Address</th>
+                                                            <th>Purchase Date</th>
+                                                            <th>Description / Issues</th>
+                                                            <th>Images</th>
                                                         </tr>
-                                                    @endforeach
-                                                </tbody>
-                                            </table>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach ($leadNotes['products'] as $idx => $product)
+                                                            @php
+                                                                $rawProductType = $product['product_type'] ?? ($product['type'] ?? null);
+                                                                $resolvedProductType = is_numeric($rawProductType)
+                                                                    ? ($deviceTypeMap[(int) $rawProductType] ?? $rawProductType)
+                                                                    : $rawProductType;
+                                                                $rawPurchaseDate = $product['purchase_date'] ?? null;
+                                                                $formattedPurchaseDate = 'N/A';
+                                                                if (!empty($rawPurchaseDate)) {
+                                                                    try {
+                                                                        $formattedPurchaseDate = \Carbon\Carbon::parse($rawPurchaseDate)->format('d M Y');
+                                                                    } catch (\Throwable $e) {
+                                                                        $formattedPurchaseDate = $rawPurchaseDate;
+                                                                    }
+                                                                }
+                                                                $prodImages = is_array($product['images'] ?? null) ? $product['images'] : [];
+                                                            @endphp
+                                                            <tr>
+                                                                <td>{{ $idx + 1 }}</td>
+                                                                <td class="fw-semibold">{{ $product['product_name'] ?? ($product['name'] ?? 'N/A') }}</td>
+                                                                <td>{{ $resolvedProductType ?: 'N/A' }}</td>
+                                                                <td>{{ $product['brand_name'] ?? ($product['brand'] ?? 'N/A') }}</td>
+                                                                <td>{{ $product['model_number'] ?? ($product['model_no'] ?? 'N/A') }}</td>
+                                                                <td><code>{{ $product['mac_address'] ?? ($product['serial_number'] ?? 'N/A') }}</code></td>
+                                                                <td>{{ $formattedPurchaseDate }}</td>
+                                                                <td>{{ !empty($product['description']) ? $product['description'] : 'N/A' }}</td>
+                                                                <td>
+                                                                    @if (!empty($prodImages))
+                                                                        <div class="d-flex flex-wrap gap-1">
+                                                                            @foreach ($prodImages as $img)
+                                                                                @php
+                                                                                    $imgUrl = \Illuminate\Support\Str::startsWith($img, ['http://', 'https://', '/'])
+                                                                                        ? $img
+                                                                                        : asset($img);
+                                                                                @endphp
+                                                                                <img src="{{ $imgUrl }}" alt="Product Image"
+                                                                                    style="width: 40px; height: 40px; object-fit: cover; cursor: pointer;"
+                                                                                    class="rounded border"
+                                                                                    onclick="showImagePopup('{{ $imgUrl }}')">
+                                                                            @endforeach
+                                                                        </div>
+                                                                    @else
+                                                                        <span class="text-muted">N/A</span>
+                                                                    @endif
+                                                                </td>
+                                                            </tr>
+                                                        @endforeach
+                                                    </tbody>
+                                                </table>
+                                            </div>
                                         </div>
                                     @endif
                                 </div>
@@ -431,6 +507,30 @@
                                         @endif
                                     @endif
                                     <div class="mt-3"><div class="text-muted small">Additional Notes</div><div>{{ $leadNotes['additional_notes'] ?? 'No additional notes' }}</div></div>
+                                </div>
+                            @elseif ($isGenericJsonNotes)
+                                <div class="border-top mt-3 pt-3">
+                                    <h6 class="fw-semibold mb-3">Lead Details &amp; Notes</h6>
+                                    <div class="row g-3">
+                                        @foreach ($leadNotes as $noteKey => $noteVal)
+                                            @continue($noteVal === null || $noteVal === '')
+                                            <div class="{{ is_array($noteVal) ? 'col-12' : 'col-md-4' }}">
+                                                <div class="text-muted small">{{ ucwords(str_replace('_', ' ', (string) $noteKey)) }}</div>
+                                                @if (is_array($noteVal))
+                                                    <div class="small bg-light p-2 rounded border mt-1">
+                                                        @foreach ($noteVal as $subKey => $subVal)
+                                                            <div>
+                                                                <strong>{{ ucwords(str_replace('_', ' ', (string) $subKey)) }}:</strong>
+                                                                {{ is_array($subVal) ? implode(', ', array_map(fn ($v) => is_scalar($v) ? (string) $v : json_encode($v), $subVal)) : (string) $subVal }}
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+                                                @else
+                                                    <div class="fw-semibold">{{ (string) $noteVal }}</div>
+                                                @endif
+                                            </div>
+                                        @endforeach
+                                    </div>
                                 </div>
                             @elseif (!empty($lead->notes))
                                 <div class="border-top mt-3 pt-3">
@@ -561,4 +661,26 @@
             </div>
         </div>
     </div>
+
+    <div id="popupOverlay" onclick="closeImagePopup()">
+        <span class="closeBtn" onclick="closeImagePopup()">&times;</span>
+        <img id="popupImage" src="" alt="Preview" onclick="event.stopPropagation()">
+    </div>
+
+    <script>
+        function showImagePopup(src) {
+            var overlay = document.getElementById('popupOverlay');
+            var img = document.getElementById('popupImage');
+            if (overlay && img) {
+                img.src = src;
+                overlay.style.display = 'flex';
+            }
+        }
+        function closeImagePopup() {
+            var overlay = document.getElementById('popupOverlay');
+            if (overlay) {
+                overlay.style.display = 'none';
+            }
+        }
+    </script>
 @endsection

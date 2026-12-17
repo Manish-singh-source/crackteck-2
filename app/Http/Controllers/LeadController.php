@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Models\CustomerAddressDetail;
+use App\Models\DeviceSpecificDiagnosis;
 use App\Models\Lead;
 use App\Models\LeadBranch;
 use App\Models\Staff;
@@ -151,8 +152,9 @@ class LeadController extends Controller
     {
         $lead = Lead::with('staff', 'customer', 'customerAddress', 'companyDetails', 'amcs.amcProducts')->findOrFail($id);
         $salesPersons = $this->salesPersons();
+        $deviceTypes = DeviceSpecificDiagnosis::pluck('device_type', 'id')->toArray();
 
-        return view('/crm/leads/view', compact('lead', 'salesPersons'));
+        return view('/crm/leads/view', compact('lead', 'salesPersons', 'deviceTypes'));
     }
 
     public function assignStaff(Request $request, $id)
@@ -207,8 +209,9 @@ class LeadController extends Controller
     {
         $lead = Lead::with('customer', 'staff', 'customerAddress', 'companyDetails')->find($id);
         $salesPersons = $this->salesPersons();
+        $deviceTypes = DeviceSpecificDiagnosis::pluck('device_type', 'id')->toArray();
 
-        return view('/crm/leads/edit', compact('lead', 'salesPersons'));
+        return view('/crm/leads/edit', compact('lead', 'salesPersons', 'deviceTypes'));
     }
 
     public function update(Request $request, $id)

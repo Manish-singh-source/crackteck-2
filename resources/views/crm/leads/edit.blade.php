@@ -9,7 +9,7 @@
         $productDetails = $leadDetails['product'] ?? [];
         $serviceDetails = $leadDetails['service'] ?? [];
         $serviceProducts = is_array($leadDetails['products'] ?? null) ? $leadDetails['products'] : [];
-        if (($leadDetails['source'] ?? null) === 'website_onsite_amc') {
+        if (in_array(($leadDetails['source'] ?? null), ['website_onsite_amc', 'mobile_onsite_amc', 'app_onsite_amc'], true)) {
             $leadCategory = 'service';
             $serviceDetails = array_merge([
                 'type' => 'amc',
@@ -288,7 +288,7 @@
                                                 ])
                                             </div>
 
-                                            <div class="col-12"><label class="form-label">Additional Notes</label><textarea name="notes" class="form-control" rows="2">{{ old('notes', $leadDetails['additional_notes'] ?? (($leadDetails['source'] ?? null) === 'website_onsite_amc' ? ($leadDetails['additional_notes'] ?? '') : $lead->notes)) }}</textarea></div>
+                                            <div class="col-12"><label class="form-label">Additional Notes</label><textarea name="notes" class="form-control" rows="2">{{ old('notes', $leadDetails['additional_notes'] ?? (in_array(($leadDetails['source'] ?? null), ['website_onsite_amc', 'mobile_onsite_amc', 'app_onsite_amc'], true) ? ($leadDetails['additional_notes'] ?? '') : $lead->notes)) }}</textarea></div>
                                         </div>
                                     </div>
                                 </div>

@@ -277,6 +277,8 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
         Route::post('/crm/sales-invoicing', 'store')->name('sales.store');
         Route::post('/crm/sales-invoicing/{id}/status', 'updateStatus')->name('sales.status');
         Route::delete('/crm/sales-invoicing/{id}', 'destroy')->name('sales.destroy');
+        Route::get('/crm/sales-invoicing/{id}/edit', 'edit')->name('sales.edit');
+        Route::put('/crm/sales-invoicing/{id}', 'update')->name('sales.update');
         Route::get('/crm/sales-invoicing/{id}', 'show')->name('sales.show');
         Route::get('/crm/sales-invoicing/{id}/pdf', 'downloadPdf')->name('sales.pdf');
         Route::post('/crm/sales-invoicing/{id}/send-pdf', 'sendPdf')->name('sales.send-pdf');

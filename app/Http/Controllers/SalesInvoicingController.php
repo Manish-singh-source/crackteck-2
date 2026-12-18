@@ -35,9 +35,154 @@ class SalesInvoicingController extends Controller
 
     public function store(Request $request)
     {
-        $data = $request->validate([
+        $data = $this->validateManualInvoice($request, true);
+        ['discount' => $discount, 'tax' => $tax, 'paid' => $paid, 'subtotal' => $subtotal, 'total' => $total, 'items' => $items] = $this->prepareInvoiceItemsAndTotals($data);
+
+        $invoice = DB::transaction(function () use ($data, $discount, $tax, $paid, $subtotal, $total, $items) {
+            $status = $data['status'];
+            $invoice = Invoice::create([
+                'customer_id' => $data['customer_id'],
+                'invoice_number' => $data['invoice_number'] ?? null ?: 'INV-' . now()->format('YmdHis'),
+                'invoice_id' => 'MAN-' . strtoupper(uniqid()),
+                'invoice_type' => 'manual',
+                'invoice_date' => $data['invoice_date'],
+                'due_date' => $data['due_date'],
+                'currency' => 'INR',
+                'subtotal' => $subtotal,
+                'discount_amount' => $discount,
+                'tax_amount' => $tax,
+                'total_amount' => $total,
+                'paid_amount' => $paid,
+                'status' => $this->resolveInvoiceStatus($status, $paid, $total),
+                'notes' => $data['notes'] ?? null,
+                'paid_at' => $paid >= $total && $total > 0 ? now() : null,
+            ]);
+
+            foreach ($items as $item) {
+                $productId = $item['product_id'];
+                InvoiceItem::create([
+                    'invoice_id' => $invoice->id,
+                    'product_id' => $productId,
+                    'item_description' => $item['description'],
+                    'quantity' => $item['quantity'],
+                    'returned_quantity' => 0,
+                    'unit_price' => $item['unitPrice'],
+                    'tax_rate' => $item['taxRate'],
+                    'line_total' => $item['lineTotal'],
+                ]);
+
+                if ($status === 'issued' && $productId) {
+                    $product = Product::whereKey($productId)->lockForUpdate()->firstOrFail();
+                    $this->changeStock($product, -$item['quantity'], 'sale', $invoice, 'Manual invoice stock deduction');
+                }
+            }
+
+            return $invoice;
+        });
+
+        return redirect()->route('sales.show', $invoice->id)->with('success', 'Invoice created successfully.');
+    }
+
+    public function show($id)
+    {
+        $invoice = Invoice::with(['customer', 'items.product', 'returns.items.product'])->findOrFail($id);
+        return view('/crm/accounts/sales-invoicing/view', compact('invoice'));
+    }
+
+    public function edit($id)
+    {
+        $invoice = Invoice::with('items')->where('invoice_type', 'manual')->findOrFail($id);
+        abort_if(
+            $invoice->status === 'cancelled' || (float) $invoice->returned_amount > 0,
+            422,
+            'Cancelled or returned invoices cannot be edited.'
+        );
+
+        return view('/crm/accounts/sales-invoicing/edit', [
+            'invoice' => $invoice,
+            'customers' => Customer::orderBy('first_name')->get(),
+            'products' => Product::where('status', 'active')->orderBy('product_name')->get(),
+        ]);
+    }
+
+    public function update(Request $request, $id)
+    {
+        $invoice = Invoice::with('items')->where('invoice_type', 'manual')->findOrFail($id);
+        abort_if(
+            $invoice->status === 'cancelled' || (float) $invoice->returned_amount > 0,
+            422,
+            'Cancelled or returned invoices cannot be edited.'
+        );
+
+        $data = $this->validateManualInvoice($request, false);
+        ['discount' => $discount, 'tax' => $tax, 'paid' => $paid, 'subtotal' => $subtotal, 'total' => $total, 'items' => $items] = $this->prepareInvoiceItemsAndTotals($data);
+
+        DB::transaction(function () use ($invoice, $data, $discount, $tax, $paid, $subtotal, $total, $items) {
+            $status = $data['status'];
+
+            // Reconcile net stock changes against movements already recorded for this invoice.
+            $currentDeltas = StockMovement::where('reference_type', Invoice::class)
+                ->where('reference_id', $invoice->id)
+                ->get()
+                ->groupBy('product_id')
+                ->map(fn ($rows) => (int) $rows->sum(fn ($row) => (int) $row->stock_after - (int) $row->stock_before));
+
+            $targetDeltas = [];
+            if ($status === 'issued') {
+                foreach ($items as $item) {
+                    if ($item['product_id']) {
+                        $targetDeltas[$item['product_id']] = ($targetDeltas[$item['product_id']] ?? 0) - $item['quantity'];
+                    }
+                }
+            }
+
+            $allProductIds = array_unique(array_merge($currentDeltas->keys()->all(), array_keys($targetDeltas)));
+            foreach ($allProductIds as $productId) {
+                $adjustment = ($targetDeltas[$productId] ?? 0) - ($currentDeltas[$productId] ?? 0);
+                if ($adjustment === 0) {
+                    continue;
+                }
+                $product = Product::whereKey($productId)->lockForUpdate()->firstOrFail();
+                $movementType = $adjustment < 0 ? 'sale' : 'adjustment';
+                $this->changeStock($product, $adjustment, $movementType, $invoice, 'Manual invoice updated');
+            }
+
+            $invoice->update([
+                'customer_id' => $data['customer_id'],
+                'invoice_date' => $data['invoice_date'],
+                'due_date' => $data['due_date'],
+                'subtotal' => $subtotal,
+                'discount_amount' => $discount,
+                'tax_amount' => $tax,
+                'total_amount' => $total,
+                'paid_amount' => $paid,
+                'status' => $this->resolveInvoiceStatus($status, $paid, $total),
+                'notes' => $data['notes'] ?? null,
+                'paid_at' => $paid >= $total && $total > 0 ? ($invoice->paid_at ?? now()) : null,
+            ]);
+
+            $invoice->items()->delete();
+            foreach ($items as $item) {
+                InvoiceItem::create([
+                    'invoice_id' => $invoice->id,
+                    'product_id' => $item['product_id'],
+                    'item_description' => $item['description'],
+                    'quantity' => $item['quantity'],
+                    'returned_quantity' => 0,
+                    'unit_price' => $item['unitPrice'],
+                    'tax_rate' => $item['taxRate'],
+                    'line_total' => $item['lineTotal'],
+                ]);
+            }
+        });
+
+        return redirect()->route('sales.show', $invoice->id)->with('success', 'Invoice updated successfully.');
+    }
+
+    private function validateManualInvoice(Request $request, bool $allowInvoiceNumber): array
+    {
+        $rules = [
             'customer_id' => 'required|exists:customers,id',
-            'invoice_number' => 'nullable|string|max:100|unique:invoices,invoice_number',
             'invoice_date' => 'required|date',
             'due_date' => 'required|date|after_or_equal:invoice_date',
             'status' => 'required|in:draft,issued',
@@ -55,79 +200,57 @@ class SalesInvoicingController extends Controller
             'unit_price.*' => 'required|numeric|min:0',
             'tax_rate' => 'nullable|array',
             'tax_rate.*' => 'nullable|numeric|min:0|max:100',
-        ]);
+        ];
 
+        if ($allowInvoiceNumber) {
+            $rules['invoice_number'] = 'nullable|string|max:100|unique:invoices,invoice_number';
+        }
+
+        return $request->validate($rules);
+    }
+
+    private function prepareInvoiceItemsAndTotals(array $data): array
+    {
         $discount = (float) ($data['discount_amount'] ?? 0);
         $tax = (float) ($data['tax_amount'] ?? 0);
         $paid = (float) ($data['paid_amount'] ?? 0);
 
-        $invoice = DB::transaction(function () use ($data, $discount, $tax, $paid, $request) {
-            $subtotal = 0;
-            $items = [];
-            foreach ($data['item_description'] as $index => $description) {
-                $quantity = (int) $data['quantity'][$index];
-                $unitPrice = (float) $data['unit_price'][$index];
-                $lineTotal = round($quantity * $unitPrice, 2);
-                $subtotal += $lineTotal;
-                $items[] = compact('index', 'description', 'quantity', 'unitPrice', 'lineTotal');
-            }
-            $total = max(0, round($subtotal - $discount + $tax, 2));
-            if ($paid > $total) {
-                abort(422, 'Paid amount cannot be greater than invoice total.');
-            }
+        $subtotal = 0;
+        $items = [];
+        foreach ($data['item_description'] as $index => $description) {
+            $quantity = (int) $data['quantity'][$index];
+            $unitPrice = (float) $data['unit_price'][$index];
+            $lineTotal = round($quantity * $unitPrice, 2);
+            $subtotal += $lineTotal;
+            $items[] = [
+                'product_id' => ($data['product_id'][$index] ?? null) ?: null,
+                'description' => $description,
+                'quantity' => $quantity,
+                'unitPrice' => $unitPrice,
+                'taxRate' => (float) ($data['tax_rate'][$index] ?? 0),
+                'lineTotal' => $lineTotal,
+            ];
+        }
 
-            $status = $data['status'];
-            $invoice = Invoice::create([
-                'customer_id' => $data['customer_id'],
-                'invoice_number' => $data['invoice_number'] ?: 'INV-' . now()->format('YmdHis'),
-                'invoice_id' => 'MAN-' . strtoupper(uniqid()),
-                'invoice_type' => 'manual',
-                'invoice_date' => $data['invoice_date'],
-                'due_date' => $data['due_date'],
-                'currency' => 'INR',
-                'subtotal' => $subtotal,
-                'discount_amount' => $discount,
-                'tax_amount' => $tax,
-                'total_amount' => $total,
-                'paid_amount' => $paid,
-                // The invoices table uses "sent" as the issued/sent state.
-                'status' => $status === 'issued' && $paid >= $total ? 'paid' : ($paid > 0 ? 'partially_paid' : ($status === 'issued' ? 'sent' : 'draft')),
-                'notes' => $data['notes'] ?? null,
-                'paid_at' => $paid >= $total && $total > 0 ? now() : null,
-            ]);
+        $total = max(0, round($subtotal - $discount + $tax, 2));
+        if ($paid > $total) {
+            abort(422, 'Paid amount cannot be greater than invoice total.');
+        }
 
-            foreach ($items as $item) {
-                $productId = $data['product_id'][$item['index']] ?? null;
-                $invoiceItem = InvoiceItem::create([
-                    'invoice_id' => $invoice->id,
-                    'product_id' => $productId ?: null,
-                    'item_description' => $item['description'],
-                    'quantity' => $item['quantity'],
-                    'returned_quantity' => 0,
-                    'unit_price' => $item['unitPrice'],
-                    'tax_rate' => $data['tax_rate'][$item['index']] ?? 0,
-                    'line_total' => $item['lineTotal'],
-                ]);
-
-                if ($status === 'issued' && $productId) {
-                    $product = Product::whereKey($productId)->lockForUpdate()->firstOrFail();
-                    if ($product->stock_quantity < $item['quantity']) {
-                        abort(422, "Insufficient stock for {$product->product_name}.");
-                    }
-                    $this->changeStock($product, -$item['quantity'], 'sale', $invoice, 'Manual invoice stock deduction');
-                }
-            }
-
-            return $invoice;
-        });
-
-        return redirect()->route('sales.show', $invoice->id)->with('success', 'Invoice created successfully.');
+        return compact('discount', 'tax', 'paid', 'subtotal', 'total', 'items');
     }
 
-    public function show($id)
+    private function resolveInvoiceStatus(string $requestedStatus, float $paid, float $total): string
     {
-        $invoice = Invoice::with(['customer', 'items.product', 'returns.items.product'])->findOrFail($id);
-        return view('/crm/accounts/sales-invoicing/view', compact('invoice'));
+        // The invoices table uses "sent" as the issued/sent state.
+        if ($requestedStatus === 'issued' && $paid >= $total) {
+            return 'paid';
+        }
+        if ($paid > 0) {
+            return 'partially_paid';
+        }
+
+        return $requestedStatus === 'issued' ? 'sent' : 'draft';
     }
 
     public function downloadPdf($id)

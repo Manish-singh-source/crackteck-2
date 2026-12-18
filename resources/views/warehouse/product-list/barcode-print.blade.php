@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Print Barcodes - {{ $product->product_name }}</title>
     <style id="dynamicPageStyle">
-        @page { size: 50mm 30mm; margin: 1mm; }
+        @page { size: 50mm 25mm; margin: 0.5mm; }
     </style>
     <style>
         :root {
             --label-columns: 1;
             --label-track-min: 0px;
             --label-width: 50mm;
-            --label-height: 30mm;
-            --barcode-width: 42mm;
-            --barcode-height: 9.5mm;
-            --price-font-size: 11px;
-            --text-font-size: 8.5px;
-            --title-font-size: 9px;
+            --label-height: 25mm;
+            --barcode-width: 40mm;
+            --barcode-height: 7.5mm;
+            --price-font-size: 9px;
+            --serial-font-size: 9.5px;
+            --title-font-size: 8.5px;
         }
         body { font-family: Arial, sans-serif; margin: 0; color: #000; background: #fff; }
         .toolbar {
@@ -62,7 +62,7 @@
             min-width: 0;
             border: 1px dashed #aaa;
             text-align: center;
-            padding: 1.5mm 2mm;
+            padding: 1mm 2mm;
             box-sizing: border-box;
             overflow: hidden;
             display: flex;
@@ -79,19 +79,29 @@
         .product {
             font-size: var(--title-font-size);
             line-height: 1.15;
-            font-weight: 700;
+            font-weight: 500;
             margin: 0 0 0.5mm;
             max-width: 100%;
-            overflow-wrap: break-word;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
+            white-space: nowrap;
             overflow: hidden;
+            text-overflow: ellipsis;
         }
-        .sku, .serial {
-            font-size: var(--text-font-size);
-            line-height: 1.1;
-            margin: 0.4mm 0;
+        .label img {
+            display: block;
+            margin: 0.3mm auto;
+            width: var(--barcode-width);
+            max-width: 100%;
+            height: var(--barcode-height);
+            object-fit: fill;
+            image-rendering: pixelated;
+            flex-shrink: 0;
+        }
+        .serial {
+            font-size: var(--serial-font-size);
+            line-height: 1.15;
+            font-weight: 500;
+            letter-spacing: 0.3px;
+            margin: 0.4mm 0 0.2mm;
             max-width: 100%;
             white-space: nowrap;
             overflow: hidden;
@@ -100,18 +110,8 @@
         .price {
             font-size: var(--price-font-size);
             line-height: 1.15;
-            font-weight: 700;
-            margin: 0.5mm 0;
-        }
-        .label img {
-            display: block;
-            margin: 0.5mm auto;
-            width: var(--barcode-width);
-            max-width: 100%;
-            height: var(--barcode-height);
-            object-fit: fill;
-            image-rendering: pixelated;
-            flex-shrink: 0;
+            font-weight: 600;
+            margin: 0.2mm 0 0;
         }
         @media print {
             .toolbar { display: none; }
@@ -122,11 +122,15 @@
                 margin: 0;
             }
             .labels .label {
+                display: block;
                 width: 100%;
-                height: calc(var(--label-height) - 2.2mm);
-                border-color: transparent;
+                height: auto;
+                max-height: calc(var(--label-height) - 1.5mm);
+                border: 0;
                 margin: 0;
-                padding: 0.5mm 1.5mm;
+                padding: 0.5mm 1mm;
+                overflow: hidden;
+                text-align: center;
                 break-inside: avoid;
                 page-break-inside: avoid;
                 break-after: page;
@@ -144,7 +148,9 @@
                 gap: 4mm;
             }
             .labels.grid-mode .label {
+                display: flex;
                 height: auto;
+                max-height: none;
                 min-height: var(--label-height);
                 padding: 3mm;
                 break-after: auto;
@@ -159,8 +165,8 @@
         <label class="control">
             Printer / Size:
             <select id="sizePreset">
-                <option value="thermal_50_30" selected>Thermal 50 × 30 mm</option>
-                <option value="thermal_50_25">Thermal 50 × 25 mm</option>
+                <option value="thermal_50_25" selected>Thermal 50 × 25 mm</option>
+                <option value="thermal_50_30">Thermal 50 × 30 mm</option>
                 <option value="thermal_40_30">Thermal 40 × 30 mm</option>
                 <option value="thermal_58_40">Thermal 58 × 40 mm</option>
                 <option value="a4_auto">A4 Sheet (Auto Grid)</option>
@@ -173,21 +179,21 @@
         </label>
         <label class="control">
             Label H (mm):
-            <input type="number" id="labelHeight" value="30" min="15" max="150" step="1">
+            <input type="number" id="labelHeight" value="25" min="15" max="150" step="1">
         </label>
         <label class="control">
             Barcode W (mm):
-            <input type="range" id="barcodeWidthRange" value="42" min="15" max="160" step="1">
-            <input type="number" id="barcodeWidth" value="42" min="15" max="160" step="1">
+            <input type="range" id="barcodeWidthRange" value="40" min="15" max="160" step="1">
+            <input type="number" id="barcodeWidth" value="40" min="15" max="160" step="1">
         </label>
         <label class="control">
             Barcode H (mm):
-            <input type="range" id="barcodeHeightRange" value="9.5" min="5" max="50" step="0.5">
-            <input type="number" id="barcodeHeight" value="9.5" min="5" max="50" step="0.5">
+            <input type="range" id="barcodeHeightRange" value="7.5" min="5" max="50" step="0.5">
+            <input type="number" id="barcodeHeight" value="7.5" min="5" max="50" step="0.5">
         </label>
         <label class="control">
             Price Font (px):
-            <input type="number" id="priceFontSize" value="11" min="8" max="26" step="1">
+            <input type="number" id="priceFontSize" value="9" min="7" max="26" step="1">
         </label>
         <label class="control" id="columnsWrap" style="display: none;">
             Columns:
@@ -205,26 +211,31 @@
         @foreach ($serials as $serial)
             @php
                 $price = $serial->final_price ?? $serial->selling_price ?? $product->final_price ?? $product->selling_price;
+                $formattedPrice = is_numeric($price)
+                    ? (fmod((float) $price, 1.0) == 0.0 ? number_format((float) $price, 0, '.', '') : number_format((float) $price, 2, '.', ''))
+                    : null;
+                $barcodeSrc = ($serial->barcode_url && file_exists(public_path($serial->barcode_url)))
+                    ? asset($serial->barcode_url)
+                    : 'data:image/png;base64,' . \Milon\Barcode\Facades\DNS1DFacade::getBarcodePNG($serial->final_serial, 'C128', 2, 50);
             @endphp
             <section class="label">
                 <p class="product">{{ $product->product_name }}</p>
-                <p class="sku">SKU: {{ $product->sku }}</p>
-                @if (is_numeric($price))
-                    <p class="price">Price: ₹{{ number_format((float) $price, 2) }}</p>
-                @endif
-                <img src="{{ asset($serial->barcode_url) }}" alt="Barcode for {{ $serial->final_serial }}">
+                <img src="{{ $barcodeSrc }}" alt="Barcode for {{ $serial->final_serial }}">
                 <p class="serial">{{ $serial->final_serial }}</p>
+                @if ($formattedPrice !== null)
+                    <p class="price">SRB PRICE: ₹{{ $formattedPrice }}/-</p>
+                @endif
             </section>
         @endforeach
     </main>
     <script>
-        const STORAGE_KEY = 'warehouse_barcode_print_settings_v4';
+        const STORAGE_KEY = 'warehouse_barcode_print_settings_v6';
         const PRESETS = {
-            thermal_50_30: { mode: 'thermal', labelWidth: 50, labelHeight: 30, width: 42, height: 9.5, priceFont: 11, textFont: 8.5, titleFont: 9, columns: '1' },
-            thermal_50_25: { mode: 'thermal', labelWidth: 50, labelHeight: 25, width: 42, height: 7.5, priceFont: 10, textFont: 7.5, titleFont: 8.5, columns: '1' },
-            thermal_40_30: { mode: 'thermal', labelWidth: 40, labelHeight: 30, width: 34, height: 9.5, priceFont: 10, textFont: 7.5, titleFont: 8.5, columns: '1' },
-            thermal_58_40: { mode: 'thermal', labelWidth: 58, labelHeight: 40, width: 50, height: 14, priceFont: 12, textFont: 9.5, titleFont: 10.5, columns: '1' },
-            a4_auto:       { mode: 'grid', labelWidth: 55, labelHeight: 42, width: 48, height: 18, priceFont: 13, textFont: 10, titleFont: 11, columns: 'auto' }
+            thermal_50_25: { mode: 'thermal', labelWidth: 50, labelHeight: 25, width: 40, height: 7.5, priceFont: 9, serialFont: 9.5, titleFont: 8.5, columns: '1' },
+            thermal_50_30: { mode: 'thermal', labelWidth: 50, labelHeight: 30, width: 42, height: 9.5, priceFont: 10.5, serialFont: 11, titleFont: 9.5, columns: '1' },
+            thermal_40_30: { mode: 'thermal', labelWidth: 40, labelHeight: 30, width: 34, height: 9, priceFont: 9.5, serialFont: 9.5, titleFont: 8.5, columns: '1' },
+            thermal_58_40: { mode: 'thermal', labelWidth: 58, labelHeight: 40, width: 50, height: 14, priceFont: 12, serialFont: 12, titleFont: 11, columns: '1' },
+            a4_auto:       { mode: 'grid', labelWidth: 55, labelHeight: 42, width: 48, height: 18, priceFont: 13, serialFont: 11, titleFont: 11, columns: 'auto' }
         };
 
         const root = document.documentElement;
@@ -245,12 +256,12 @@
         function applySettings(settings, save = true) {
             const mode = settings.mode === 'grid' ? 'grid' : 'thermal';
             const labelWidth = Math.min(210, Math.max(20, Number(settings.labelWidth) || 50));
-            const labelHeight = Math.min(150, Math.max(15, Number(settings.labelHeight) || 30));
-            const width = Math.min(160, Math.max(15, Number(settings.width) || 42));
-            const height = Math.min(50, Math.max(5, Number(settings.height) || 9.5));
-            const priceFont = Math.min(26, Math.max(8, Number(settings.priceFont) || 11));
-            const textFont = Number(settings.textFont) || (mode === 'grid' ? 10 : 8.5);
-            const titleFont = Number(settings.titleFont) || (mode === 'grid' ? 11 : 9);
+            const labelHeight = Math.min(150, Math.max(15, Number(settings.labelHeight) || 25));
+            const width = Math.min(160, Math.max(15, Number(settings.width) || 40));
+            const height = Math.min(50, Math.max(5, Number(settings.height) || 7.5));
+            const priceFont = Math.min(26, Math.max(7, Number(settings.priceFont) || 9));
+            const serialFont = Number(settings.serialFont) || 9.5;
+            const titleFont = Number(settings.titleFont) || (mode === 'grid' ? 11 : 8.5);
             const rawCols = settings.columns ?? (mode === 'grid' ? 'auto' : '1');
             const isAutoCols = rawCols === 'auto';
             const cols = isAutoCols ? 'auto' : String(Math.min(4, Math.max(1, Number(rawCols) || 3)));
@@ -259,7 +270,7 @@
             columnsWrap.style.display = mode === 'grid' ? 'inline-flex' : 'none';
 
             if (mode === 'thermal') {
-                dynamicPageStyle.textContent = `@page { size: ${labelWidth}mm ${labelHeight}mm; margin: 1mm; }`;
+                dynamicPageStyle.textContent = `@page { size: ${labelWidth}mm ${labelHeight}mm; margin: 0.5mm; }`;
             } else {
                 dynamicPageStyle.textContent = `@page { margin: 8mm; }`;
                 root.style.setProperty('--label-columns', isAutoCols ? 'auto-fit' : cols);
@@ -271,7 +282,7 @@
             root.style.setProperty('--barcode-width', `${width}mm`);
             root.style.setProperty('--barcode-height', `${height}mm`);
             root.style.setProperty('--price-font-size', `${priceFont}px`);
-            root.style.setProperty('--text-font-size', `${textFont}px`);
+            root.style.setProperty('--serial-font-size', `${serialFont}px`);
             root.style.setProperty('--title-font-size', `${titleFont}px`);
 
             labelWidthInput.value = String(labelWidth);
@@ -296,7 +307,7 @@
                     width,
                     height,
                     priceFont,
-                    textFont,
+                    serialFont,
                     titleFont
                 }));
             }
@@ -313,8 +324,8 @@
                 width: widthInput.value,
                 height: heightInput.value,
                 priceFont: priceFontInput.value,
-                textFont: isGrid ? 10 : 8.5,
-                titleFont: isGrid ? 11 : 9
+                serialFont: isGrid ? 11 : 9.5,
+                titleFont: isGrid ? 11 : 8.5
             };
         }
 
@@ -354,7 +365,7 @@
 
         resetBtn.addEventListener('click', () => {
             localStorage.removeItem(STORAGE_KEY);
-            applySettings({ ...PRESETS.thermal_50_30, preset: 'thermal_50_30' }, false);
+            applySettings({ ...PRESETS.thermal_50_25, preset: 'thermal_50_25' }, false);
         });
 
         try {
@@ -362,10 +373,10 @@
             if (saved) {
                 applySettings(saved, false);
             } else {
-                applySettings({ ...PRESETS.thermal_50_30, preset: 'thermal_50_30' }, false);
+                applySettings({ ...PRESETS.thermal_50_25, preset: 'thermal_50_25' }, false);
             }
         } catch (e) {
-            applySettings({ ...PRESETS.thermal_50_30, preset: 'thermal_50_30' }, false);
+            applySettings({ ...PRESETS.thermal_50_25, preset: 'thermal_50_25' }, false);
         }
     </script>
 </body>

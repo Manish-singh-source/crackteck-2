@@ -34,6 +34,8 @@ class WarrantyClaim extends Model
         'service_center_phone',
         'service_center_address',
         'sent_for_repair_date',
+        'estimated_days',
+        'expected_return_date',
         'status',
         'repaired_date',
         'repair_notes',
@@ -46,6 +48,8 @@ class WarrantyClaim extends Model
         'received_date' => 'date',
         'repaired_date' => 'date',
         'sent_for_repair_date' => 'date',
+        'expected_return_date' => 'date',
+        'estimated_days' => 'integer',
         'within_warranty' => 'boolean',
     ];
 
@@ -79,5 +83,44 @@ class WarrantyClaim extends Model
     public function getStatusBadgeAttribute(): string
     {
         return self::STATUS_BADGES[$this->status] ?? 'bg-secondary-subtle text-secondary';
+    }
+
+    /** Expected return date from the explicit date or start date + estimated days. */
+    public function getEffectiveExpectedReturnDateAttribute()
+    {
+        if ($this->expected_return_date) {
+            return $this->expected_return_date;
+        }
+
+        if ($this->estimated_days && ($start = $this->sent_for_repair_date ?? $this->received_date)) {
+            return $start->copy()->addDays($this->estimated_days);
+        }
+
+        return null;
+    }
+
+    /** Days remaining until expected return (negative means overdue) for open claims. */
+    public function getRemainingDaysAttribute(): ?int
+    {
+        if (! in_array($this->status, ['received', 'in_repair'], true) || ! $this->effective_expected_return_date) {
+            return null;
+        }
+
+        return (int) now()->startOfDay()->diffInDays($this->effective_expected_return_date->startOfDay(), false);
+    }
+
+    /** Total days from receipt (or repair start) until successful repair/replacement. */
+    public function getSuccessfulTurnaroundDaysAttribute(): ?int
+    {
+        if (! in_array($this->status, ['repaired', 'replaced'], true) || ! $this->repaired_date) {
+            return null;
+        }
+
+        $start = $this->received_date ?? $this->sent_for_repair_date;
+        if (! $start) {
+            return null;
+        }
+
+        return max(0, (int) $start->startOfDay()->diffInDays($this->repaired_date->startOfDay(), false));
     }
 }

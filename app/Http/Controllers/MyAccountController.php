@@ -10,6 +10,7 @@ use App\Models\CustomerAddressDetail;
 use App\Models\Quotation;
 use App\Models\QuotationProduct;
 use App\Models\Staff;
+use App\Models\Warranty;
 use App\Notifications\CrmActivityNotification;
 use App\Services\QuotationWorkflowService;
 use Illuminate\Http\JsonResponse;
@@ -320,8 +321,65 @@ class MyAccountController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
-        // dd($servicesRequest);
-        return view('frontend.my-account-amc', compact('servicesRequest'));
+        $warranties = $this->getCustomerWarranties($customer);
+
+        return view('frontend.my-account-amc', compact('servicesRequest', 'warranties'));
+    }
+
+    /**
+     * Display the customer's product warranties and warranty claim turnaround times.
+     */
+    public function warranties()
+    {
+        if (! Auth::guard('customer_web')->check()) {
+            return redirect()->back()->with('open_login_modal', true)->with('error', 'Please login to see your warranty details.');
+        }
+
+        $customer = Auth::guard('customer_web')->user();
+        $warranties = $this->getCustomerWarranties($customer);
+
+        return view('frontend.my-account-warranty', compact('warranties'));
+    }
+
+    private function getCustomerWarranties($customer)
+    {
+        if (! $customer) {
+            return collect();
+        }
+
+        $customerId = $customer instanceof \App\Models\Customer ? $customer->id : $customer->getAuthIdentifier();
+        $phone = trim((string) ($customer->phone ?? ''));
+
+        $amcSerials = AmcProduct::whereHas('amc', fn ($q) => $q->where('customer_id', $customerId))
+            ->pluck('mac_address')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        return Warranty::with([
+            'product.brand',
+            'product.parentCategorie',
+            'product.subCategorie',
+            'order',
+            'claims',
+            'openClaim',
+        ])
+            ->where(function ($query) use ($customerId, $phone, $amcSerials) {
+                $query->where('customer_id', $customerId)
+                    ->orWhereHas('order', fn ($oq) => $oq->where('customer_id', $customerId));
+
+                if ($phone !== '') {
+                    $query->orWhere('customer_phone', $phone);
+                }
+
+                if (! empty($amcSerials)) {
+                    $query->orWhereIn('serial_number', $amcSerials)
+                        ->orWhereIn('original_serial_number', $amcSerials);
+                }
+            })
+            ->latest('id')
+            ->get();
     }
 
     /**

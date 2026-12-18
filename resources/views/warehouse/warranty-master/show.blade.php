@@ -133,7 +133,33 @@
                             </div>
                             <div class="card-body">
                                 <p class="mb-1"><strong>Received:</strong> {{ $openClaim->received_date->format('d M Y') }}</p>
-                                <p class="mb-3"><strong>Issue:</strong> {{ $openClaim->issue_description }}</p>
+                                <p class="mb-1"><strong>Issue:</strong> {{ $openClaim->issue_description }}</p>
+                                @php
+                                    $expectedReturn = $openClaim->effective_expected_return_date;
+                                    $remainingDays = $openClaim->remaining_days;
+                                @endphp
+                                <p class="mb-3">
+                                    <strong>Estimated Return Time:</strong>
+                                    @if ($openClaim->estimated_days || $expectedReturn)
+                                        @if ($openClaim->estimated_days)
+                                            {{ $openClaim->estimated_days }} {{ $openClaim->estimated_days === 1 ? 'day' : 'days' }}
+                                        @endif
+                                        @if ($expectedReturn)
+                                            <span class="text-muted">(Expected: {{ $expectedReturn->format('d M Y') }})</span>
+                                        @endif
+                                        @if ($remainingDays !== null)
+                                            @if ($remainingDays > 0)
+                                                <span class="badge bg-info-subtle text-info ms-1">{{ $remainingDays }} {{ $remainingDays === 1 ? 'day' : 'days' }} left</span>
+                                            @elseif ($remainingDays === 0)
+                                                <span class="badge bg-warning-subtle text-warning ms-1">Expected today</span>
+                                            @else
+                                                <span class="badge bg-danger-subtle text-danger ms-1">{{ abs($remainingDays) }} {{ abs($remainingDays) === 1 ? 'day' : 'days' }} overdue</span>
+                                            @endif
+                                        @endif
+                                    @else
+                                        <span class="text-muted">Not set</span>
+                                    @endif
+                                </p>
 
                                 @php
                                     $sent = $openClaim->status === 'in_repair' && $openClaim->service_center_name;
@@ -156,6 +182,12 @@
                                                 @endif
                                                 <div class="fs-12 text-muted mt-1">
                                                     Sent on {{ $openClaim->sent_for_repair_date?->format('d M Y') ?? '-' }}
+                                                    @if ($openClaim->estimated_days)
+                                                        &bull; Est. time: {{ $openClaim->estimated_days }} {{ $openClaim->estimated_days === 1 ? 'day' : 'days' }}
+                                                    @endif
+                                                    @if ($expectedReturn)
+                                                        &bull; Expected return: {{ $expectedReturn->format('d M Y') }}
+                                                    @endif
                                                 </div>
                                             </div>
                                             <button class="btn btn-sm btn-light" type="button" data-bs-toggle="collapse"
@@ -165,7 +197,7 @@
                                 @endif
 
                                 @if ($openClaim->status === 'received' || $openClaim->status === 'in_repair')
-                                    <div class="{{ $sent && ! $errors->hasAny(['service_center_name', 'service_center_phone', 'service_center_address', 'sent_for_repair_date']) ? 'collapse' : '' }} mb-3"
+                                    <div class="{{ $sent && ! $errors->hasAny(['service_center_name', 'service_center_phone', 'service_center_address', 'sent_for_repair_date', 'estimated_days', 'expected_return_date']) ? 'collapse' : '' }} mb-3"
                                         id="service_center_form">
                                         <h6 class="fw-semibold">{{ $sent ? 'Change Service Center' : 'Send for Repair' }}</h6>
                                         @unless ($sent)
@@ -189,10 +221,22 @@
                                                     placeholder="Address">
                                             </div>
                                             <div class="col-md-4">
-                                                <input type="date" name="sent_for_repair_date" class="form-control" required
+                                                <input type="date" name="sent_for_repair_date" id="sent_for_repair_date" class="form-control" required
                                                     value="{{ old('sent_for_repair_date', $openClaim->sent_for_repair_date?->toDateString() ?? now()->toDateString()) }}"
                                                     min="{{ $openClaim->received_date->toDateString() }}" max="{{ now()->toDateString() }}"
                                                     title="Date sent for repair">
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label fs-12 mb-1">Estimated Warranty Time (Days)</label>
+                                                <input type="number" name="estimated_days" id="sc_estimated_days" class="form-control" min="1" max="365"
+                                                    value="{{ old('estimated_days', $openClaim->estimated_days) }}"
+                                                    placeholder="e.g. 7 days">
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label fs-12 mb-1">Expected Return Date</label>
+                                                <input type="date" name="expected_return_date" id="sc_expected_return_date" class="form-control"
+                                                    value="{{ old('expected_return_date', $openClaim->effective_expected_return_date?->toDateString()) }}"
+                                                    min="{{ $openClaim->received_date->toDateString() }}">
                                             </div>
                                             <div class="col-12">
                                                 <button class="btn btn-warning btn-sm">
@@ -342,10 +386,15 @@
                                         <input type="date" name="received_date" class="form-control"
                                             value="{{ old('received_date', now()->toDateString()) }}" max="{{ now()->toDateString() }}" required>
                                     </div>
-                                    <div class="col-md-8">
+                                    <div class="col-md-5">
                                         <label class="form-label">Issue Reported</label>
                                         <input type="text" name="issue_description" class="form-control" value="{{ old('issue_description') }}"
                                             placeholder="What is wrong with the unit?" required>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">Est. Time (Days)</label>
+                                        <input type="number" name="estimated_days" class="form-control" min="1" max="365"
+                                            value="{{ old('estimated_days') }}" placeholder="e.g. 7">
                                     </div>
                                     <div class="col-12">
                                         <button class="btn btn-primary"><i class="fas fa-inbox me-1"></i> Log Claim & Check Warranty</button>
@@ -367,6 +416,7 @@
                                             <th>Received</th>
                                             <th>Serial</th>
                                             <th>Service Center</th>
+                                            <th>Warranty Time</th>
                                             <th>Status</th>
                                         </tr>
                                     </thead>
@@ -400,6 +450,44 @@
                                                     @endif
                                                 </td>
                                                 <td>
+                                                    @php
+                                                        $claimExpected = $claim->effective_expected_return_date;
+                                                        $claimRemaining = $claim->remaining_days;
+                                                        $claimSuccessDays = $claim->successful_turnaround_days;
+                                                    @endphp
+                                                    @if ($claimSuccessDays !== null)
+                                                        <span class="badge bg-success-subtle text-success">
+                                                            Completed in {{ $claimSuccessDays }} {{ $claimSuccessDays === 1 ? 'day' : 'days' }}
+                                                        </span>
+                                                        <div class="fs-12 text-muted mt-1">
+                                                            {{ $claim->received_date->format('d M') }} &rarr; {{ $claim->repaired_date->format('d M Y') }}
+                                                        </div>
+                                                        @if ($claim->estimated_days)
+                                                            <div class="fs-12 text-muted">Est: {{ $claim->estimated_days }} {{ $claim->estimated_days === 1 ? 'day' : 'days' }}</div>
+                                                        @endif
+                                                    @elseif (in_array($claim->status, ['received', 'in_repair'], true) && ($claim->estimated_days || $claimExpected))
+                                                        @if ($claim->estimated_days)
+                                                            <div>Est: {{ $claim->estimated_days }} {{ $claim->estimated_days === 1 ? 'day' : 'days' }}</div>
+                                                        @endif
+                                                        @if ($claimExpected)
+                                                            <div class="fs-12 text-muted">Return: {{ $claimExpected->format('d M Y') }}</div>
+                                                        @endif
+                                                        @if ($claimRemaining !== null)
+                                                            <div class="fs-12 mt-1">
+                                                                @if ($claimRemaining > 0)
+                                                                    <span class="text-info">{{ $claimRemaining }} {{ $claimRemaining === 1 ? 'day' : 'days' }} left</span>
+                                                                @elseif ($claimRemaining === 0)
+                                                                    <span class="text-warning">Expected today</span>
+                                                                @else
+                                                                    <span class="text-danger">{{ abs($claimRemaining) }} {{ abs($claimRemaining) === 1 ? 'day' : 'days' }} overdue</span>
+                                                                @endif
+                                                            </div>
+                                                        @endif
+                                                    @else
+                                                        <span class="text-muted">-</span>
+                                                    @endif
+                                                </td>
+                                                <td>
                                                     <span class="badge {{ $claim->status_badge }}">{{ $claim->status_label }}</span>
                                                     @if ($claim->repaired_date)
                                                         <div class="fs-12 text-muted">{{ $claim->repaired_date->format('d M Y') }}</div>
@@ -420,7 +508,7 @@
                                                 </td>
                                             </tr>
                                         @empty
-                                            <tr><td colspan="5" class="text-center text-muted py-3">No service claims yet.</td></tr>
+                                            <tr><td colspan="6" class="text-center text-muted py-3">No service claims yet.</td></tr>
                                         @endforelse
                                     </tbody>
                                 </table>
@@ -463,6 +551,37 @@
             };
             document.querySelectorAll('input[name="replacement_source"]').forEach(r => r.addEventListener('change', toggle));
             toggle();
+        })();
+
+        // Sync Estimated Warranty Time (Days) and Expected Return Date
+        (function () {
+            const sentInput = document.getElementById('sent_for_repair_date');
+            const daysInput = document.getElementById('sc_estimated_days');
+            const returnInput = document.getElementById('sc_expected_return_date');
+            if (!sentInput || !daysInput || !returnInput) return;
+
+            const syncDateFromDays = () => {
+                const days = parseInt(daysInput.value, 10);
+                if (!sentInput.value || Number.isNaN(days) || days < 1) return;
+                const d = new Date(sentInput.value + 'T00:00:00Z');
+                d.setUTCDate(d.getUTCDate() + days);
+                returnInput.value = d.toISOString().slice(0, 10);
+            };
+
+            const syncDaysFromDate = () => {
+                if (!sentInput.value || !returnInput.value) return;
+                const start = new Date(sentInput.value + 'T00:00:00Z');
+                const end = new Date(returnInput.value + 'T00:00:00Z');
+                const diff = Math.round((end - start) / 86400000);
+                if (diff >= 1) daysInput.value = diff;
+            };
+
+            daysInput.addEventListener('input', syncDateFromDays);
+            sentInput.addEventListener('change', () => {
+                returnInput.min = sentInput.value;
+                if (daysInput.value) syncDateFromDays();
+            });
+            returnInput.addEventListener('change', syncDaysFromDate);
         })();
     </script>
 @endsection

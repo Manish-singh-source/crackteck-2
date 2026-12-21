@@ -7,7 +7,6 @@
     <form method="POST" action="{{ route('sales.store') }}" id="invoiceForm">@csrf
         <div class="card mb-3"><div class="card-header"><h5 class="mb-0">Invoice Details</h5></div><div class="card-body"><div class="row g-3">
             <div class="col-md-4"><label class="form-label">Customer *</label><select name="customer_id" class="form-select" required><option value="">Select customer</option>@foreach($customers as $customer)<option value="{{ $customer->id }}">{{ $customer->first_name }} {{ $customer->last_name }} — {{ $customer->email }}</option>@endforeach</select></div>
-            <div class="col-md-4"><label class="form-label">Invoice Number</label><input name="invoice_number" class="form-control" placeholder="Auto-generated if blank"></div>
             <div class="col-md-4"><label class="form-label">Invoice Date *</label><input type="date" name="invoice_date" value="{{ now()->toDateString() }}" class="form-control" required></div>
             <div class="col-md-4"><label class="form-label">Due Date *</label><input type="date" name="due_date" value="{{ now()->addDays(7)->toDateString() }}" class="form-control" required></div>
             <div class="col-md-4"><label class="form-label">Discount</label><input type="number" step="0.01" min="0" name="discount_amount" value="0" class="form-control"></div>

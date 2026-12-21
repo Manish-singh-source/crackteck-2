@@ -312,6 +312,10 @@ Route::prefix('/website')->group(function () {
     Route::get('/my-account-amc', [MyAccountController::class, 'amcServices'])
         ->name('my-account-amc');
 
+    // My Account Warranty & Claim Time
+    Route::get('/my-account-warranty', [MyAccountController::class, 'warranties'])
+        ->name('my-account-warranty');
+
     // My Account AMC Service Details
     Route::get('/my-account-amc/{id}', [MyAccountController::class, 'viewAmcService'])
         ->name('my-account-amc.view');

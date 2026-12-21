@@ -129,14 +129,20 @@ class WarrantyController extends Controller
         $data = $request->validate([
             'received_date' => 'required|date|before_or_equal:today',
             'issue_description' => 'required|string|max:2000',
+            'estimated_days' => 'nullable|integer|min:1|max:365',
         ]);
 
         $within = $warranty->isWithinWarranty(Carbon::parse($data['received_date']));
+        $estimatedDays = ! empty($data['estimated_days']) ? (int) $data['estimated_days'] : null;
 
         $claim = $warranty->claims()->create([
             'old_serial_number' => $warranty->serial_number,
             'received_date' => $data['received_date'],
             'issue_description' => $data['issue_description'],
+            'estimated_days' => $within ? $estimatedDays : null,
+            'expected_return_date' => ($within && $estimatedDays)
+                ? Carbon::parse($data['received_date'])->addDays($estimatedDays)->toDateString()
+                : null,
             'within_warranty' => $within,
             'status' => $within ? 'received' : 'rejected',
             'rejection_reason' => $within ? null : 'Warranty expired on '.$warranty->end_date->format('d M Y').'.',
@@ -191,9 +197,25 @@ class WarrantyController extends Controller
             'service_center_phone' => 'nullable|string|max:20',
             'service_center_address' => 'nullable|string|max:1000',
             'sent_for_repair_date' => 'required|date|before_or_equal:today|after_or_equal:'.$claim->received_date->toDateString(),
+            'estimated_days' => 'nullable|integer|min:1|max:365',
+            'expected_return_date' => 'nullable|date|after_or_equal:sent_for_repair_date',
         ], [
             'sent_for_repair_date.after_or_equal' => 'The sent date cannot be before the unit was received ('.$claim->received_date->format('d M Y').').',
+            'expected_return_date.after_or_equal' => 'Expected return date cannot be before the sent date.',
         ]);
+
+        $sentDate = Carbon::parse($data['sent_for_repair_date']);
+        $estimatedDays = ! empty($data['estimated_days']) ? (int) $data['estimated_days'] : null;
+        $expectedReturnDate = $data['expected_return_date'] ?? null;
+
+        if ($expectedReturnDate && $estimatedDays === null) {
+            $estimatedDays = max(1, (int) $sentDate->diffInDays(Carbon::parse($expectedReturnDate)));
+        } elseif ($estimatedDays !== null && ! $expectedReturnDate) {
+            $expectedReturnDate = $sentDate->copy()->addDays($estimatedDays)->toDateString();
+        }
+
+        $data['estimated_days'] = $estimatedDays;
+        $data['expected_return_date'] = $expectedReturnDate;
 
         $wasReceived = $claim->status === 'received';
 

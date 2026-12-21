@@ -109,6 +109,11 @@
                                             <span class="badge {{ $warranty->status_badge }} fw-semibold">{{ $warranty->status_label }}</span>
                                             @if ($warranty->openClaim)
                                                 <div><span class="badge {{ $warranty->openClaim->status_badge }} mt-1">At service center</span></div>
+                                                @if ($warranty->openClaim->effective_expected_return_date)
+                                                    <div class="fs-12 text-muted mt-1">
+                                                        Return: {{ $warranty->openClaim->effective_expected_return_date->format('d M Y') }}
+                                                    </div>
+                                                @endif
                                             @endif
                                         </td>
                                         <td>{{ $warranty->repair_count }}</td>

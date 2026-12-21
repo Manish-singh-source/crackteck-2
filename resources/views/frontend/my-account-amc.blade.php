@@ -36,6 +36,7 @@
                             <li><a href="{{ route('my-account-password') }}" class="my-account-nav-item">Change Password</a>
                             </li>
                             <li><span class="my-account-nav-item active">AMC</span></li>
+                            <li><a href="{{ route('my-account-warranty') }}" class="my-account-nav-item">Warranty</a></li>
                             <li><a href="{{ route('my-account-quotations') }}" class="my-account-nav-item">Quotations</a></li>
                             <li><a href="{{ route('my-account-ticket') }}" class="my-account-nav-item">Support Ticket</a></li>
                             {{-- <li><a href="{{ route('my-account-non-amc') }}" class="my-account-nav-item">NON AMC</a> --}}
@@ -133,6 +134,8 @@
                                 </table>
                             </div>
                         @endif
+
+                        @include('frontend.partials.my-account-warranties', ['warranties' => $warranties ?? collect()])
                     </div>
                 </div>
             </div>

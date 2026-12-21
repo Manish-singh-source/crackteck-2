@@ -54,6 +54,12 @@
 
     <div class="content">
         <div class="container-fluid">
+
+            <div class="d-flex justify-content-end pt-3">
+                <a href="{{ route('service-request.job-sheet', $request->id) }}" class="btn btn-primary btn-sm">
+                    <i class="mdi mdi-file-document-outline"></i> Job Sheet
+                </a>
+            </div>
             <div class="row py-3">
                 <div class="py-3 d-flex align-items-sm-center flex-sm-row flex-column">
                     <div class="flex-grow-1">
@@ -448,9 +454,12 @@
                                                             <h6 class="fw-semibold mb-2">Requested Parts Details</h6>
                                                             @foreach ($requestParts as $requestPart)
                                                                 @php
-                                                                    $partDetails = $requestPart->product;
                                                                     $partSerial = $requestPart->requestedPart;
+                                                                    $partDetails = $partSerial?->product ?? $requestPart->product;
                                                                     $status = $requestPart->status;
+                                                                    $requestedQuantity = (int) $requestPart->requested_quantity;
+                                                                    $usedQuantity = (int) $requestPart->used_quantity;
+                                                                    $remainingQuantity = max(0, $requestedQuantity - $usedQuantity);
 
                                                                     // Status colors and labels
                                                                     $statusLabels = [
@@ -504,12 +513,16 @@
                                                                                     <span class="text-muted small">
                                                                                         Part ID:
                                                                                         {{ $requestPart->part_id ?? 'N/A' }}
+                                                                                        @if ($partSerial?->final_serial)
+                                                                                            | Serial: {{ $partSerial->final_serial }}
+                                                                                        @endif
                                                                                         |
                                                                                         Request Type:
                                                                                         {{ $requestTypeLabels[$requestPart->request_type] ?? $requestPart->request_type }}
                                                                                         |
-                                                                                        Qty:
-                                                                                        {{ $requestPart->requested_quantity ?? 1 }}
+                                                                                        Requested: {{ $requestedQuantity }}
+                                                                                        | Used: {{ $usedQuantity }}
+                                                                                        | Remaining: {{ $remainingQuantity }}
                                                                                     </span>
                                                                                 </div>
                                                                                 <span
@@ -586,8 +599,43 @@
                                                                                             {{ $requestPart->delivered_at }}
                                                                                         </li>
                                                                                     @endif
+                                                                                    @if ($requestPart->used_at)
+                                                                                        <li><span
+                                                                                                class="text-success">Last Used:</span>
+                                                                                            {{ $requestPart->used_at }}
+                                                                                        </li>
+                                                                                    @endif
                                                                                 </ul>
                                                                             </div>
+
+                                                                            @if (in_array($status, ['picked', 'delivered']) && $remainingQuantity > 0)
+                                                                                <form
+                                                                                    action="{{ route('service-request.record-part-usage', [$request->id, $product->id]) }}"
+                                                                                    method="POST"
+                                                                                    class="d-flex gap-2 align-items-center mt-2">
+                                                                                    @csrf
+                                                                                    <input type="hidden"
+                                                                                        name="request_part_id"
+                                                                                        value="{{ $requestPart->id }}">
+                                                                                    <label class="small mb-0"
+                                                                                        for="used_quantity_{{ $requestPart->id }}">Record used:</label>
+                                                                                    <input
+                                                                                        id="used_quantity_{{ $requestPart->id }}"
+                                                                                        type="number"
+                                                                                        name="used_quantity"
+                                                                                        class="form-control form-control-sm"
+                                                                                        min="1"
+                                                                                        max="{{ $remainingQuantity }}"
+                                                                                        value="1"
+                                                                                        style="width: 90px;"
+                                                                                        required>
+                                                                                    <button type="submit"
+                                                                                        class="btn btn-sm btn-success">
+                                                                                        <i class="mdi mdi-check-circle"></i>
+                                                                                        Save Usage
+                                                                                    </button>
+                                                                                </form>
+                                                                            @endif
 
                                                                             {{-- Admin Action for pending items --}}
                                                                             @if (in_array($status, ['pending']))
@@ -1938,37 +1986,7 @@ $isProcessed = in_array($currentStatus, [
                         </div>
                     @endif
 
-                    @if($logs)
-                        <div class="card">
-                            <div class="card-body p-4">
-                                <ul class="simple-timeline mb-0">
-                                    @foreach ($logs as $log)
-                                        <li class="timeline-item timeline-item-transparent">
-                                            <span class="timeline-dot timeline-dot-purple"></span>
-                                            <div class="timeline-time mt-3">
-                                                <div class="timeline-header-section mb-2">
-                                                    <h5 class="mb-0">{{ $log->event }}</h5>
-                                                    <small class="text-muted">{{ \App\Helpers\DateFormat::formatDateTime($log->created_at) }}</small>
-                                                </div>
-                                                <p class="mb-2">
-                                                    {{ $log->description }}
-                                                </p>
-                                            </div>
-                                        </li>
-                                    @endforeach
-
-                                    <li>
-                                        <div class="timeline-time mt-3">
-                                            <div class="timeline-header-section mb-2">
-                                                <a href="#" class="mb-0 btn btn-sm btn-primary">View All History</a>
-                                            </div>
-                                        </div>
-                                    </li>
-
-                                </ul>
-                            </div>
-                        </div>
-                    @endif
+                    @include('crm.service-request.partials.case-history')
                 </div>
             </div>
         </div>

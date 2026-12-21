@@ -31,6 +31,9 @@ class ServiceRequestProductPickup extends Model
         'returned_at',
     ];
 
+    /** The OTP goes to the customer by SMS only; never serialise it. */
+    protected $hidden = ['otp'];
+
     protected $casts = [
         'assigned_at' => 'datetime',
         'approved_at' => 'datetime',

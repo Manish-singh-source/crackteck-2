@@ -23,6 +23,9 @@ class ServiceRequestProduct extends Model
         'service_charge',
         'service_type',
         'status',
+        'work_performed',
+        'work_performed_by',
+        'work_performed_at',
     ];
 
     protected $casts = [

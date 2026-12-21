@@ -731,6 +731,7 @@ class FieldEngineerController extends Controller
                     'name' => $serviceRequestProduct->name,
                     'status' => $serviceRequestProduct->status,
                     'status_label' => $this->getStatusLabel($serviceRequestProduct->status),
+                    'work_performed' => $serviceRequestProduct->work_performed,
                 ],
                 'diagnosis' => $diagnoses,
             ], 200);
@@ -770,6 +771,7 @@ class FieldEngineerController extends Controller
             'user_id' => 'required|integer|exists:staff,id',
             'role_id' => 'required|integer|exists:roles,id',
             'diagnosis_notes' => 'nullable|string|max:10000',
+            'work_performed' => 'nullable|string|max:5000',
             'estimated_cost' => 'nullable|numeric|min:0',
             'diagnosis_status' => 'nullable|in:completed,pending_approval',
             'before_photos' => 'nullable|array',
@@ -780,8 +782,8 @@ class FieldEngineerController extends Controller
             'diagnosis_list.*.name' => 'required|string|max:255',
             'diagnosis_list.*.report' => 'nullable|string|max:5000',
             'diagnosis_list.*.status' => 'nullable|in:working,not_working,picking,stock_in_hand,request_part,used',
-            'diagnosis_list.*.part_id' => 'required_if:diagnosis_list.*.status,stock_in_hand,request_part',
-            'diagnosis_list.*.quantity' => 'required_if:diagnosis_list.*.status,stock_in_hand,request_part',
+            'diagnosis_list.*.part_id' => 'required_if:diagnosis_list.*.status,stock_in_hand,request_part|required_if:diagnosis_list.*.part_status,used',
+            'diagnosis_list.*.quantity' => 'required_if:diagnosis_list.*.status,stock_in_hand,request_part|required_if:diagnosis_list.*.part_status,used|integer|min:1',
             'diagnosis_list.*.part_status' => 'nullable|in:pending,admin_approved,admin_rejected,customer_approved,customer_rejected,used,picked,delivered',
             'diagnosis_list.*.images' => 'nullable|array',
             'diagnosis_list.*.images.*' => 'nullable|file|mimes:jpeg,jpg,png|max:10240',
@@ -900,16 +902,21 @@ class FieldEngineerController extends Controller
                         ->first();
 
                     if ($requestPart) {
+                        $newUsedQuantity = (int) $requestPart->used_quantity + (int) $diagnosis['quantity'];
+                        if ($newUsedQuantity > (int) $requestPart->requested_quantity) {
+                            DB::rollBack();
 
-                        if ($requestPart->requested_quantity > $diagnosis['quantity']) {
-                            $requestPart->requested_quantity = $requestPart->requested_quantity - $diagnosis['quantity'];
-                        } else {
-                            $requestPart->requested_quantity = 0;
+                            return response()->json([
+                                'success' => false,
+                                'message' => 'Used quantity cannot exceed the remaining requested quantity.',
+                            ], 422);
                         }
 
                         $requestPart->update([
-                            'status' => 'used',
-                            'requested_quantity' => $requestPart->requested_quantity,
+                            'used_quantity' => $newUsedQuantity,
+                            'status' => $newUsedQuantity >= (int) $requestPart->requested_quantity
+                                ? 'used'
+                                : $requestPart->status,
                             'used_at' => now(),
                         ]);
                     }
@@ -977,6 +984,14 @@ class FieldEngineerController extends Controller
 
             // Update the service request product status
             $serviceRequestProduct->update(['status' => $productStatus]);
+
+            if ($request->filled('work_performed')) {
+                $serviceRequestProduct->update([
+                    'work_performed' => $request->work_performed,
+                    'work_performed_by' => $assignedEngineer->engineer_id,
+                    'work_performed_at' => now(),
+                ]);
+            }
 
             /** ---------------- UPDATE SERVICE REQUEST STATUS BASED ON ALL PRODUCTS ---------------- */
             // Get all products for this service request

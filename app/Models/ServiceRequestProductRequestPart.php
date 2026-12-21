@@ -18,6 +18,7 @@ class ServiceRequestProductRequestPart extends Model
         'engineer_id',
         'part_id',
         'requested_quantity',
+        'used_quantity',
         'reason',
         'request_type',
 
@@ -43,6 +44,11 @@ class ServiceRequestProductRequestPart extends Model
         'delivered_at',
         'used_at',
         'cancelled_at',
+    ];
+
+    protected $casts = [
+        'requested_quantity' => 'integer',
+        'used_quantity' => 'integer',
     ];
 
     public function serviceRequest()

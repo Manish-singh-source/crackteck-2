@@ -617,7 +617,7 @@ class CheckoutController extends Controller
             // Update warehouse product quantity
             $warehouseProduct->update([
                 'stock_quantity' => $newQuantity,
-                'stock_status' => $newQuantity > 0 ? 'In Stock' : 'Out of Stock',
+                'stock_status' => \App\Models\Product::stockStatusFor($newQuantity),
             ]);
 
             // Log the inventory update

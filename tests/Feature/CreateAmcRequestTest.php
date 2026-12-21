@@ -22,12 +22,14 @@ class CreateAmcRequestTest extends TestCase
         });
         $tables = [
             'customers' => ['email', 'deleted_at'],
+            'customer_address_details' => ['customer_id', 'address1', 'city', 'state', 'pincode'],
             'amc_plans' => ['duration', 'total_visits', 'support_type', 'deleted_at'],
             'amcs' => ['request_id', 'service_type', 'amc_type', 'customer_id', 'customer_address_id', 'amc_plan_id', 'request_date', 'request_source', 'status', 'created_by', 'admin_viewed_at'],
             'amc_schedule_meetings' => ['amc_id', 'service_request_id', 'scheduled_at', 'completed_at', 'remarks', 'report', 'visits_count', 'status'],
-            'amc_products' => ['amc_id', 'name', 'type', 'model_no', 'sku', 'hsn', 'purchase_date', 'brand', 'description'],
-            'service_requests' => ['request_id', 'service_type', 'customer_id', 'customer_address_id', 'request_date', 'request_source', 'visit_date', 'reschedule_date', 'created_by', 'is_engineer_assigned', 'status', 'amc_plan_id'],
-            'service_request_products' => ['service_requests_id', 'item_code_id', 'name', 'type', 'model_no', 'sku', 'hsn', 'purchase_date', 'brand', 'description', 'service_charge'],
+            'amc_products' => ['amc_id', 'name', 'type', 'model_no', 'mac_address', 'sku', 'hsn', 'purchase_date', 'brand', 'description', 'images'],
+            'device_specific_diagnoses' => ['device_type'],
+            'service_requests' => ['request_id', 'service_type', 'customer_id', 'customer_address_id', 'request_date', 'request_source', 'visit_date', 'reschedule_date', 'created_by', 'is_engineer_assigned', 'status', 'amc_plan_id', 'preferred_start_date', 'additional_notes'],
+            'service_request_products' => ['service_requests_id', 'item_code_id', 'name', 'type', 'model_no', 'mac_address', 'sku', 'hsn', 'purchase_date', 'brand', 'description', 'service_charge', 'images'],
         ];
         foreach ($tables as $name => $columns) {
             Schema::create($name, function (Blueprint $table) use ($columns, $name) {
@@ -43,6 +45,7 @@ class CreateAmcRequestTest extends TestCase
             });
         }
         DB::table('customers')->insert(['id' => 1, 'email' => 'amc@example.test']);
+        DB::table('customer_address_details')->insert(['id' => 1, 'customer_id' => 1]);
         DB::table('amc_plans')->insert(['id' => 1, 'duration' => 12, 'total_visits' => 2, 'support_type' => 'remote']);
     }
 
@@ -108,6 +111,44 @@ class CreateAmcRequestTest extends TestCase
     public static function serviceRequestContexts(): array
     {
         return ['explicit service request' => ['service_request'], 'direct or older form' => [null]];
+    }
+
+    public function test_customer_app_remote_amc_request_is_visible_in_crm_service_requests(): void
+    {
+        $request = Request::create('/api/submit-quick-service-request', 'POST', [
+            'role_id' => 4,
+            'user_id' => 1,
+            'customer_address_id' => 1,
+            'service_type' => 'amc',
+            'amc_type' => 'remote',
+            'amc_plan_id' => 1,
+            'preferred_start_date' => '2026-10-16',
+            'additional_notes' => 'Remote support requested',
+            'products' => [[
+                'name' => 'Laptop',
+                'type' => 'Laptop',
+                'model_no' => 'ABC-123',
+                'brand' => 'TestBrand',
+            ]],
+        ]);
+
+        $response = Model::withoutEvents(
+            fn () => app(\App\Http\Controllers\Api\AllServicesController::class)->submitQuickServiceRequest($request)
+        );
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        $this->assertSame(1, DB::table('amcs')->count());
+        $this->assertSame(1, DB::table('service_requests')->count());
+
+        $serviceRequest = DB::table('service_requests')->first();
+        $this->assertSame('amc', $serviceRequest->service_type);
+        $this->assertSame('customer', $serviceRequest->request_source);
+        $this->assertSame('pending', $serviceRequest->status);
+        $this->assertSame(1, DB::table('service_request_products')->count());
+
+        $list = app(ServiceRequestController::class)->index()->getData()['amcServices'];
+        $this->assertCount(1, $list);
+        $this->assertSame((string) $serviceRequest->id, (string) $list->first()->id);
     }
 
     public function test_amc_edit_loads_and_updates_amc_without_changing_service_request_with_same_id(): void

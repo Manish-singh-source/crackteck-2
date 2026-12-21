@@ -223,6 +223,10 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
 
     // Payment Page
     Route::get('/crm/payments', [PaymentController::class, 'index'])->name('payments');
+    // Manual customer payment entry and revenue tracking
+    Route::get('/crm/payments/create', [\App\Http\Controllers\CustomerPaymentController::class, 'create'])->name('payments.create');
+    Route::post('/crm/payments', [\App\Http\Controllers\CustomerPaymentController::class, 'store'])->name('payments.store');
+    Route::get('/crm/revenue', [\App\Http\Controllers\RevenueController::class, 'index'])->name('revenue');
 
     // Cash Received from Customer (Accounts Section)
     Route::controller(CashReceivedController::class)->group(function () {
@@ -354,10 +358,8 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
         // Stock Request Page
         Route::get('/crm/stock-report', 'index')->name('stock-report.index');
         Route::get('/warehouse/stock-report', 'warehouseIndex')->name('warehouse.stock-report.index');
-        // Stock Request Create Page
-        Route::get('/crm/create-stock-report', 'create')->name('stock-report.create');
-        // Stock Request Edit Page
-        Route::get('/crm/edit-stock-report', 'edit')->name('stock-report.edit');
+        // Stock report as Excel (same filters as the page)
+        Route::get('/crm/stock-report/export', 'export')->name('stock-report.export');
     });
 
     // ######################## Low Stock Alert  ########################
@@ -476,6 +478,7 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
     // Sales Reports Page
     Route::controller(SaleReportController::class)->group(function () {
         Route::get('/crm/sales-report', 'index')->name('sales-reports.index');
+        Route::get('/crm/lead-conversion-report', 'leadConversion')->name('lead-conversion-report.index');
     });
 
     // ------------------------------------------------------------ Leads Page -------------------------------------------------------------
@@ -737,6 +740,7 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
 
         // Mark part as picked from warehouse
         Route::post('/crm/service-request/part-picked', 'partPicked')->name('service-request.part-picked');
+        Route::post('/crm/service-request/{request_id}/products/{product_id}/record-part-usage', 'recordPartUsage')->name('service-request.record-part-usage');
 
         // Amc Service Request Create
         Route::get('/crm/create-amc-request', 'createAmcServiceRequest')->name('amc-service-requests.create');
@@ -784,6 +788,11 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
         // Route::post('/crm/assign-non-amc-engineer', 'assignNonAmcEngineer')->name('service-request.assign-non-amc-engineer');
     });
 
+    Route::controller(\App\Http\Controllers\JobSheetController::class)->group(function () {
+        Route::get('/crm/service-request/{id}/job-sheet', 'show')->name('service-request.job-sheet');
+        Route::post('/crm/service-request/{id}/products/{product_id}/work-performed', 'saveWorkPerformed')->name('service-request.work-performed');
+    });
+
     // ------------------------------------------------------------ Track Request Page -------------------------------------------------------------
 
     Route::controller(TrackRequestController::class)->group(function () {
@@ -815,7 +824,9 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
         // Call Logs Page
         Route::get('/crm/call-logs', 'index')->name('call-logs.index');
         // View Logs Page
-        Route::get('/crm/view-call-logs', 'view')->name('call-logs.view');
+        Route::get('/crm/view-call-logs/{id}', 'view')->name('call-logs.view');
+        Route::post('/crm/call-logs', 'store')->name('call-logs.store');
+        Route::put('/crm/call-logs/{id}', 'update')->name('call-logs.update');
     });
 
     // ------------------------------------------------------------ Activity Logs Page -------------------------------------------------------------
@@ -884,6 +895,7 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
         Route::get('/crm/diagnose-assigned-jobs/{id}/{remote_support_id}', 'diagnose')->name('assigned-jobs.diagnose');
         // Start Diagnose 
         Route::post('/crm/start-diagnose/{id}/{step}/{remote_support_id}', 'startDiagnose')->name('assigned-jobs.startDiagnose');
+        Route::post('/crm/assigned-jobs/{id}/note', 'addNote')->name('assigned-jobs.note');
         // Edit Assigned Jobs Page
         Route::get('/crm/edit-assigned-jobs/{id}', 'edit')->name('assigned-jobs.edit');
         // Update Assigned Jobs Page

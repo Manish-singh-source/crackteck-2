@@ -14,8 +14,7 @@ class LowStockController extends Controller
     public function index()
     {
         $lowStockProducts = Product::with(['brand', 'parentCategorie', 'subCategorie', 'warehouse'])
-            ->where('stock_quantity', '<', 40)
-            ->where('status', 'active')
+            ->withLastRestocked()->stockAlert()
             ->orderBy('stock_quantity', 'asc')
             ->get();
 
@@ -25,8 +24,7 @@ class LowStockController extends Controller
     public function warehouseIndex()
     {
         $lowStockProducts = Product::with(['brand', 'parentCategorie', 'subCategorie', 'warehouse'])
-            ->where('stock_quantity', '<', 40)
-            ->where('status', 'active')
+            ->withLastRestocked()->stockAlert()
             ->orderBy('stock_quantity', 'asc')
             ->get();
 
@@ -36,8 +34,7 @@ class LowStockController extends Controller
     public function exportLowStock()
     {
         $lowStockProducts = Product::with(['brand', 'parentCategorie', 'subCategorie', 'warehouse'])
-            ->where('stock_quantity', '<', 40)
-            ->where('status', 'active')
+            ->withLastRestocked()->stockAlert()
             ->orderBy('stock_quantity', 'asc')
             ->get();
 

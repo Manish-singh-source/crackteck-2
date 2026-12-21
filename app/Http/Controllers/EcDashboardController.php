@@ -152,8 +152,8 @@ class EcDashboardController extends Controller
         $previousFilters = array_merge($filters, ['start' => $previousStart, 'end' => $previousEnd]);
         $previousOrders = $this->orderQuery($previousFilters);
 
-        $currentRevenue = (clone $currentOrders)->sum('orders.total_amount');
-        $previousRevenue = (clone $previousOrders)->sum('orders.total_amount');
+        $currentRevenue = $this->billable(clone $currentOrders, $filters)->sum('orders.total_amount');
+        $previousRevenue = $this->billable(clone $previousOrders, $filters)->sum('orders.total_amount');
         $currentOrderCount = (clone $currentOrders)->count('orders.id');
         $previousOrderCount = (clone $previousOrders)->count('orders.id');
 
@@ -162,7 +162,7 @@ class EcDashboardController extends Controller
 
         $newCustomersCurrent = (clone $customerCurrent)->count('customers.id');
         $newCustomersPrevious = (clone $customerPrevious)->count('customers.id');
-        $totalCustomers = Customer::count();
+        $totalCustomers = Customer::whereNull('deleted_at')->count();
 
         $productCount = (clone $this->productQuery($filters))->count('products.id');
         $pendingOrders = (clone $currentOrders)->whereRaw($this->normalizedStatusCase().' = ?', ['pending'])->count('orders.id');
@@ -236,7 +236,7 @@ class EcDashboardController extends Controller
             'overview' => [
                 'revenue' => $currentRevenue,
                 'orders' => $currentOrders,
-                'avg_order_value' => $currentOrders > 0 ? round($currentRevenue / $currentOrders, 2) : 0,
+                'avg_order_value' => array_sum($currentSeries['billable']) > 0 ? round($currentRevenue / array_sum($currentSeries['billable']), 2) : 0,
                 'avg_daily_revenue' => count($currentSeries['revenue']) > 0 ? round($currentRevenue / count($currentSeries['revenue']), 2) : 0,
                 'revenue_change' => $this->percentChange($currentRevenue, $previousRevenue),
                 'order_change' => $this->percentChange($currentOrders, $previousOrders),
@@ -266,8 +266,8 @@ class EcDashboardController extends Controller
         [$previousStart, $previousEnd] = $this->previousPeriod($start, $end);
         $previousFilters = array_merge($filters, ['start' => $previousStart, 'end' => $previousEnd]);
 
-        $currentRevenue = (clone $this->orderQuery($periodFilters))->sum('orders.total_amount');
-        $previousRevenue = (clone $this->orderQuery($previousFilters))->sum('orders.total_amount');
+        $currentRevenue = $this->billable($this->orderQuery($periodFilters), $filters)->sum('orders.total_amount');
+        $previousRevenue = $this->billable($this->orderQuery($previousFilters), $filters)->sum('orders.total_amount');
         $currentOrders = (clone $this->orderQuery($periodFilters))->count('orders.id');
 
         return [
@@ -301,15 +301,16 @@ class EcDashboardController extends Controller
             ? round($deliveredWithTiming->avg(fn ($order) => Carbon::parse($order->created_at)->diffInHours(Carbon::parse($order->delivered_at))), 1)
             : 0;
 
-        $highestOrder = (clone $baseOrders)->max('orders.total_amount') ?? 0;
-        $lowestOrder = (clone $baseOrders)->where('orders.total_amount', '>', 0)->min('orders.total_amount') ?? 0;
+        $billableOrders = $this->billable(clone $orders, $filters);
+        $highestOrder = (clone $billableOrders)->max('orders.total_amount') ?? 0;
+        $lowestOrder = (clone $billableOrders)->where('orders.total_amount', '>', 0)->min('orders.total_amount') ?? 0;
         $totalOrders = (clone $baseOrders)->count('orders.id');
-        $totalItemsSold = (clone $baseOrders)->join('order_items', 'orders.id', '=', 'order_items.order_id')->sum('order_items.quantity');
+        $totalItemsSold = (clone $billableOrders)->join('order_items', 'orders.id', '=', 'order_items.order_id')->whereNull('order_items.deleted_at')->sum('order_items.quantity');
         $deliveryRate = $totalOrders > 0 ? round((($distribution['delivered'] ?? 0) / $totalOrders) * 100, 1) : 0;
 
         return [
             'status_distribution' => $distribution,
-            'average_order_value' => round((clone $baseOrders)->avg('orders.total_amount') ?? 0, 2),
+            'average_order_value' => round((clone $billableOrders)->avg('orders.total_amount') ?? 0, 2),
             'total_items_sold' => (int) $totalItemsSold,
             'highest_order_value' => $highestOrder,
             'lowest_order_value' => $lowestOrder,
@@ -643,14 +644,15 @@ class EcDashboardController extends Controller
 
     private function getCustomerInsights(array $filters): array
     {
-        $allCustomers = Customer::count();
+        $allCustomers = Customer::whereNull('deleted_at')->count();
         $newCustomers = (clone $this->customerQuery($filters))->count('customers.id');
         $returningCustomers = $this->returningCustomerIds()->count();
         $growthStart = $filters['start']->copy()->subDays(29);
         $growthSeries = $this->customerGrowthSeries($growthStart, $filters['end']);
 
         $topByOrders = Customer::query()
-            ->leftJoin('orders', 'customers.id', '=', 'orders.customer_id')
+            ->leftJoin('orders', fn ($join) => $join->on('customers.id', '=', 'orders.customer_id')->whereNull('orders.deleted_at')->where('orders.status', '!=', 'cancelled'))
+            ->whereNull('customers.deleted_at')
             ->select(
                 'customers.id',
                 'customers.first_name',
@@ -672,7 +674,8 @@ class EcDashboardController extends Controller
             ]);
 
         $topBySpend = Customer::query()
-            ->leftJoin('orders', 'customers.id', '=', 'orders.customer_id')
+            ->leftJoin('orders', fn ($join) => $join->on('customers.id', '=', 'orders.customer_id')->whereNull('orders.deleted_at')->where('orders.status', '!=', 'cancelled'))
+            ->whereNull('customers.deleted_at')
             ->select(
                 'customers.id',
                 'customers.first_name',
@@ -718,6 +721,7 @@ class EcDashboardController extends Controller
     {
         $paymentDistribution = OrderPayment::query()
             ->join('orders', 'order_payments.order_id', '=', 'orders.id')
+            ->whereNull('orders.deleted_at')
             ->whereBetween('orders.created_at', [$filters['start'], $filters['end']])
             ->when($filters['category_id'] || $filters['sub_category_id'] || $filters['brand_id'], function ($query) use ($filters) {
                 $query->whereExists(function ($exists) use ($filters) {
@@ -850,14 +854,14 @@ class EcDashboardController extends Controller
     private function getInventoryOverview(array $filters): array
     {
         $products = $this->productQuery($filters);
-        $inStock = (clone $products)->where('products.stock_status', 'in_stock')->count('products.id');
-        $lowStock = (clone $products)->where('products.stock_status', 'low_stock')->count('products.id');
-        $outOfStock = (clone $products)->where('products.stock_status', 'out_of_stock')->count('products.id');
+        $inStock = (clone $products)->inStock()->count('products.id');
+        $lowStock = (clone $products)->lowStock()->count('products.id');
+        $outOfStock = (clone $products)->outOfStock()->count('products.id');
         $totalProducts = (clone $products)->count('products.id');
 
         $nearingDepletion = (clone $products)
             ->with(['brand:id,name', 'parentCategorie:id,name'])
-            ->whereIn('products.stock_status', ['low_stock', 'out_of_stock'])
+            ->stockAlert()
             ->orderBy('products.stock_quantity')
             ->take(6)
             ->get(['products.*'])
@@ -865,7 +869,7 @@ class EcDashboardController extends Controller
                 'id' => $product->id,
                 'name' => $product->product_name,
                 'stock_quantity' => (int) $product->stock_quantity,
-                'stock_status' => $product->stock_status,
+                'stock_status' => Product::stockStatusFor((int) $product->stock_quantity),
                 'brand' => $product->brand?->name ?? 'Unassigned',
                 'category' => $product->parentCategorie?->name ?? 'Unassigned',
             ]);
@@ -931,9 +935,16 @@ class EcDashboardController extends Controller
         ];
     }
 
+    /** Leave cancelled orders out of money figures, unless the user filtered by a status. */
+    private function billable(Builder $query, array $filters): Builder
+    {
+        return $query->when(! $filters['order_status'], fn ($q) => $q->whereRaw($this->normalizedStatusCase()." <> 'cancelled'"));
+    }
+
     private function orderQuery(array $filters): Builder
     {
         return Order::query()
+            ->whereNull('orders.deleted_at')
             ->whereBetween('orders.created_at', [$filters['start'], $filters['end']])
             ->when($filters['order_status'], function ($query) use ($filters) {
                 $query->whereRaw($this->normalizedStatusCase().' = ?', [$filters['order_status']]);
@@ -972,6 +983,7 @@ class EcDashboardController extends Controller
     private function productQuery(array $filters): Builder
     {
         return Product::query()
+            ->whereNull('products.deleted_at')
             ->when($filters['category_id'], fn ($query) => $query->where('products.parent_category_id', $filters['category_id']))
             ->when($filters['sub_category_id'], fn ($query) => $query->where('products.sub_category_id', $filters['sub_category_id']))
             ->when($filters['brand_id'], fn ($query) => $query->where('products.brand_id', $filters['brand_id']));
@@ -980,6 +992,7 @@ class EcDashboardController extends Controller
     private function customerQuery(array $filters): Builder
     {
         return Customer::query()
+            ->whereNull('customers.deleted_at')
             ->whereBetween('customers.created_at', [$filters['start'], $filters['end']])
             ->when($filters['customer_type'], function ($query) use ($filters) {
                 if ($filters['customer_type'] === 'new') {
@@ -998,6 +1011,7 @@ class EcDashboardController extends Controller
         $count = 1;
 
         return Order::query()
+            ->whereNull('deleted_at')
             ->select('customer_id')
             ->groupBy('customer_id')
             ->havingRaw('COUNT(*) '.$operator.' ?', [$count]);
@@ -1014,6 +1028,9 @@ class EcDashboardController extends Controller
             ->from('order_items as order_items')
             ->join('orders', 'order_items.order_id', '=', 'orders.id')
             ->join('products', 'order_items.product_id', '=', 'products.id')
+            ->whereNull('orders.deleted_at')
+            ->whereNull('products.deleted_at')
+            ->when(! $filters['order_status'], fn ($query) => $query->whereRaw($this->normalizedStatusCase()." <> 'cancelled'"))
             ->whereBetween('orders.created_at', [$filters['start'], $filters['end']])
             ->when($filters['category_id'], fn ($query) => $query->where('products.parent_category_id', $filters['category_id']))
             ->when($filters['sub_category_id'], fn ($query) => $query->where('products.sub_category_id', $filters['sub_category_id']))
@@ -1059,12 +1076,14 @@ class EcDashboardController extends Controller
                 'label' => $cursor->format('d M'),
                 'revenue' => 0,
                 'orders' => 0,
+                'billable' => 0,
             ];
             $cursor->addDay();
         }
 
+        $billable = empty($filters['order_status']) ? $this->normalizedStatusCase()." <> 'cancelled'" : '1 = 1';
         $query = $this->orderQuery(array_merge($filters, ['start' => $start, 'end' => $end]))
-            ->selectRaw('DATE(orders.created_at) as order_date, COUNT(*) as total_orders, SUM(orders.total_amount) as total_revenue')
+            ->selectRaw("DATE(orders.created_at) as order_date, COUNT(*) as total_orders, SUM(CASE WHEN {$billable} THEN 1 ELSE 0 END) as billable_orders, SUM(CASE WHEN {$billable} THEN orders.total_amount ELSE 0 END) as total_revenue")
             ->groupBy('order_date')
             ->orderBy('order_date')
             ->get();
@@ -1073,6 +1092,7 @@ class EcDashboardController extends Controller
             if (isset($seriesMap[$row->order_date])) {
                 $seriesMap[$row->order_date]['revenue'] = (float) $row->total_revenue;
                 $seriesMap[$row->order_date]['orders'] = (int) $row->total_orders;
+                $seriesMap[$row->order_date]['billable'] = (int) $row->billable_orders;
             }
         }
 
@@ -1080,6 +1100,7 @@ class EcDashboardController extends Controller
             'labels' => array_column($seriesMap, 'label'),
             'revenue' => array_column($seriesMap, 'revenue'),
             'orders' => array_column($seriesMap, 'orders'),
+            'billable' => array_column($seriesMap, 'billable'),
         ];
     }
 

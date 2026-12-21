@@ -3,9 +3,13 @@
 @section('content')
     <div class="content">
         <div class="container-fluid">
-            <div class="py-3">
+            <div class="py-3 d-flex justify-content-between">
                 <h4 class="fs-18 fw-semibold m-0">Payment Log List</h4>
+                <a href="{{ route('payments.create') }}" class="btn btn-primary">Record Customer Payment</a>
             </div>
+            @if (session('success'))
+                <div class="alert alert-success">{{ session('success') }}</div>
+            @endif
             @if ($errors->any())
                 <div class="alert alert-danger">
                     @foreach ($errors->all() as $error)

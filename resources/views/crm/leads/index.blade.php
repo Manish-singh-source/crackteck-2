@@ -183,10 +183,25 @@
                                                                             ];
                                                                         @endphp
 
-                                                                        <span
-                                                                            class="badge fw-semibold {{ $badgeClass }}">
-                                                                            {{ $statusTypes[$lead->status] ?? ucfirst($lead->status ?? 'N/A') }}
-                                                                        </span>
+                                                                        <form action="{{ route('leads.update-status', $lead->id) }}" method="POST"
+                                                                            class="d-inline-flex align-items-center">
+                                                                            @csrf
+                                                                            @method('PUT')
+                                                                            <input type="hidden" name="redirect_to" value="index">
+                                                                            <input type="hidden" name="status_filter" value="{{ $currentStatus !== 'all' ? $currentStatus : '' }}">
+                                                                            <label class="visually-hidden" for="lead-status-{{ $lead->id }}">Update lead status</label>
+                                                                            <select id="lead-status-{{ $lead->id }}" name="status"
+                                                                                class="form-select form-select-sm border-0 py-0 px-1 fw-semibold {{ $badgeClass }}"
+                                                                                style="min-width: 112px; cursor: pointer;"
+                                                                                onchange="this.form.submit()"
+                                                                                aria-label="Update status for {{ $lead->lead_number }}">
+                                                                                @foreach ($statusTypes as $statusKey => $statusLabel)
+                                                                                    <option value="{{ $statusKey }}" {{ $lead->status === $statusKey ? 'selected' : '' }}>
+                                                                                        {{ $statusLabel }}
+                                                                                    </option>
+                                                                                @endforeach
+                                                                            </select>
+                                                                        </form>
                                                                     </td>
                                                                     <td class="text-nowrap">
                                                                         <div class="d-inline-flex align-items-center gap-1">

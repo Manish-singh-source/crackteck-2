@@ -63,6 +63,9 @@
                                 <a class='tp-link' href="{{ route('payments') }}">Payment</a>
                             </li>
                             <li>
+                                <a class='tp-link' href="{{ route('revenue') }}">Revenue</a>
+                            </li>
+                            <li>
                                 <a class='tp-link' href="{{ route('withdraw') }}">Withdraw</a>
                             </li>
                             <li>
@@ -157,7 +160,7 @@
                     </a>
                 </li> --}}
 
-                <li class="menu-title mt-2">Sales Person</li>
+                <li class="menu-title mt-2">Reports &amp; Analytics</li>
 
                 <li>
                     <a class='tp-link' href="{{ route('sales-reports.index') }}">
@@ -165,6 +168,15 @@
                         <span class="ps-1"> Sales Report </span>
                     </a>
                 </li>
+                <li>
+                    <a class='tp-link' href="{{ route('lead-conversion-report.index') }}">
+                        <i class="fas fa-filter"></i>
+                        <span class="ps-1"> Lead Conversion Report </span>
+                    </a>
+                </li>
+
+                <li class="menu-title mt-2">Sales &amp; Lead Management</li>
+
                 <li>
                     <a class='tp-link' href="{{ route('leads.index') }}">
                         <i class="fas fa-user-plus"></i>

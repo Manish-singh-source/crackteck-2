@@ -53,6 +53,74 @@ class Product extends Model
         'variation_options' => 'array',
     ];
 
+    /** Active products at or below this many units raise a stock alert. */
+    public const LOW_STOCK_THRESHOLD = 10;
+
+    /** Value for the stock_status column that matches a quantity. */
+    public static function stockStatusFor(int $quantity): string
+    {
+        return $quantity <= 0 ? 'out_of_stock' : ($quantity <= self::LOW_STOCK_THRESHOLD ? 'low_stock' : 'in_stock');
+    }
+
+    /**
+     * Stock level used by dashboards and alerts: scrap, inactive, out, low or in.
+     * Based on quantity, because stock_status is not updated by every stock movement.
+     */
+    public function stockLevel(): string
+    {
+        if ($this->stock_status === 'scrap') {
+            return 'scrap';
+        }
+
+        if ($this->status !== 'active') {
+            return 'inactive';
+        }
+
+        return match (self::stockStatusFor((int) $this->stock_quantity)) {
+            'out_of_stock' => 'out',
+            'low_stock' => 'low',
+            default => 'in',
+        };
+    }
+
+    /** Products that can be in stock or raise an alert. Query form of stockLevel(). */
+    public function scopeSellable($query)
+    {
+        return $query->whereNull('products.deleted_at')
+            ->where('products.status', 'active')
+            ->where('products.stock_status', '!=', 'scrap');
+    }
+
+    public function scopeInStock($query)
+    {
+        return $query->sellable()->where('products.stock_quantity', '>', self::LOW_STOCK_THRESHOLD);
+    }
+
+    public function scopeLowStock($query)
+    {
+        return $query->sellable()->whereBetween('products.stock_quantity', [1, self::LOW_STOCK_THRESHOLD]);
+    }
+
+    public function scopeOutOfStock($query)
+    {
+        return $query->sellable()->where('products.stock_quantity', '<=', 0);
+    }
+
+    /** Low and out of stock together: the Low Stock Alert list. */
+    public function scopeStockAlert($query)
+    {
+        return $query->sellable()->where('products.stock_quantity', '<=', self::LOW_STOCK_THRESHOLD);
+    }
+
+    /** Adds last_restocked_at: the latest stock increase, else the purchase order date. */
+    public function scopeWithLastRestocked($query)
+    {
+        return $query->select('products.*')->selectRaw('COALESCE(
+            (SELECT MAX(created_at) FROM stock_movements WHERE stock_movements.product_id = products.id AND stock_after > stock_before),
+            (SELECT purchase_date FROM vendor_purchase_orders WHERE vendor_purchase_orders.id = products.vendor_purchase_order_id AND vendor_purchase_orders.deleted_at IS NULL)
+        ) as last_restocked_at');
+    }
+
     /**
      * Pattern for Company Warranty text the Warranty Master can read:
      * a number followed by a year or month unit, e.g. "1 year", "2 Years", "18 months", "1.5 yrs".

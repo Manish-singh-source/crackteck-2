@@ -40,10 +40,26 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use Spatie\Activitylog\Models\Activity;
 
 class ServiceRequestController extends Controller
 {
+    private function companyDetails(Request $request, Customer $customer): array
+    {
+        return ['customer_id' => $customer->id] + $request->only([
+            'company_name', 'gst_no', 'comp_address1', 'comp_address2',
+            'comp_city', 'comp_state', 'comp_country', 'comp_pincode',
+        ]);
+    }
+
+    /** The chosen address if it is the customer's own, otherwise their primary or latest one. */
+    private function addressIdFor(Customer $customer, $requested): ?int
+    {
+        $addresses = CustomerAddressDetail::where('customer_id', $customer->id);
+
+        return ($requested ? (clone $addresses)->whereKey($requested)->value('id') : null)
+            ?? $addresses->orderByRaw("is_primary = 'yes' desc")->latest('id')->value('id');
+    }
+
     public function generateServiceId()
     {
         $year = now()->year;
@@ -1101,7 +1117,7 @@ class ServiceRequestController extends Controller
                     'gender' => $request->gender,
                     'password' => $request->customer_password,
                     'customer_type' => 'amc',
-                    'source_type' => 'crm',
+                    'source_type' => 'admin_panel',
                     'status' => 'active',
                 ]);
 
@@ -1118,18 +1134,7 @@ class ServiceRequestController extends Controller
                 ]);
 
                 // Store company details
-                CustomerCompanyDetail::create([
-                    'customer_id' => $customer->id,
-                    'company_name' => $request->company_name,
-                    'gst_no' => $request->gst_no,
-                    'pan_no' => $request->pan_no,
-                    'address1' => $request->comp_address1,
-                    'address2' => $request->comp_address2,
-                    'country' => $request->comp_country,
-                    'state' => $request->comp_state,
-                    'city' => $request->comp_city,
-                    'pincode' => $request->comp_pincode,
-                ]);
+                CustomerCompanyDetail::create($this->companyDetails($request, $customer));
             } else {
                 // A legacy/CRM customer may not have a portal password yet.
                 // Set it only when the account has no password; never replace an existing one.
@@ -1275,7 +1280,7 @@ class ServiceRequestController extends Controller
         $engineers = Staff::where('staff_role', 'engineer')->where('status', 'active')->get();
         $deliveryMen = Staff::where('staff_role', 'delivery_man')->where('status', 'active')->get();
 
-        return view('crm/service-request/view-amc-service-request', compact('request', 'engineers', 'deliveryMen'));
+        return view('crm/service-request/view-amc-service-request', compact('request', 'engineers', 'deliveryMen') + ['caseHistory' => app(\App\Services\CaseHistory::class)->for($request)]);
     }
 
     public function editAmcServiceRequest($id, $service_type)
@@ -1418,10 +1423,12 @@ class ServiceRequestController extends Controller
                     'email' => $request->email,
                     'dob' => $request->dob,
                     'gender' => $request->gender,
+                    'customer_type' => 'non_amc',
+                    'source_type' => 'admin_panel',
                 ]);
 
                 // Store customer address
-                CustomerAddressDetail::create([
+                $newAddress = CustomerAddressDetail::create([
                     'customer_id' => $customer->id,
                     'branch_name' => $request->branch_name,
                     'address1' => $request->address1,
@@ -1433,18 +1440,7 @@ class ServiceRequestController extends Controller
                 ]);
 
                 // Store company details
-                CustomerCompanyDetail::create([
-                    'customer_id' => $customer->id,
-                    'company_name' => $request->company_name,
-                    'gst_no' => $request->gst_no,
-                    'pan_no' => $request->pan_no,
-                    'address1' => $request->address1,
-                    'address2' => $request->address2,
-                    'country' => $request->country,
-                    'state' => $request->state,
-                    'city' => $request->city,
-                    'pincode' => $request->pincode,
-                ]);
+                CustomerCompanyDetail::create($this->companyDetails($request, $customer));
             }
             // dd($request->service_type);
 
@@ -1453,6 +1449,7 @@ class ServiceRequestController extends Controller
                 'request_id' => $this->generateServiceId(),
                 'service_type' => 'installation',
                 'customer_id' => $customer->id,
+                'customer_address_id' => $newAddress->id ?? $this->addressIdFor($customer, $request->customer_address_id),
                 'request_date' => now(),
                 'request_source' => 'system',
                 'created_by' => Auth::id(),
@@ -1771,10 +1768,12 @@ class ServiceRequestController extends Controller
                     'email' => $request->email,
                     'dob' => $request->dob,
                     'gender' => $request->gender,
+                    'customer_type' => 'non_amc',
+                    'source_type' => 'admin_panel',
                 ]);
 
                 // Store customer address
-                CustomerAddressDetail::create([
+                $newAddress = CustomerAddressDetail::create([
                     'customer_id' => $customer->id,
                     'branch_name' => $request->branch_name,
                     'address1' => $request->address1,
@@ -1786,18 +1785,7 @@ class ServiceRequestController extends Controller
                 ]);
 
                 // Store company details
-                CustomerCompanyDetail::create([
-                    'customer_id' => $customer->id,
-                    'company_name' => $request->company_name,
-                    'gst_no' => $request->gst_no,
-                    'pan_no' => $request->pan_no,
-                    'address1' => $request->address1,
-                    'address2' => $request->address2,
-                    'country' => $request->country,
-                    'state' => $request->state,
-                    'city' => $request->city,
-                    'pincode' => $request->pincode,
-                ]);
+                CustomerCompanyDetail::create($this->companyDetails($request, $customer));
             }
             // dd($request->service_type);
 
@@ -1806,6 +1794,7 @@ class ServiceRequestController extends Controller
                 'request_id' => $this->generateServiceId(),
                 'service_type' => 'repair',
                 'customer_id' => $customer->id,
+                'customer_address_id' => $newAddress->id ?? $this->addressIdFor($customer, $request->customer_address_id),
                 'request_date' => now(),
                 'request_source' => 'system',
                 'created_by' => Auth::id(),
@@ -2166,6 +2155,8 @@ class ServiceRequestController extends Controller
                     'email' => $request->email,
                     'dob' => $request->dob,
                     'gender' => $request->gender,
+                    'customer_type' => 'non_amc',
+                    'source_type' => 'admin_panel',
                 ]);
 
                 // Store customer address
@@ -2182,21 +2173,10 @@ class ServiceRequestController extends Controller
                 $customerAddressId = $address->id;
 
                 // Store company details
-                CustomerCompanyDetail::create([
-                    'customer_id' => $customer->id,
-                    'company_name' => $request->company_name,
-                    'gst_no' => $request->gst_no,
-                    'pan_no' => $request->pan_no,
-                    'address1' => $request->address1,
-                    'address2' => $request->address2,
-                    'country' => $request->country,
-                    'state' => $request->state,
-                    'city' => $request->city,
-                    'pincode' => $request->pincode,
-                ]);
+                CustomerCompanyDetail::create($this->companyDetails($request, $customer));
             } else {
                 // Customer exists, use the address_id from the form
-                $customerAddressId = $request->customer_address_id;
+                $customerAddressId = $this->addressIdFor($customer, $request->customer_address_id);
             }
             // dd($request->service_type);
 
@@ -2255,6 +2235,7 @@ class ServiceRequestController extends Controller
             'products.diagnosisDetails.coveredItem',
             'products.pickups',
             'products.requestParts.product', // Load request parts for each product
+            'products.requestParts.requestedPart.product',
             'parentCategorie',
             'activeAssignment.engineer',
             // 'activeAssignment.groupEngineers',
@@ -2268,12 +2249,6 @@ class ServiceRequestController extends Controller
         ])->findOrFail($id);
 
         // dd($request);
-
-        $logs = Activity::where('subject_type', ServiceRequest::class)
-            ->where('subject_id', $id)
-            ->latest()
-            ->limit(3)
-            ->get();
 
         $engineers = Staff::where('staff_role', 'engineer')->where('status', 'active')->get();
         $remoteEngineers = Staff::where('staff_role', 'engineer')->where('status', 'active')->get();
@@ -2293,7 +2268,7 @@ class ServiceRequestController extends Controller
             $query->where('stock_quantity', '>', 0);
         }])->where('status', 'active')->get();
 
-        return view('crm/service-request/view-quick-service-request', compact('request', 'engineers', 'remoteEngineers', 'deliveryMen', 'pickups', 'returns', 'warehouses', 'logs'));
+        return view('crm/service-request/view-quick-service-request', compact('request', 'engineers', 'remoteEngineers', 'deliveryMen', 'pickups', 'returns', 'warehouses') + ['caseHistory' => app(\App\Services\CaseHistory::class)->for($request)]);
     }
 
     /**
@@ -2426,6 +2401,64 @@ class ServiceRequestController extends Controller
         } catch (\Exception $e) {
             return redirect()->route('service-request.view-quick-service-request', $request->request_id)
                 ->with('error', 'Error assigning part: ' . $e->getMessage());
+        }
+    }
+
+    public function recordPartUsage(Request $request, $request_id, $product_id)
+    {
+        $validated = $request->validate([
+            'request_part_id' => 'required|integer',
+            'used_quantity' => 'required|integer|min:1',
+        ]);
+
+        DB::beginTransaction();
+
+        try {
+            $requestPart = ServiceRequestProductRequestPart::where('request_id', $request_id)
+                ->where('product_id', $product_id)
+                ->whereIn('status', ['picked', 'delivered'])
+                ->lockForUpdate()
+                ->findOrFail($validated['request_part_id']);
+
+            $requestedQuantity = (int) $requestPart->requested_quantity;
+            $usedQuantity = (int) $requestPart->used_quantity;
+            $remainingQuantity = $requestedQuantity - $usedQuantity;
+
+            if ($validated['used_quantity'] > $remainingQuantity) {
+                DB::rollBack();
+
+                return redirect()->back()->with('error', "Used quantity cannot exceed the remaining quantity ({$remainingQuantity}).");
+            }
+
+            $newUsedQuantity = $usedQuantity + $validated['used_quantity'];
+            $requestPart->update([
+                'used_quantity' => $newUsedQuantity,
+                'status' => $newUsedQuantity === $requestedQuantity ? 'used' : $requestPart->status,
+                'used_at' => now(),
+            ]);
+
+            DB::commit();
+
+            return redirect()
+                ->route('service-request.view-quick-service-request', $request_id)
+                ->with('success', 'Part usage recorded successfully.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            DB::rollBack();
+
+            return redirect()
+                ->route('service-request.view-quick-service-request', $request_id)
+                ->with('error', 'This part is not available for use on the selected service request product.');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Service Request Part Usage Error: '.$e->getMessage(), [
+                'request_id' => $request_id,
+                'product_id' => $product_id,
+                'request_part_id' => $validated['request_part_id'],
+            ]);
+
+            return redirect()
+                ->route('service-request.view-quick-service-request', $request_id)
+                ->with('error', 'Unable to record part usage. Please try again.');
         }
     }
 
@@ -3195,19 +3228,10 @@ class ServiceRequestController extends Controller
             }
 
             // Check if pickup record already exists for this request
-            $pickup = ServiceRequestProductPickup::where('request_id', $serviceRequest->id)
-                ->first();
+            $pickups = ServiceRequestProductPickup::where('request_id', $serviceRequest->id)->get();
 
-            if ($pickup) {
-                // Update existing pickup record
-                $pickup->update([
-                    'assigned_person_type' => $request->assigned_person_type,
-                    'assigned_person_id' => $request->assigned_person_id,
-                    'status' => 'assigned',
-                    'assigned_at' => now(),
-                ]);
-            } else {
-                // Create new pickup record - use first picking product or first product
+            if ($pickups->isEmpty()) {
+                // No approval has been asked for yet: raise the request instead of assigning it
                 $productId = ! empty($pickingProductIds) ? $pickingProductIds[0] : ($serviceRequest->products->first()->id ?? null);
 
                 if (! $productId) {
@@ -3222,10 +3246,38 @@ class ServiceRequestController extends Controller
                     'product_id' => $productId,
                     'engineer_id' => $activeAssignment->id,
                     'reason' => $reason,
+                    'status' => 'pending',
+                ]);
+
+                DB::commit();
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Pickup request created. Approve it and wait for the customer to approve before assigning.',
+                    'pickup' => $pickup,
+                ], 200);
+            }
+
+            // Customer approval is required; before pickup the person can still be changed
+            $assignable = $pickups->whereIn('status', ['customer_approved', 'assigned', 'approved']);
+
+            if ($assignable->isEmpty()) {
+                DB::rollBack();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pickup can only be assigned after the customer has approved it. Current status: '.$pickups->first()->status,
+                ], 422);
+            }
+
+            foreach ($assignable as $pickup) {
+                $pickup->update([
                     'assigned_person_type' => $request->assigned_person_type,
                     'assigned_person_id' => $request->assigned_person_id,
                     'status' => 'assigned',
                     'assigned_at' => now(),
+                    'otp' => null,
+                    'otp_expiry' => null,
                 ]);
             }
 

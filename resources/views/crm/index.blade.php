@@ -58,6 +58,78 @@
 
         @include('crm.partials.dashboard-filters')
 
+        <div class="section-shell mb-4" id="caseStatusPanel">
+            <div class="section-head">
+                <div>
+                    <div class="section-title"><i class="las la-tasks text-primary me-1"></i> Case Status</div>
+                    <p class="section-copy">Service requests split into pending, in-progress and completed.</p>
+                </div>
+            </div>
+            <div class="row g-3" id="caseStatusCards"></div>
+        </div>
+
+        <div class="section-shell mb-4" id="periodReportPanel">
+            <div class="section-head flex-wrap">
+                <div>
+                    <div class="section-title"><i class="las la-file-alt text-primary me-1"></i> Reports</div>
+                    <p class="section-copy">Generate a daily, weekly or monthly report. Reports for the period that just ended are also sent automatically to CRM staff (bell, app and email with PDF).</p>
+                </div>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <div class="btn-group btn-group-sm" role="group" id="reportPeriodGroup">
+                        <button type="button" class="btn btn-outline-primary active" data-period="daily">Daily</button>
+                        <button type="button" class="btn btn-outline-primary" data-period="weekly">Weekly</button>
+                        <button type="button" class="btn btn-outline-primary" data-period="monthly">Monthly</button>
+                    </div>
+                    <input type="date" class="form-control form-control-sm" id="reportDate" style="width: 150px;" value="{{ now()->toDateString() }}">
+                    <button type="button" class="btn btn-sm btn-primary" id="reportGenerateBtn"><i class="las la-sync"></i> Generate</button>
+                    <a href="#" class="btn btn-sm btn-outline-danger" id="reportPdfBtn"><i class="las la-file-pdf"></i> PDF</a>
+                    <a href="#" class="btn btn-sm btn-outline-success" id="reportCsvBtn"><i class="las la-file-csv"></i> CSV</a>
+                </div>
+            </div>
+            <div id="reportOutput"><div class="text-muted small">Choose a period and click Generate.</div></div>
+        </div>
+
+        <div class="section-shell mb-4" id="overdueCasesPanel">
+            <div class="section-head">
+                <div>
+                    <div class="section-title">
+                        <i class="las la-exclamation-triangle text-danger me-1"></i> Overdue Service Cases
+                        <span class="badge bg-danger-subtle text-danger ms-2" id="overdueCasesCount">0</span>
+                    </div>
+                    <p class="section-copy">Open cases that have exceeded their expected completion time. Staff are alerted automatically (bell + app notification).</p>
+                </div>
+                <a href="#" class="btn btn-sm btn-outline-danger d-none" id="overdueCasesListLink">View Service Requests</a>
+            </div>
+            <div id="overdueCasesAlert"></div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>Case ID</th><th>Type</th><th>Customer</th><th>Status</th><th>Created</th><th>Expected By</th><th>Overdue By</th></tr>
+                    </thead>
+                    <tbody id="overdueCasesBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="section-shell mb-4" id="followUpAlertsPanel">
+            <div class="section-head">
+                <div>
+                    <div class="section-title"><i class="las la-phone-volume text-warning me-1"></i> Follow-up Alerts</div>
+                    <p class="section-copy">Pending follow-ups that are due today or overdue. The assigned sales person and CRM staff are alerted automatically.</p>
+                </div>
+                <a href="#" class="btn btn-sm btn-outline-warning d-none" id="followUpListLink">View Follow-ups</a>
+            </div>
+            <div class="row g-3 mb-3" id="followUpCounts"></div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>Alert</th><th>Lead</th><th>Customer</th><th>Sales Person</th><th>Type</th><th>Due</th><th>Status</th><th></th></tr>
+                    </thead>
+                    <tbody id="followUpBody"></tbody>
+                </table>
+            </div>
+        </div>
+
         <div class="row g-4" id="summaryCards"></div>
 
         <!-- Recent AMC Support Tickets (Scanned Barcode Issues) -->
@@ -251,6 +323,7 @@
 <script>
 window.crmDashboardConfig = {
     endpoint: @json($dashboardDataUrl),
+    reportEndpoint: @json(route('crm.dashboard.report')),
     initialData: @json($dashboardData),
     initialFilters: @json($initialFilters),
     sections: @json($sectionMeta),
@@ -301,6 +374,48 @@ window.crmDashboardConfig = {
         cards.forEach((card) => upsertChart(`spark-${card.key}`, { chart: { type: 'area', height: 70, sparkline: { enabled: true }, toolbar: { show: false } }, stroke: { curve: 'smooth', width: 2 }, fill: { opacity: .2 }, colors: [tones[card.tone] || '#1e7bff'], series: [{ data: card.sparkline || [] }], tooltip: { enabled: false } }));
     }
 
+    function renderCaseStatus(cards) {
+        document.getElementById('caseStatusCards').innerHTML = cards.map((card) => {
+            const color = tones[card.tone] || '#1e7bff';
+            const body = `<div class="insight-pill d-flex justify-content-between align-items-center"><div><div class="insight-label">${esc(card.label)}</div><div class="metric-value">${num(card.value)}</div><div class="small text-muted">${esc(card.share)}% of all cases</div></div><span class="metric-icon" style="background:${color}1A;color:${color};"><i class="${esc(card.icon)}"></i></span></div>`;
+            return `<div class="col-md-4">${card.url ? `<a href="${esc(card.url)}" class="metric-card-link" title="View service requests">${body}</a>` : body}</div>`;
+        }).join('');
+    }
+
+    function renderOverdueCases(payload) {
+        const items = payload.items || [];
+        const count = Number(payload.count || 0);
+        document.getElementById('overdueCasesCount').textContent = num(count);
+        const link = document.getElementById('overdueCasesListLink');
+        if (payload.list_url) { link.href = payload.list_url; link.classList.remove('d-none'); }
+        document.getElementById('overdueCasesAlert').innerHTML = count > 0
+            ? `<div class="alert alert-danger d-flex align-items-center gap-2 py-2"><i class="las la-bell fs-5"></i><span><strong>${num(count)}</strong> service case${count === 1 ? ' has' : 's have'} exceeded the expected timeline.${count > items.length ? ` Showing the ${items.length} most overdue.` : ''}</span></div>`
+            : `<div class="alert alert-success d-flex align-items-center gap-2 py-2"><i class="las la-check-circle fs-5"></i><span>All open service cases are within their expected timeline.</span></div>`;
+        document.getElementById('overdueCasesBody').innerHTML = items.length
+            ? items.map((c) => `<tr><td class="fw-semibold">#${esc(c.request_id)}</td><td>${esc(c.service_type)}</td><td>${esc(c.customer)}</td><td><span class="badge bg-warning-subtle text-warning">${esc(c.status)}</span></td><td>${esc(c.created_at)}</td><td>${esc(c.deadline)} <span class="text-muted small">(${esc(c.sla_hours)}h)</span></td><td><span class="badge bg-danger">${esc(c.overdue)}</span></td></tr>`).join('')
+            : `<tr><td colspan="7" class="text-center text-muted py-3">No overdue cases</td></tr>`;
+    }
+
+    function renderFollowUpAlerts(payload) {
+        const counts = payload.counts || {};
+        const items = payload.items || [];
+        const link = document.getElementById('followUpListLink');
+        if (payload.list_url) { link.href = payload.list_url; link.classList.remove('d-none'); }
+        const tiles = [
+            { label: 'Overdue', value: counts.overdue, color: tones.danger, icon: 'las la-exclamation-circle' },
+            { label: 'Due Today', value: counts.due_today, color: tones.warning, icon: 'las la-calendar-day' },
+            { label: 'Total Pending', value: counts.pending, color: tones.primary, icon: 'las la-hourglass-half' },
+        ];
+        document.getElementById('followUpCounts').innerHTML = tiles.map((t) => `<div class="col-md-4"><div class="insight-pill d-flex justify-content-between align-items-center"><div><div class="insight-label">${t.label}</div><div class="metric-value">${num(t.value)}</div></div><span class="metric-icon" style="background:${t.color}1A;color:${t.color};"><i class="${t.icon}"></i></span></div></div>`).join('');
+        document.getElementById('followUpBody').innerHTML = items.length
+            ? items.map((f) => {
+                const badge = f.alert === 'overdue' ? `<span class="badge bg-danger">Overdue ${esc(f.overdue)}</span>` : `<span class="badge bg-warning text-dark">Due Today</span>`;
+                const view = f.url ? `<a href="${esc(f.url)}" class="btn btn-sm btn-light">View</a>` : '';
+                return `<tr><td>${badge}</td><td class="fw-semibold">${esc(f.lead)}</td><td>${esc(f.customer)}</td><td>${esc(f.staff)}</td><td>${esc(f.type)}</td><td>${esc(f.due_at)}</td><td>${esc(f.status)}</td><td class="text-end">${view}</td></tr>`;
+            }).join('')
+            : `<tr><td colspan="8" class="text-center text-muted py-3">No follow-ups due today or overdue</td></tr>`;
+    }
+
     function renderSection(key, payload) {
         document.getElementById(`${key}TimelineLabel`).textContent = payload.timeline_label || 'Timeline';
         document.getElementById(`${key}DistributionLabel`).textContent = payload.distribution_label || 'Distribution';
@@ -316,6 +431,9 @@ window.crmDashboardConfig = {
     function renderDashboard(payload) {
         renderHero(payload);
         renderSummary(payload.summary_cards || []);
+        renderCaseStatus(payload.case_status || []);
+        renderOverdueCases(payload.overdue_cases || {});
+        renderFollowUpAlerts(payload.followup_alerts || {});
         Object.keys(config.sections || {}).forEach((key) => renderSection(key, payload.sections[key] || {}));
     }
 
@@ -340,6 +458,50 @@ window.crmDashboardConfig = {
     document.getElementById('resetCrmDashboardFilters').addEventListener('click', () => { form.reset(); document.querySelectorAll('.section-source-filter').forEach((el) => el.value = ''); document.querySelectorAll('.section-date-filter').forEach((el) => el.value = form.querySelector('[name="date_preset"]').value || 'last_30_days'); refresh().catch(() => showLoading(false)); });
     document.querySelectorAll('.section-source-filter, .section-date-filter').forEach((el) => el.addEventListener('change', () => refresh().catch(() => showLoading(false))));
     renderDashboard(config.initialData || {});
+
+    // ---- Daily / weekly / monthly reports ----
+    let reportPeriod = 'daily';
+    const reportUrl = (format) => `${config.reportEndpoint}?${new URLSearchParams({ period: reportPeriod, date: document.getElementById('reportDate').value, format })}`;
+    const syncReportLinks = () => {
+        document.getElementById('reportPdfBtn').href = reportUrl('pdf');
+        document.getElementById('reportCsvBtn').href = reportUrl('csv');
+    };
+
+    function renderReport(r) {
+        const fmtVal = (v) => Number.isInteger(Number(v)) ? num(v) : Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const change = (c) => `<span class="metric-trend ${c > 0 ? 'up' : (c < 0 ? 'down' : 'neutral')}">${c > 0 ? '+' : ''}${esc(c)}%</span>`;
+        const activity = (r.activity || []).map((a) => `<tr><td>${esc(a.label)}</td><td class="text-end fw-semibold">${fmtVal(a.current)}</td><td class="text-end text-muted">${fmtVal(a.previous)}</td><td class="text-end">${change(a.change)}</td></tr>`).join('');
+        const snapshot = (r.snapshot || []).map((s) => `<div class="col-6 col-md-4 col-xl-2"><div class="insight-pill"><div class="insight-label">${esc(s.label)}</div><div class="insight-value">${num(s.value)}</div></div></div>`).join('');
+        document.getElementById('reportOutput').innerHTML = `
+            <div class="d-flex justify-content-between flex-wrap gap-2 mb-2"><div class="fw-semibold">${esc(r.title)}</div><div class="small text-muted">${esc(r.from)} to ${esc(r.to)} · Generated ${esc(r.generated_at)}</div></div>
+            <div class="table-responsive mb-3"><table class="table table-sm align-middle mb-0"><thead class="table-light"><tr><th>Activity</th><th class="text-end">This period</th><th class="text-end">${esc(r.compare_label)}</th><th class="text-end">Change</th></tr></thead><tbody>${activity}</tbody></table></div>
+            <div class="small text-muted text-uppercase mb-2">Open work right now</div>
+            <div class="row g-2">${snapshot}</div>`;
+    }
+
+    async function generateReport() {
+        showLoading(true);
+        try {
+            const response = await fetch(reportUrl('json'), { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            renderReport(await response.json());
+        } catch (e) {
+            document.getElementById('reportOutput').innerHTML = `<div class="alert alert-danger py-2 mb-0">Could not generate the report (${esc(e.message)}).</div>`;
+        } finally {
+            showLoading(false);
+        }
+    }
+
+    document.querySelectorAll('#reportPeriodGroup [data-period]').forEach((btn) => btn.addEventListener('click', () => {
+        document.querySelectorAll('#reportPeriodGroup [data-period]').forEach((b) => b.classList.toggle('active', b === btn));
+        reportPeriod = btn.dataset.period;
+        syncReportLinks();
+        generateReport();
+    }));
+    document.getElementById('reportDate').addEventListener('change', () => { syncReportLinks(); generateReport(); });
+    document.getElementById('reportGenerateBtn').addEventListener('click', generateReport);
+    syncReportLinks();
+    generateReport();
 })();
 </script>
 @endsection

@@ -71,6 +71,12 @@ class ServiceRequest extends Model
         return $this->belongsTo(Customer::class);
     }
 
+    /** Authorised cancel / close requests raised for this case. */
+    public function closureRequests()
+    {
+        return $this->hasMany(ServiceRequestClosureRequest::class)->latest();
+    }
+
     public function customerAddress()
     {
         return $this->belongsTo(CustomerAddressDetail::class, 'customer_id', 'customer_id');

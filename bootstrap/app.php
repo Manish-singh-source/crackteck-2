@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'customer.auth' => \App\Http\Middleware\AuthenticateCustomer::class,
             'customer.guest' => \App\Http\Middleware\RedirectIfCustomer::class,
             'crm.notifications' => \App\Http\Middleware\RecordCrmNotification::class,
+            'panel.permission' => \App\Http\Middleware\CheckPanelPermission::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

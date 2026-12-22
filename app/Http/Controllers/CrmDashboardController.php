@@ -38,6 +38,38 @@ class CrmDashboardController extends Controller
         ]);
     }
 
+    /**
+     * Daily / weekly / monthly report. format=json (preview), pdf or csv (download).
+     */
+    public function report(Request $request, \App\Services\CrmPeriodReportService $reports)
+    {
+        $data = $request->validate([
+            'period' => ['nullable', 'in:daily,weekly,monthly'],
+            'date' => ['nullable', 'date'],
+            'format' => ['nullable', 'in:json,pdf,csv'],
+        ]);
+
+        $report = $reports->build($data['period'] ?? 'daily', $data['date'] ?? null);
+        $file = 'crm-'.$report['period'].'-report-'.$report['date'];
+
+        return match ($data['format'] ?? 'json') {
+            'pdf' => \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.crm-period-report', ['report' => $report])->download($file.'.pdf'),
+            'csv' => response()->streamDownload(function () use ($reports, $report) {
+                $out = fopen('php://output', 'w');
+                $rows = $reports->csvRows($report);
+                fputcsv($out, [$report['title'], $report['from'].' to '.$report['to']], escape: '');
+                if ($rows) {
+                    fputcsv($out, array_keys($rows[0]), escape: '');
+                    foreach ($rows as $row) {
+                        fputcsv($out, $row, escape: '');
+                    }
+                }
+                fclose($out);
+            }, $file.'.csv', ['Content-Type' => 'text/csv']),
+            default => response()->json($report),
+        };
+    }
+
     private function buildData(array $filters): array
     {
         [$from, $to, $previousFrom, $previousTo] = $this->periods($filters);
@@ -106,8 +138,108 @@ class CrmDashboardController extends Controller
                 ],
             ],
             'summary_cards' => $summary,
+            'case_status' => $this->caseStatus($filters),
+            'overdue_cases' => $this->overdueCases($filters),
+            'followup_alerts' => $this->followUpAlerts($filters),
             'sections' => $sections,
         ];
+    }
+
+    /** Follow-ups that are due today or overdue (pending / rescheduled). */
+    private function followUpAlerts(array $filters): array
+    {
+        if (! $this->hasColumn('follow_ups', 'due_alerted_at')) {
+            return ['counts' => ['overdue' => 0, 'due_today' => 0, 'pending' => 0], 'items' => []];
+        }
+
+        $service = app(\App\Services\FollowUpAlertService::class);
+        $hasView = \Illuminate\Support\Facades\Route::has('follow-up.view-page');
+
+        return [
+            'counts' => $service->counts($filters),
+            'list_url' => \Illuminate\Support\Facades\Route::has('follow-up.index') ? route('follow-up.index') : null,
+            'items' => $service->items($filters, 10)->map(fn ($f) => [
+                'alert' => $f->alert,
+                'lead' => $f->lead_number ?: '#'.$f->lead_id,
+                'customer' => $f->customer_name,
+                'staff' => $f->staff_name,
+                'type' => ucfirst((string) $f->followup_type),
+                'status' => ucfirst((string) $f->status),
+                'due_at' => $f->has_time ? $f->due_at->format('d M Y, h:i A') : $f->due_at->format('d M Y'),
+                'overdue' => $f->overdue_label,
+                'url' => $hasView ? route('follow-up.view-page', $f->id) : null,
+            ])->all(),
+        ];
+    }
+
+    /** Open service cases past their expected timeline (config/service_sla.php). */
+    private function overdueCases(array $filters): array
+    {
+        if (! $this->hasColumn('service_requests', 'overdue_alerted_at')) {
+            return ['count' => 0, 'items' => []];
+        }
+
+        $sla = app(\App\Services\ServiceCaseSlaService::class);
+
+        return [
+            'count' => $sla->overdueCount($filters),
+            'list_url' => $this->cardUrl('service_requests'),
+            'items' => $sla->overdueCases($filters, 10)->map(fn ($c) => [
+                'request_id' => $c->request_id,
+                'service_type' => ucwords(str_replace('_', ' ', (string) $c->service_type)),
+                'customer' => $c->customer_name,
+                'status' => ucwords(str_replace('_', ' ', (string) $c->status)),
+                'created_at' => \Carbon\Carbon::parse($c->created_at)->format('d M Y, h:i A'),
+                'deadline' => $c->deadline->format('d M Y, h:i A'),
+                'sla_hours' => $c->sla_hours,
+                'overdue' => $c->overdue_label,
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * Service request (case) counts grouped into pending / in progress / completed.
+     * Respects the global customer type and request source filters, like the summary cards.
+     */
+    private function caseStatus(array $filters): array
+    {
+        $groups = [
+            'pending' => ['pending', 'engineer_not_approved'],
+            'in_progress' => ['admin_approved', 'assigned_engineer', 'engineer_approved', 'in_transfer', 'transferred', 'in_progress', 'picking', 'picked', 'escalated', 'active'],
+            'completed' => ['completed'],
+        ];
+        $counts = ['pending' => 0, 'in_progress' => 0, 'completed' => 0];
+
+        if ($this->hasTable('service_requests') && $this->hasColumn('service_requests', 'status')) {
+            $rows = $this->table('service_requests')
+                ->leftJoin('customers', 'customers.id', '=', 'service_requests.customer_id')
+                ->when($filters['customer_type'] ?? null, fn ($q, $v) => $q->where('customers.customer_type', $v))
+                ->when($filters['service_request_source'] ?? null, fn ($q, $v) => $q->where('service_requests.request_source', $v))
+                ->selectRaw('service_requests.status, COUNT(*) as total')
+                ->groupBy('service_requests.status')
+                ->pluck('total', 'status');
+
+            foreach ($groups as $group => $statuses) {
+                foreach ($statuses as $status) {
+                    $counts[$group] += (int) ($rows[$status] ?? 0);
+                }
+            }
+        }
+
+        $total = array_sum($counts);
+        $url = $this->cardUrl('service_requests');
+        $meta = [
+            'pending' => ['label' => 'Pending Cases', 'icon' => 'las la-hourglass-half', 'tone' => 'warning'],
+            'in_progress' => ['label' => 'In-Progress Cases', 'icon' => 'las la-spinner', 'tone' => 'info'],
+            'completed' => ['label' => 'Completed Cases', 'icon' => 'las la-check-circle', 'tone' => 'success'],
+        ];
+
+        return array_map(fn ($key) => $meta[$key] + [
+            'key' => $key,
+            'value' => $counts[$key],
+            'share' => $total > 0 ? round($counts[$key] * 100 / $total, 1) : 0,
+            'url' => $url,
+        ], array_keys($counts));
     }
 
     /** List page each summary card opens when clicked. */

@@ -15,6 +15,7 @@ use App\Observers\ServiceRequestProductRequestPartObserver;
 use App\Services\FirebaseStorageService;
 use App\Services\Payments\RazorpayGateway;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
@@ -57,13 +58,19 @@ class AppServiceProvider extends ServiceProvider
         CouponUsage::observe(CouponUsageObserver::class);
 
         Gate::before(function ($user, $ability) {
-            return $user->hasRole('Super Admin') ? true : null;
+            return \App\Support\PanelPermission::isSuperAdmin($user) ? true : null;
         });
 
-        Route::middleware('web')
+        // @canroute('leads.index') ... @endcanroute  -> shows the block only if the staff member may open that route
+        Blade::if('canroute', fn (string ...$routes) => \App\Support\PanelPermission::allowsRoute(...$routes));
+        // @canpanel('Warehouse') ... @endcanpanel -> top-bar panel links
+        Blade::if('canpanel', fn (string $panel) => \App\Support\PanelPermission::allowsPanel($panel));
+
+        // Admin panels: staff login + role permission required
+        Route::middleware(['web', 'auth:staff_web', 'panel.permission'])
             ->group(base_path('routes/e-commerce.php'));
 
-        Route::middleware('web')
+        Route::middleware(['web', 'auth:staff_web', 'panel.permission'])
             ->group(base_path('routes/warehouse.php'));
 
         Route::middleware('web')

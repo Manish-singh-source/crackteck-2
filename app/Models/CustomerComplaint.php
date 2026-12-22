@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class CustomerComplaint extends Model
+{
+    use SoftDeletes;
+
+    public const STATUSES = [
+        'open' => 'Open',
+        'in_progress' => 'In Progress',
+        'on_hold' => 'On Hold',
+        'resolved' => 'Resolved',
+        'closed' => 'Closed',
+        'reopened' => 'Reopened',
+    ];
+
+    public const STATUS_COLORS = [
+        'open' => 'danger', 'in_progress' => 'primary', 'on_hold' => 'secondary',
+        'resolved' => 'success', 'closed' => 'dark', 'reopened' => 'warning',
+    ];
+
+    public const PRIORITIES = ['low' => 'Low', 'medium' => 'Medium', 'high' => 'High', 'critical' => 'Critical'];
+
+    public const PRIORITY_COLORS = ['low' => 'secondary', 'medium' => 'info', 'high' => 'warning', 'critical' => 'danger'];
+
+    public const CATEGORIES = [
+        'product' => 'Product', 'service' => 'Service', 'engineer_behaviour' => 'Engineer Behaviour',
+        'billing' => 'Billing', 'delivery' => 'Delivery', 'other' => 'Other',
+    ];
+
+    public const SOURCES = [
+        'phone' => 'Phone', 'email' => 'Email', 'walk_in' => 'Walk-in', 'app' => 'Mobile App',
+        'website' => 'Website', 'feedback' => 'Customer Feedback', 'other' => 'Other',
+    ];
+
+    /** Statuses that still need work. */
+    public const OPEN_STATUSES = ['open', 'in_progress', 'on_hold', 'reopened'];
+
+    protected $fillable = [
+        'complaint_no', 'customer_id', 'service_request_id', 'feedback_id', 'subject', 'description',
+        'category', 'priority', 'status', 'source', 'assigned_to', 'resolution_details',
+        'resolved_at', 'resolved_by', 'closed_at', 'created_by',
+    ];
+
+    protected function casts(): array
+    {
+        return ['resolved_at' => 'datetime', 'closed_at' => 'datetime'];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $complaint) {
+            $complaint->complaint_no ??= static::nextNumber();
+        });
+    }
+
+    /** CMP-202612-0001 style number, sequential per month. */
+    public static function nextNumber(): string
+    {
+        $prefix = 'CMP-'.now()->format('Ym').'-';
+        $last = static::withTrashed()->where('complaint_no', 'like', $prefix.'%')->orderByDesc('complaint_no')->value('complaint_no');
+        $next = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
+
+        return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function serviceRequest(): BelongsTo
+    {
+        return $this->belongsTo(ServiceRequest::class);
+    }
+
+    public function feedback(): BelongsTo
+    {
+        return $this->belongsTo(Feedback::class);
+    }
+
+    public function assignee(): BelongsTo
+    {
+        return $this->belongsTo(Staff::class, 'assigned_to');
+    }
+
+    public function resolver(): BelongsTo
+    {
+        return $this->belongsTo(Staff::class, 'resolved_by');
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(Staff::class, 'created_by');
+    }
+
+    public function updates(): HasMany
+    {
+        return $this->hasMany(CustomerComplaintUpdate::class)->latest();
+    }
+
+    public function isOpen(): bool
+    {
+        return in_array($this->status, self::OPEN_STATUSES, true);
+    }
+}

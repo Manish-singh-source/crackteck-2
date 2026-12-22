@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Rappasoft\LaravelAuthenticationLog\Models\AuthenticationLog;
+use App\Support\PanelPermission;
 use Spatie\Permission\Models\Role;
 
 class StaffController extends Controller
@@ -25,7 +26,7 @@ class StaffController extends Controller
     //
     public function index()
     {
-        $staffs = Staff::with('role')->get();
+        $staffs = Staff::with('roles')->get();
         $roles = Role::where('name', '!=', 'Customer')->get();
 
         return view('/crm/access-control/staff/index', compact('staffs', 'roles'));
@@ -48,15 +49,17 @@ class StaffController extends Controller
         $validated = $request->validated();
 
         try {
-            \DB::transaction(function () use ($request, $validated) {
+            $createdStaff = null;
+            \DB::transaction(function () use ($request, $validated, &$createdStaff) {
 
                 // 1. Staff (main)
                 $nextNumber = (Staff::max('id') ?? 0) + 1;
                 $staffCode = 'STF' . str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
 
-                $staff = Staff::create([
+                $staff = $createdStaff = Staff::create([
                     'staff_code' => $staffCode,
-                    'staff_role' => $validated['role'],
+                    // same slug format the edit form and the rest of the app use (e.g. "delivery_man")
+                    'staff_role' => str_replace(' ', '_', strtolower($validated['role'])),
                     'first_name' => $validated['first_name'],
                     'last_name' => $validated['last_name'] ?? null,
                     'phone' => $validated['phone'],
@@ -212,6 +215,10 @@ class StaffController extends Controller
             return redirect()->back()
                 ->withInput()
                 ->with('error', 'Error creating staff: ' . $e->getMessage());
+        }
+
+        if ($createdStaff && ($error = $this->syncPanelRole($createdStaff, $request))) {
+            return redirect()->route('staff.index')->with('error', 'Staff created, but access role not set: '.$error);
         }
 
         return redirect()->route('staff.index')->with('success', 'Staff created successfully.');
@@ -544,6 +551,10 @@ class StaffController extends Controller
                 ->withErrors(['error' => 'An error occurred while updating the staff data. Please try again.']);
         }
 
+        if ($error = $this->syncPanelRole($staff, $request)) {
+            return redirect()->back()->withInput()->with('error', $error);
+        }
+
         return redirect()->route('staff.index')
             ->with('success', 'Staff updated successfully.');
     }
@@ -554,15 +565,52 @@ class StaffController extends Controller
             'name' => 'required|string|exists:roles,name',
         ]);
 
-        $users = User::find($id);
+        $staff = Staff::find($id);
 
-        if (! $users) {
-            return redirect()->route('roles.index')->with('error', 'User not found.');
+        if (! $staff) {
+            return redirect()->route('roles.index')->with('error', 'Staff not found.');
         }
 
-        $users->syncRoles($request->name);
+        $request->merge(['panel_role' => $request->name]);
+        if ($error = $this->syncPanelRole($staff, $request)) {
+            return redirect()->back()->with('error', $error);
+        }
 
         return redirect()->route('roles.index')->with('success', 'Role assigned successfully.');
+    }
+
+    /**
+     * Web-panel access role (the Spatie role that carries the permissions).
+     * Only Super Admin, or staff allowed to edit roles, may change it; only Super Admin may hand out Super Admin.
+     * Returns an error message, or null on success / nothing to do.
+     */
+    private function syncPanelRole(Staff $staff, Request $request): ?string
+    {
+        if (! $request->has('panel_role')) {
+            return null;
+        }
+
+        $current = auth('staff_web')->user();
+        $superAdmin = config('panel_permissions.super_admin_role', 'Super Admin');
+        $isSuper = PanelPermission::isSuperAdmin($current);
+
+        if (! $isSuper && ! PanelPermission::allows($current, 'Roles Edit')) {
+            return null; // not allowed to change access roles: keep the existing one
+        }
+
+        $roleName = $request->input('panel_role') ?: null;
+        if ($roleName && ! Role::where('name', $roleName)->where('guard_name', 'web')->exists()) {
+            return 'Selected access role does not exist.';
+        }
+
+        $touchesSuper = $roleName === $superAdmin || $staff->hasRole($superAdmin);
+        if ($touchesSuper && ! $isSuper) {
+            return 'Only a Super Admin can give or remove the Super Admin role.';
+        }
+
+        $staff->syncRoles($roleName ? [$roleName] : []);
+
+        return null;
     }
 
     public function approveTask(Request $request)

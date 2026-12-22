@@ -21,6 +21,8 @@
                     </button>
                 </li>
 
+                @canpanel('E-commerce')
+
                 <li class="px-2 py-1 rounded-lg">
                     <h5 class="mb-0">
                         <a class='tp-link' href="{{ route('e-commerce/index') }}">
@@ -30,6 +32,10 @@
                         </a>
                     </h5>
                 </li>
+
+                @endcanpanel
+
+                @canpanel('CRM')
 
                 <li class="px-2 py-1 rounded-lg">
                     <h5 class="mb-0">
@@ -41,6 +47,10 @@
                     </h5>
                 </li>
 
+                @endcanpanel
+
+                @canpanel('Warehouse')
+
                 <li class="px-2 py-1 rounded-lg">
                     <h5 class="mb-0">
                         <a class='tp-link' href="{{ route('warehouse/index') }}">
@@ -50,6 +60,8 @@
                         </a>
                     </h5>
                 </li>
+
+                @endcanpanel
             </ul>
 
             <ul class="list-unstyled topnav-menu mb-0 d-flex align-items-center">

@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Support\PanelPermission;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Blocks a web-panel route unless the logged-in staff member's role has the
+ * permission mapped to it in config/panel_permissions.php.
+ */
+class CheckPanelPermission
+{
+    private const DASHBOARDS = [
+        'crm/index' => 'CRM',
+        'warehouse/index' => 'Warehouse',
+        'e-commerce/index' => 'E-commerce',
+    ];
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $user = Auth::guard('staff_web')->user();
+        $routeName = $request->route()?->getName();
+
+        if (! $user || ! $routeName) {
+            return $next($request);
+        }
+
+        $permission = PanelPermission::forRoute($routeName, $request->method());
+
+        if (PanelPermission::allows($user, $permission)) {
+            return $next($request);
+        }
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => false,
+                'message' => "You do not have permission to do this ({$permission}).",
+            ], 403);
+        }
+
+        // Landed on a dashboard they can't see (e.g. straight after login): send them to the first
+        // page they can open, in the same panel if possible.
+        if ($request->isMethod('GET') && isset(self::DASHBOARDS[$routeName])) {
+            $panels = array_unique([self::DASHBOARDS[$routeName], 'CRM', 'Warehouse', 'E-commerce']);
+            foreach ($panels as $panel) {
+                $dashboard = array_search($panel, self::DASHBOARDS, true);
+                if ($dashboard !== $routeName && PanelPermission::allowsRoute($dashboard)) {
+                    return redirect()->route($dashboard);
+                }
+                if ($landing = PanelPermission::firstAllowedRoute($panel)) {
+                    return redirect()->route($landing);
+                }
+            }
+        }
+
+        return response()->view('errors.403', ['permission' => $permission], 403);
+    }
+}

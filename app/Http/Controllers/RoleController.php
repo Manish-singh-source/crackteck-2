@@ -3,13 +3,12 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 class RoleController extends Controller
 {
-    //
     public function index()
     {
         $roles = Role::all();
@@ -26,30 +25,21 @@ class RoleController extends Controller
 
     public function store(Request $request)
     {
-
-        $validator = Validator::make($request->all(), [
-            'name' => 'required|min:3',
+        $request->validate([
+            'name' => ['required', 'min:3', Rule::unique('roles', 'name')->where('guard_name', 'web')],
+            'permission' => ['nullable', 'array'],
+            'permission.*' => ['string', Rule::exists('permissions', 'name')->where('guard_name', 'web')],
         ]);
 
-        if ($validator->fails()) {
-            return back()->withErrors($validator)->withInput();
-        }
+        $role = Role::create(['name' => $request->name, 'guard_name' => 'web']);
+        $role->syncPermissions($request->input('permission', []));
 
-        $role = Role::create(['name' => $request->name]);
-
-        $role->syncPermissions($request->permission);
-
-        if (! $role) {
-            return back()->with('error', 'Something went wrong.');
-        }
-
-        return redirect()->route('roles.index')->with('success', 'Role Store successfully.');
+        return redirect()->route('roles.index')->with('success', 'Role created successfully.');
     }
 
     public function edit($id)
     {
-        $roles = Role::find($id);
-        // dd($roles->permissions);
+        $roles = Role::with('permissions')->findOrFail($id);
         $permissions = Permission::all();
 
         return view('/crm/access-control/roles/edit', compact('roles', 'permissions'));
@@ -57,31 +47,38 @@ class RoleController extends Controller
 
     public function update(Request $request, $id)
     {
-        $validator = Validator::make($request->all(), [
-            'name' => 'required|min:3',
+        $role = Role::findOrFail($id);
+
+        $request->validate([
+            'name' => ['required', 'min:3', Rule::unique('roles', 'name')->where('guard_name', 'web')->ignore($role->id)],
+            'permission' => ['nullable', 'array'],
+            'permission.*' => ['string', Rule::exists('permissions', 'name')->where('guard_name', 'web')],
         ]);
 
-        if ($validator->fails()) {
-            return back()->withErrors($validator)->withInput();
-        }
+        // Super Admin is referenced by name in code: keep its name.
+        $name = $this->isSuperAdmin($role) ? $role->name : $request->name;
 
-        $role = Role::find($id);
-        $role->update(['name' => $request->name]);
+        $role->update(['name' => $name]);
+        $role->syncPermissions($request->input('permission', []));
 
-        $role->syncPermissions($request->permission);
-
-        if (! $role) {
-            return back()->with('error', 'Something went wrong.');
-        }
-
-        return redirect()->route('roles.index')->with('success', 'Role Update successfully.');
+        return redirect()->route('roles.index')->with('success', 'Role updated successfully.');
     }
 
     public function delete($id)
     {
         $role = Role::findOrFail($id);
+
+        if ($this->isSuperAdmin($role)) {
+            return redirect()->route('roles.index')->with('error', 'The Super Admin role cannot be deleted.');
+        }
+
         $role->delete();
 
         return redirect()->route('roles.index')->with('success', 'Role deleted successfully.');
+    }
+
+    private function isSuperAdmin(Role $role): bool
+    {
+        return $role->name === config('panel_permissions.super_admin_role', 'Super Admin');
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Staff;
+use App\Services\StaffAttendanceService;
 use Illuminate\Http\Request;
 use Rappasoft\LaravelAuthenticationLog\Models\AuthenticationLog;
 
@@ -70,6 +71,13 @@ class AttendanceController extends Controller
         $authLog->login_successful = true;
         $authLog->save();
 
+        // Also record in the daily attendance register (CRM web panel). Never break the app response.
+        try {
+            app(StaffAttendanceService::class)->checkIn($user);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         // // Login the user via JWT
         // $token = auth('staff')->login($user);
 
@@ -103,6 +111,12 @@ class AttendanceController extends Controller
         // Update logout_at
         $authLog->logout_at = now();
         $authLog->save();
+
+        try {
+            app(StaffAttendanceService::class)->checkOut($user);
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         // Calculate working hours
         $loginTime = strtotime($authLog->login_at);

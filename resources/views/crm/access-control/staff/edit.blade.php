@@ -78,6 +78,7 @@
                                                     'model' => $staff,
                                                 ])
                                             </div>
+                                            @include('crm.access-control.staff.partials.panel-role', ['staff' => $staff])
                                         </div>
 
                                     </div>

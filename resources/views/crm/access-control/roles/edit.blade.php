@@ -37,38 +37,15 @@
                                         Permissions
                                     </h5>
 
-                                    <div class="row g-3">
-                                        <div class="col-12">
-                                            <div class="border rounded p-3">
-                                                {{-- <div class="d-flex align-items-center justify-content-between mb-3">
-                                                    <h6 class="mb-0">
-                                                        Admin
-                                                    </h6>
-                                                </div> --}}
-
-                                                <div class="row g-3">
-                                                    @foreach ($permissions as $permission)
-                                                        <div class="col-md-2">
-                                                            <div class="d-flex align-items-center justify-content-between gap-3 form-control p-2">
-                                                                <label class="mb-0">
-                                                                    {{ $permission->name }}
-                                                                </label>
-                                                                <div class="form-check form-switch">
-                                                                    <input type="checkbox" 
-                                                                        value="{{ $permission->name }}"
-                                                                        name="permission[admin][{{ $permission->name }}]"
-                                                                        class="form-check-input"
-                                                                        id="admin_{{ $permission->name }}"
-                                                                        @if($roles->hasPermissionTo($permission->name)) checked @endif>
-                                                                    <label class="form-check-label" for="admin_{{ $permission->name }}"></label>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    @endforeach
-                                                </div>
-                                            </div>
+                                    @if ($roles->name === config('panel_permissions.super_admin_role', 'Super Admin'))
+                                        <div class="alert alert-info">
+                                            <strong>Super Admin</strong> always has every permission. The ticks below are ignored.
                                         </div>
-                                    </div>
+                                    @endif
+                                    @include('crm.access-control.roles.partials.permission-matrix', [
+                                        'permissions' => $permissions,
+                                        'assigned' => old('permission', $roles->permissions->pluck('name')->all()),
+                                    ])
                                 </div>
 
                                 <div class="mt-3">

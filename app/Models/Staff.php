@@ -10,11 +10,18 @@ use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\CausesActivity;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\Traits\HasRoles;
 use Tymon\JWTAuth\Contracts\JWTSubject;
 
 class Staff extends Authenticatable implements JWTSubject
 {
-    use AuthenticationLoggable, HasFactory, Notifiable, LogsActivity, CausesActivity;
+    use AuthenticationLoggable, HasFactory, HasRoles, Notifiable, LogsActivity, CausesActivity;
+
+    /**
+     * Web-panel access roles (Spatie) share the "web" guard with the Roles / Permission screens.
+     * This is separate from `staff_role`, which is the job type (engineer, delivery_man, ...).
+     */
+    protected $guard_name = 'web';
 
     protected $fillable = [
         'staff_code',

@@ -141,7 +141,7 @@ Route::get('/demo/firebase-messaging-sw.js', function () {
         ->header('Service-Worker-Allowed', '/demo/');
 });
 
-Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->group(function () {
+Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.notifications'])->group(function () {
 
     Route::prefix('/crm/notifications')->controller(\App\Http\Controllers\CrmNotificationController::class)->group(function () {
         Route::get('/', 'index')->name('crm.notifications.index');
@@ -173,6 +173,7 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
     // Index Page
     Route::get('/crm/index', [CrmDashboardController::class, 'index'])->name('crm/index');
     Route::get('/crm/dashboard-data', [CrmDashboardController::class, 'data'])->name('crm.dashboard.data');
+    Route::get('/crm/dashboard-report', [CrmDashboardController::class, 'report'])->name('crm.dashboard.report');
 
     // ------------------------------------------------------------ Access Control ( Staff Page) -------------------------------------------------------------
 
@@ -190,6 +191,45 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'crm.notifications'])->gro
 
             Route::put('/assign-role-to-staff/{id}', 'assignRole')->name('assign.role');
             Route::post('/approve-task', 'approveTask')->name('staff.approve.task');
+        });
+
+        // ------------------------------------------------------------ Access Control ( Staff Attendance ) -------------------------------------------------------------
+        Route::controller(\App\Http\Controllers\StaffAttendanceController::class)->group(function () {
+            Route::get('/attendance', 'index')->name('attendance.index');
+            Route::post('/attendance', 'store')->name('attendance.store');
+            Route::post('/attendance/bulk', 'bulk')->name('attendance.bulk');
+            Route::delete('/attendance/{attendance}', 'destroy')->name('attendance.destroy');
+            Route::get('/attendance-report', 'report')->name('attendance.report');
+        });
+
+        // ------------------------------------------------------------ Customer Management ( Complaints & Feedback ) -------------------------------------------------------------
+        Route::controller(\App\Http\Controllers\CustomerComplaintController::class)->group(function () {
+            Route::get('/complaints', 'index')->name('complaints.index');
+            Route::get('/complaints/create', 'create')->name('complaints.create');
+            Route::post('/complaints', 'store')->name('complaints.store');
+            Route::get('/complaints/customer-services/{customer}', 'customerServices')->name('complaints.customer-services');
+            Route::get('/complaints/{complaint}', 'show')->name('complaints.show');
+            Route::get('/complaints/{complaint}/edit', 'edit')->name('complaints.edit');
+            Route::put('/complaints/{complaint}', 'update')->name('complaints.update');
+            Route::post('/complaints/{complaint}/progress', 'progress')->name('complaints.progress');
+            Route::delete('/complaints/{complaint}', 'destroy')->name('complaints.destroy');
+        });
+
+        // ------------------------------------------------------------ Service Requests ( Cancel / Close with authorisation ) -------------------------------------------------------------
+        Route::controller(\App\Http\Controllers\CaseClosureController::class)->group(function () {
+            Route::get('/case-closure', 'index')->name('case-closure.index');
+            Route::post('/case-closure', 'store')->name('case-closure.store');
+            Route::post('/case-closure/{closure}/approve', 'approve')->name('case-closure.approve');
+            Route::post('/case-closure/{closure}/reject', 'reject')->name('case-closure.reject');
+            Route::post('/case-closure/{closure}/withdraw', 'withdraw')->name('case-closure.withdraw');
+            Route::post('/case-closure/{closure}/reopen', 'reopen')->name('case-closure.reopen');
+        });
+
+        Route::controller(\App\Http\Controllers\CustomerFeedbackController::class)->group(function () {
+            Route::get('/customer-feedback', 'index')->name('customer-feedback.index');
+            Route::post('/customer-feedback', 'store')->name('customer-feedback.store');
+            Route::post('/customer-feedback/{feedback}/review', 'review')->name('customer-feedback.review');
+            Route::delete('/customer-feedback/{feedback}', 'destroy')->name('customer-feedback.destroy');
         });
 
         // ------------------------------------------------------------ Access Control ( Roles Page) -------------------------------------------------------------

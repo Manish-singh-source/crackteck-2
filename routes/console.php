@@ -13,6 +13,17 @@ Schedule::command('razorpay:reconcile-payments')->everyTenMinutes();
 // Send warranty expiry notifications daily at 9 AM
 Schedule::command('warranty:alert')->dailyAt('09:00');
 
+// Alert CRM staff about service cases that exceeded their expected timeline (config/service_sla.php)
+Schedule::command('service:overdue-alert')->hourly()->withoutOverlapping();
+
+// Alert sales person + CRM staff about follow-ups that are due today or overdue
+Schedule::command('followup:due-alert')->everyFifteenMinutes()->withoutOverlapping();
+
+// Automatic CRM reports (config/crm_reports.php): yesterday, last week, last month
+Schedule::command('crm:report daily')->dailyAt('08:00');
+Schedule::command('crm:report weekly')->weeklyOn(1, '08:30');   // Monday
+Schedule::command('crm:report monthly')->monthlyOn(1, '09:00'); // 1st of the month
+
 // Shared hosting does not provide a persistent Supervisor worker. This short-lived
 // worker is invoked by the once-per-minute scheduler cron and drains the database
 // queue without keeping the cron process alive indefinitely.

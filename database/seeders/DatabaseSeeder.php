@@ -16,11 +16,17 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
 
-        Staff::create([
-            'name' => 'Support',
-            'email' => 'support@technofra.com',
-            'password' => '123456',
-        ]);
+        Staff::firstOrCreate(
+            ['email' => 'support@technofra.com'],
+            [
+                'staff_code' => 'STF0001',
+                'staff_role' => 'admin',
+                'first_name' => 'Support',
+                'last_name' => 'Admin',
+                'phone' => '9999999999',
+                'password' => '123456',
+            ]
+        );
 
         // Create roles idempotently
         Role::firstOrCreate(['name' => 'Engineer']);
@@ -31,6 +37,7 @@ class DatabaseSeeder extends Seeder
         Role::firstOrCreate(['name' => 'Warehouse Manager']);
 
         $this->call([
+            PermissionSeeder::class,
             // StaffSeeder::class,
             // StaffAddressSeeder::class,
             // StaffAadharDetailSeeder::class,

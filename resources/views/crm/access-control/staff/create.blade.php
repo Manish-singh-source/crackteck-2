@@ -69,6 +69,7 @@
                                                     'required' => true,
                                                 ])
                                             </div>
+                                            @include('crm.access-control.staff.partials.panel-role', ['staff' => null])
                                         </div>
                                     </div>
                                 </div>

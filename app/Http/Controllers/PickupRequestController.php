@@ -662,24 +662,87 @@ class PickupRequestController extends Controller
     /**
      * Web-based index method (existing)
      */
+    /**
+     * Pickup tracking board: every pickup grouped by workflow stage, with time spent in the
+     * current stage, a "stuck" flag, and quick actions that call the existing pickup endpoints.
+     */
     public function index()
     {
-        $status = request()->get('status', 'all');
+        $stages = self::stages();
+        $stage = request()->input('stage', request()->input('status', 'active')); // "status" kept for old links
+        $search = trim((string) request()->input('search'));
+        $stuckOnly = request()->boolean('stuck');
+        $stuckHours = (int) config('service_sla.pickup_stuck_hours', 24);
 
-        $query = ServiceRequestProductPickup::with([
+        $all = ServiceRequestProductPickup::with([
             'serviceRequestProduct',
-            'serviceRequest',
+            'serviceRequest.customer',
             'assignedPerson',
             'assignedEngineer.engineer',
-        ])->whereHas('serviceRequest');
+        ])->whereHas('serviceRequest')->orderBy('created_at', 'desc')->get();
 
-        if ($status !== 'all') {
-            $query->where('status', $status);
-        }
+        // Stage, time in stage and stuck flag for each pickup.
+        $all->each(function ($p) use ($stages, $stuckHours) {
+            $meta = $stages[$p->status] ?? ['label' => ucfirst((string) $p->status), 'field' => 'updated_at', 'open' => false, 'action' => null];
+            $since = $p->{$meta['field']} ?? $p->updated_at ?? $p->created_at;
+            $p->stage_since = $since ? \Carbon\Carbon::parse($since) : null;
+            $p->stage_hours = $p->stage_since ? (int) $p->stage_since->diffInHours(now()) : 0;
+            $p->is_open = $meta['open'];
+            $p->is_stuck = $meta['open'] && $p->stage_hours >= $stuckHours;
+            $p->next_action = $meta['action'];
+        });
 
-        $pickups = $query->orderBy('created_at', 'desc')->get();
+        $counts = $all->countBy('status');
+        $summary = [
+            'active' => $all->where('is_open', true)->count(),
+            'needs_action' => $all->whereNotNull('next_action')->count(),
+            'stuck' => $all->where('is_stuck', true)->count(),
+        ];
 
-        return view('/crm/pickup-requests/index', compact('pickups'));
+        $pickups = $all
+            ->when($stage === 'active', fn ($c) => $c->where('is_open', true))
+            ->when($stage === 'needs_action', fn ($c) => $c->whereNotNull('next_action'))
+            ->when(isset($stages[$stage]), fn ($c) => $c->where('status', $stage))
+            ->when($stuckOnly, fn ($c) => $c->where('is_stuck', true))
+            ->when($search !== '', fn ($c) => $c->filter(function ($p) use ($search) {
+                $hay = strtolower(implode(' ', [
+                    $p->serviceRequest->request_id ?? '',
+                    $p->serviceRequest->customer->first_name ?? '', $p->serviceRequest->customer->last_name ?? '',
+                    $p->serviceRequest->customer->phone ?? '',
+                    $p->serviceRequestProduct->name ?? '', $p->serviceRequestProduct->model_no ?? '',
+                    $p->assignedPerson->first_name ?? '', $p->assignedPerson->last_name ?? '',
+                ]));
+
+                return str_contains($hay, strtolower($search));
+            }))
+            ->values();
+
+        $people = Staff::whereIn('staff_role', ['delivery_man', 'engineer'])
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', 'active'))
+            ->orderBy('first_name')->get(['id', 'first_name', 'last_name', 'staff_role']);
+
+        return view('/crm/pickup-requests/index', compact('pickups', 'stages', 'stage', 'counts', 'summary', 'search', 'stuckOnly', 'stuckHours', 'people'));
+    }
+
+    /**
+     * Pickup workflow stages: label, the timestamp column set when the stage starts,
+     * whether the pickup is still in progress, and the admin action it is waiting for (if any).
+     */
+    public static function stages(): array
+    {
+        return [
+            'pending' => ['label' => 'Awaiting Admin Approval', 'field' => 'created_at', 'open' => true, 'action' => 'approve', 'color' => 'warning'],
+            'admin_approved' => ['label' => 'Awaiting Customer Approval', 'field' => 'admin_approved_at', 'open' => true, 'action' => null, 'color' => 'info'],
+            'customer_rejected' => ['label' => 'Customer Rejected', 'field' => 'customer_rejected_at', 'open' => true, 'action' => 'review', 'color' => 'danger'],
+            'customer_approved' => ['label' => 'Ready to Assign', 'field' => 'customer_approved_at', 'open' => true, 'action' => 'assign', 'color' => 'primary'],
+            'assigned' => ['label' => 'Assigned, Awaiting Pickup', 'field' => 'assigned_at', 'open' => true, 'action' => null, 'color' => 'info'],
+            'approved' => ['label' => 'Approved by Pickup Person', 'field' => 'approved_at', 'open' => true, 'action' => null, 'color' => 'info'],
+            'picked' => ['label' => 'Picked, In Transit', 'field' => 'picked_at', 'open' => true, 'action' => 'receive', 'color' => 'primary'],
+            'received' => ['label' => 'Received at Service Centre', 'field' => 'received_at', 'open' => false, 'action' => null, 'color' => 'success'],
+            'returned' => ['label' => 'Returned', 'field' => 'returned_at', 'open' => false, 'action' => null, 'color' => 'secondary'],
+            'completed' => ['label' => 'Completed', 'field' => 'updated_at', 'open' => false, 'action' => null, 'color' => 'success'],
+            'cancelled' => ['label' => 'Cancelled', 'field' => 'cancelled_at', 'open' => false, 'action' => null, 'color' => 'danger'],
+        ];
     }
 
     /**

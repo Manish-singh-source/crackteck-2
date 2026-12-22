@@ -45,6 +45,7 @@
                                                             <tr>
                                                                 <th class="text-nowrap">Staff Code</th>
                                                                 <th class="text-nowrap">Role</th>
+                                                                <th class="text-nowrap">Panel Access</th>
                                                                 <th class="text-nowrap">Name</th>
                                                                 <th class="text-nowrap">Phone</th>
                                                                 <th class="text-nowrap">Email</th>
@@ -59,6 +60,10 @@
                                                                     <td>{{ $staff->staff_code }}</td>
                                                                     <td>
                                                                         {{ $staff->staff_role ? ucwords(str_replace('_', ' ', $staff->staff_role)) : 'N/A'}}
+                                                                    </td>
+                                                                    <td>
+                                                                        @php $accessRole = $staff->roles->first()?->name; @endphp
+                                                                        <span class="badge {{ $accessRole ? 'bg-primary-subtle text-primary' : 'bg-secondary-subtle text-secondary' }}">{{ $accessRole ?? 'No access' }}</span>
                                                                     </td>
                                                                     <td>{{ $staff->first_name }} {{ $staff->last_name }}
                                                                     </td>

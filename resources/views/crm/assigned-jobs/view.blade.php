@@ -185,6 +185,10 @@
     </div>
 
 
+    <div class="container-fluid">
+        @include('crm.assigned-jobs.partials.notes')
+    </div>
+
     <script>
         const assignmentId = 1;
         let workflowStatus = {

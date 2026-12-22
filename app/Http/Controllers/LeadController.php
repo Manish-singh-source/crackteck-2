@@ -202,6 +202,12 @@ class LeadController extends Controller
             return response()->json(['success' => true, 'message' => 'Lead status updated successfully.']);
         }
 
+        if ($request->input('redirect_to') === 'index') {
+            return redirect()->route('leads.index', array_filter([
+                'status' => $request->input('status_filter'),
+            ]))->with('success', 'Lead status updated successfully.');
+        }
+
         return redirect()->route('leads.view', $lead->id)->with('success', 'Lead status updated successfully.');
     }
 

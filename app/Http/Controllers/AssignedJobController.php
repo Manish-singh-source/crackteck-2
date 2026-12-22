@@ -17,10 +17,70 @@ use Illuminate\Support\Facades\Validator;
 class AssignedJobController extends Controller
 {
     //
-    public function index()
+    /** Job statuses grouped for pending-issue tracking. */
+    private const GROUPS = [
+        'pending' => ['pending', 'assigned_remote_support', 'in_progress', 'escalated', 'unresolved'],
+        'escalated' => ['escalated'],
+        'unresolved' => ['unresolved'],
+        'resolved' => ['resolved'],
+    ];
+
+    public function index(Request $request)
     {
-        $jobs = RemoteSupportJob::with('serviceRequest.customer', 'engineer')->get();
-        return view('/crm/assigned-jobs/index', compact('jobs'));
+        $filter = array_key_exists($request->query('filter'), self::GROUPS) ? $request->query('filter') : null;
+
+        $jobs = RemoteSupportJob::with('serviceRequest.customer', 'engineer')
+            ->when($filter, fn ($query) => $query->whereIn('status', self::GROUPS[$filter]))
+            ->orderBy('assigned_at')
+            ->get();
+
+        $byStatus = RemoteSupportJob::query()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+        $counts = collect(self::GROUPS)->map(fn ($statuses) => (int) $byStatus->only($statuses)->sum());
+        $total = (int) $byStatus->sum();
+
+        return view('/crm/assigned-jobs/index', compact('jobs', 'filter', 'counts', 'total'));
+    }
+
+    /** Append a dated follow-up note to a remote support job. */
+    public function addNote(Request $request, $id)
+    {
+        $data = $request->validate(['note' => 'required|string|max:2000']);
+        $job = RemoteSupportJob::findOrFail($id);
+        $author = auth('staff_web')->user();
+        $name = $author ? trim("{$author->first_name} {$author->last_name}") : 'Staff';
+
+        $job->notes = trim($job->notes."\n".'['.now()->format('d M Y, h:i A')." - {$name}] ".$data['note']);
+        $job->save();
+
+        return redirect()->back()->with('success', 'Note added.');
+    }
+
+    /** Job status that reflects every product diagnosed under it. */
+    private function jobStatus(RemoteSupportJob $job): string
+    {
+        $statuses = RemoteSupportDiagnosis::where('remote_support_job_id', $job->id)->pluck('status', 'service_request_product_id');
+
+        if ($statuses->contains('escalated')) {
+            return 'escalated';
+        }
+
+        if ($statuses->contains('unresolved')) {
+            return 'unresolved';
+        }
+
+        $allResolved = ServiceRequestProduct::where('service_requests_id', $job->service_request_id)
+            ->pluck('id')
+            ->every(fn ($productId) => ($statuses[$productId] ?? null) === 'resolved');
+
+        return $allResolved ? 'resolved' : 'in_progress';
+    }
+
+    /** The diagnosis of one product under one job. */
+    private function diagnosisFor($jobId, $productId): RemoteSupportDiagnosis
+    {
+        return RemoteSupportDiagnosis::where('remote_support_job_id', $jobId)
+            ->where('service_request_product_id', $productId)
+            ->firstOrFail();
     }
 
     public function view($id)
@@ -32,17 +92,24 @@ class AssignedJobController extends Controller
     public function diagnose($id, $remote_support_id)
     {
         $serviceRequestProduct = ServiceRequestProduct::with('productDiagnose', 'remoteSupportDiagnose')->findOrFail($id);
-        $remoteSupportJob = RemoteSupportJob::with('diagnosis')->findOrFail($remote_support_id);
-        
+        $remoteSupportJob = RemoteSupportJob::findOrFail($remote_support_id);
+
+        // Each product has its own diagnosis within the job
+        $diagnosis = RemoteSupportDiagnosis::where('remote_support_job_id', $remote_support_id)
+            ->where('service_request_product_id', $id)
+            ->first();
+        $remoteSupportJob->setRelation('diagnosis', $diagnosis);
+        $serviceRequestProduct->setRelation('remoteSupportDiagnose', $diagnosis);
         return view('/crm/assigned-jobs/diagnose', compact('serviceRequestProduct', 'remote_support_id', 'remoteSupportJob'));
     }
 
     public function startDiagnose(Request $request, $id, $step, $remote_support_id)
     {
         if ($step == '1') {
-            $remoteSupportDiagnose = RemoteSupportDiagnosis::create([
+            $remoteSupportDiagnose = RemoteSupportDiagnosis::updateOrCreate([
                 'remote_support_job_id' => $remote_support_id,
                 'service_request_product_id' => $id,
+            ], [
                 'client_connected_via' => $request->client_connected,
                 'client_confirmation' => $request->client_confirmation,
                 'remote_tool' => $request->remote_tool,
@@ -73,8 +140,8 @@ class AssignedJobController extends Controller
             }
             return redirect()->back()->with('error', 'Failed to start diagnosis.');
         } else if ($step == '2') {
-            $remoteSupportDiagnose = RemoteSupportDiagnosis::where('remote_support_job_id', $remote_support_id)->first();
-            $remoteSupportDiagnose->diagnosis_list = $request->diagnosis_list;
+            $remoteSupportDiagnose = $this->diagnosisFor($remote_support_id, $id);
+            $remoteSupportDiagnose->diagnosis_list = json_encode($request->input('diagnosis_list', []));
             $remoteSupportDiagnose->diagnosis_notes = $request->diagnosis_notes;
             $remoteSupportDiagnose->save();
 
@@ -83,7 +150,7 @@ class AssignedJobController extends Controller
             }
             return redirect()->back()->with('error', 'Failed to start diagnosis.');
         } else if ($step == '3') {
-            $remoteSupportDiagnose = RemoteSupportDiagnosis::where('remote_support_job_id', $remote_support_id)->first();
+            $remoteSupportDiagnose = $this->diagnosisFor($remote_support_id, $id);
             $remoteSupportDiagnose->fix_description = $request->fix_description;
             $remoteSupportDiagnose->before_screenshots = FileUpload::fileUpload($request->before_screenshot, 'assignment-workflows/screenshots');
             $remoteSupportDiagnose->after_screenshots = FileUpload::fileUpload($request->after_screenshot, 'assignment-workflows/screenshots');
@@ -98,11 +165,11 @@ class AssignedJobController extends Controller
             $data = $request->validate([
                 'time_spent' => 'required|string|max:20',
                 'result' => 'required|in:resolved,unresolved',
-                'client_feedback' => 'required|string',
+                'client_feedback' => 'required|string|max:255',
             ]);
 
             $result = $data['result'];
-            $remoteSupportDiagnose = RemoteSupportDiagnosis::where('remote_support_job_id', $remote_support_id)->firstOrFail();
+            $remoteSupportDiagnose = $this->diagnosisFor($remote_support_id, $id);
             $remoteSupportDiagnose->time_spent = $data['time_spent'];
             $remoteSupportDiagnose->client_feedback = $data['client_feedback'];
             $remoteSupportDiagnose->status = $result;
@@ -111,18 +178,20 @@ class AssignedJobController extends Controller
             $remoteSupportJob = RemoteSupportJob::findOrFail($remote_support_id);
             $remoteSupportJob->time_spent = $data['time_spent'];
             $remoteSupportJob->client_feedback = $data['client_feedback'];
-            $remoteSupportJob->status = $result;
-            $remoteSupportJob->save();
-
-            $serviceRequestProduct = ServiceRequestProduct::with('serviceRequest')->findOrFail($id);
-            $serviceRequestProduct->status = 'diagnosis_completed';
+            $serviceRequestProduct = ServiceRequestProduct::findOrFail($id);
+            $serviceRequestProduct->status = $result === 'resolved' ? 'diagnosis_completed' : 'on_hold';
             $serviceRequestProduct->save();
 
+            $remoteSupportJob->status = $this->jobStatus($remoteSupportJob);
+            $remoteSupportJob->save();
+
+            // The case is complete only when every product on it has been completed
             $serviceRequest = ServiceRequest::findOrFail($serviceRequestProduct->service_requests_id);
-            $serviceRequest->status = 'completed';
+            $allDone = $serviceRequest->products()->get()->every(fn ($product) => $product->status === 'diagnosis_completed');
+            $serviceRequest->status = $allDone ? 'completed' : 'in_progress';
             $serviceRequest->save();
 
-            if ($serviceRequest->service_type == 'amc') {
+            if ($allDone && $serviceRequest->service_type == 'amc') {
                 $amcScheduleMeeting = AmcScheduleMeeting::where('id', $remoteSupportJob->amc_schedule_meeting_id)->first();
                 if ($amcScheduleMeeting) {
                     $amcScheduleMeeting->status = 'completed';
@@ -135,7 +204,7 @@ class AssignedJobController extends Controller
             }
             return redirect()->back()->with('error', 'Failed to start diagnosis.');
         } else if ($step == '5') {
-            $remoteSupportDiagnose = RemoteSupportDiagnosis::where('remote_support_job_id', $remote_support_id)->first();
+            $remoteSupportDiagnose = $this->diagnosisFor($remote_support_id, $id);
             $remoteSupportDiagnose->reason_for_escalation = $request->reason_for_escalation;
             $remoteSupportDiagnose->escalation_notes = $request->escalation_notes;
             $remoteSupportDiagnose->status = 'escalated';
@@ -143,6 +212,7 @@ class AssignedJobController extends Controller
 
             $remoteSupportJob = RemoteSupportJob::findOrFail($remote_support_id);
             $remoteSupportJob->status = 'escalated';
+            $remoteSupportJob->escalate_at = now();
             $remoteSupportJob->save();
 
             if ($remoteSupportDiagnose) {

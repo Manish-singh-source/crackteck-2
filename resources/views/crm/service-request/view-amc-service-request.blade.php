@@ -62,6 +62,12 @@
 
     <div class="content">
         <div class="container-fluid">
+
+            <div class="d-flex justify-content-end pt-3">
+                <a href="{{ route('service-request.job-sheet', $request->id) }}" class="btn btn-primary btn-sm">
+                    <i class="mdi mdi-file-document-outline"></i> Job Sheet
+                </a>
+            </div>
             <div class="row py-3">
                 <div class="py-3 d-flex align-items-sm-center flex-sm-row flex-column">
                     <div class="flex-grow-1">
@@ -1514,6 +1520,8 @@
                             </div>
                         </div>
                     @endif
+
+                    @include('crm.service-request.partials.case-history')
 
                     <!-- Previous Assignments History -->
                     @if ($request->inactiveAssignments && $request->inactiveAssignments->count() > 0)

@@ -409,7 +409,7 @@ class SalesInvoicingController extends Controller
         $after = $before + $delta;
         abort_if($after < 0, 422, "Insufficient stock for {$product->product_name}.");
         $product->stock_quantity = $after;
-        $product->stock_status = $after <= 0 ? 'out_of_stock' : ($after <= 10 ? 'low_stock' : 'in_stock');
+        $product->stock_status = Product::stockStatusFor($after);
         $product->save();
         StockMovement::create([
             'product_id' => $product->id,

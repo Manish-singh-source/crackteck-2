@@ -147,9 +147,29 @@ class CustomerController extends Controller
 
     public function view($id)
     {
-        $customer = Customer::with(['branches'])->find($id);
+        $customer = Customer::with(['branches'])->findOrFail($id);
 
-        return view('/crm/customer/view', compact('customer'));
+        return view('/crm/customer/view', compact('customer') + $this->history($customer));
+    }
+
+    /** Order, service and AMC history shown on the customer view pages, newest first. */
+    private function history(Customer $customer): array
+    {
+        return [
+            'callLogs' => $customer->callLogs()->latest('called_at')->get(),
+            'orders' => $customer->orders()
+                ->whereNull('deleted_at')
+                ->with(['orderItems', 'orderPayments', 'payments'])
+                ->latest()->latest('id')->get(),
+            'serviceRequests' => $customer->serviceRequests()
+                ->whereNull('deleted_at')
+                ->with('products')
+                ->latest()->latest('id')->get(),
+            'amcs' => $customer->amcs()
+                ->whereNull('deleted_at')
+                ->with(['amcPlan', 'amcProducts', 'amcScheduleMeetings'])
+                ->latest()->latest('id')->get(),
+        ];
     }
 
     public function edit($id)
@@ -353,10 +373,10 @@ class CustomerController extends Controller
 
     public function ec_view($id)
     {
-        $customer = Customer::find($id);
+        $customer = Customer::findOrFail($id);
         $customer_address = CustomerAddressDetail::where('customer_id', $id)->get();
 
-        return view('/e-commerce/customer/view', compact('customer', 'customer_address'));
+        return view('/e-commerce/customer/view', compact('customer', 'customer_address') + $this->history($customer));
     }
 
     public function ec_edit($id)

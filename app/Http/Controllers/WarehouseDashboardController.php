@@ -26,8 +26,6 @@ use Illuminate\Support\Facades\DB;
 
 class WarehouseDashboardController extends Controller
 {
-    private const LOW_STOCK_THRESHOLD = 10;
-
     public function index(Request $request)
     {
         $filters = $this->filters($request);
@@ -58,7 +56,7 @@ class WarehouseDashboardController extends Controller
 
         $products = $this->productQuery($filters)
             ->with(['brand:id,name', 'parentCategorie:id,name', 'warehouse:id,name'])
-            ->get(['products.id', 'products.vendor_id', 'products.brand_id', 'products.parent_category_id', 'products.sub_category_id', 'products.warehouse_id', 'products.product_name', 'products.sku', 'products.stock_quantity', 'products.stock_status', 'products.cost_price', 'products.selling_price', 'products.final_price', 'products.created_at', 'products.updated_at']);
+            ->get(['products.id', 'products.vendor_id', 'products.brand_id', 'products.parent_category_id', 'products.sub_category_id', 'products.warehouse_id', 'products.product_name', 'products.sku', 'products.stock_quantity', 'products.stock_status', 'products.status', 'products.cost_price', 'products.selling_price', 'products.final_price', 'products.created_at', 'products.updated_at']);
 
         $warehouses = $this->warehouseQuery($filters)->get(['warehouses.id', 'warehouses.name', 'warehouses.city', 'warehouses.state', 'warehouses.max_store_capacity', 'warehouses.created_at']);
 
@@ -82,16 +80,13 @@ class WarehouseDashboardController extends Controller
         $previousRevenue = round((float) $this->orderItemQuery($filters, $previousFrom, $previousTo)->sum('order_items.line_total'), 2);
         $currentScrap = (int) $scrapItems->count();
         $previousScrap = (int) $this->scrapQuery($filters, $previousFrom, $previousTo)->count();
-        $currentLow = $products->filter(fn ($item) => $item->stock_status === 'low_stock' || ($item->stock_quantity > 0 && $item->stock_quantity <= self::LOW_STOCK_THRESHOLD))->count();
-        $currentOut = $products->filter(fn ($item) => $item->stock_status === 'out_of_stock' || $item->stock_quantity <= 0)->count();
+        $lowProducts = $products->filter(fn ($item) => $item->stockLevel() === 'low');
+        $outProducts = $products->filter(fn ($item) => $item->stockLevel() === 'out');
+        $currentLow = $lowProducts->count();
+        $currentOut = $outProducts->count();
 
-        $previousLow = $this->productQuery($filters)->whereBetween('products.updated_at', [$previousFrom, $previousTo])->where(function ($query) {
-            $query->where('products.stock_status', 'low_stock')->orWhereBetween('products.stock_quantity', [1, self::LOW_STOCK_THRESHOLD]);
-        })->count();
-
-        $previousOut = $this->productQuery($filters)->whereBetween('products.updated_at', [$previousFrom, $previousTo])->where(function ($query) {
-            $query->where('products.stock_status', 'out_of_stock')->orWhere('products.stock_quantity', '<=', 0);
-        })->count();
+        $previousLow = $this->productQuery($filters)->lowStock()->whereBetween('products.updated_at', [$previousFrom, $previousTo])->count();
+        $previousOut = $this->productQuery($filters)->outOfStock()->whereBetween('products.updated_at', [$previousFrom, $previousTo])->count();
 
         $summaryCards = [
             ['key' => 'warehouses', 'label' => 'Total Warehouses', 'value' => $warehouses->count(), 'icon' => 'fas fa-warehouse', 'tone' => 'primary', 'trend' => $this->trend($this->warehouseQuery($filters)->whereBetween('warehouses.created_at', [$from, $to])->count(), $this->warehouseQuery($filters)->whereBetween('warehouses.created_at', [$previousFrom, $previousTo])->count())],
@@ -120,16 +115,17 @@ class WarehouseDashboardController extends Controller
         })->sortByDesc('revenue')->take(5)->values();
 
         $stockStatus = collect([
-            'In Stock' => $products->filter(fn ($item) => $item->stock_status === 'in_stock' && $item->stock_quantity > self::LOW_STOCK_THRESHOLD)->count(),
+            'In Stock' => $products->filter(fn ($item) => $item->stockLevel() === 'in')->count(),
             'Low Stock' => $currentLow,
             'Out of Stock' => $currentOut,
-            'Scrap' => $products->where('stock_status', 'scrap')->count(),
+            'Scrap' => $products->filter(fn ($item) => $item->stockLevel() === 'scrap')->count(),
+            'Inactive' => $products->filter(fn ($item) => $item->stockLevel() === 'inactive')->count(),
         ]);
 
         $scrapByBrand = $scrapItems->groupBy(fn ($item) => $item->product?->brand?->name ?? 'Unknown')->map(fn ($group) => (int) $group->sum('quantity_scrapped'))->sortDesc()->take(6);
         $scrapByCategory = $scrapItems->groupBy(fn ($item) => $item->product?->parentCategorie?->name ?? 'Uncategorised')->map(fn ($group) => (int) $group->sum('quantity_scrapped'))->sortDesc()->take(6);
-        $lowByBrand = $products->filter(fn ($item) => $item->stock_status === 'low_stock' || ($item->stock_quantity > 0 && $item->stock_quantity <= self::LOW_STOCK_THRESHOLD))->groupBy(fn ($item) => $item->brand->name ?? 'Unknown')->map->count()->sortDesc()->take(6);
-        $outByBrand = $products->filter(fn ($item) => $item->stock_status === 'out_of_stock' || $item->stock_quantity <= 0)->groupBy(fn ($item) => $item->brand->name ?? 'Unknown')->map->count()->sortDesc()->take(6);
+        $lowByBrand = $lowProducts->groupBy(fn ($item) => $item->brand->name ?? 'Unknown')->map->count()->sortDesc()->take(6);
+        $outByBrand = $outProducts->groupBy(fn ($item) => $item->brand->name ?? 'Unknown')->map->count()->sortDesc()->take(6);
         $revenueByCategory = $orderItems->groupBy(fn ($item) => optional($products->firstWhere('id', $item->product_id)?->parentCategorie)->name ?? 'Uncategorised')->map(fn ($group) => round((float) $group->sum('line_total'), 2))->sortDesc()->take(6);
         $revenueByBrand = $orderItems->groupBy(fn ($item) => optional($products->firstWhere('id', $item->product_id)?->brand)->name ?? 'Unknown')->map(fn ($group) => round((float) $group->sum('line_total'), 2))->sortDesc()->take(6);
 
@@ -173,7 +169,7 @@ class WarehouseDashboardController extends Controller
 
         return [
             'summary_cards' => array_map(function ($card) use ($from, $to) { $card['sparkline'] = [$card['trend']['previous'], $card['trend']['current']]; $card['url'] = $this->cardUrl($card['key'], $from, $to); return $card; }, $summaryCards),
-            'meta' => ['range' => ['date_from' => $from->toDateString(), 'date_to' => $to->toDateString(), 'days' => $from->diffInDays($to) + 1], 'last_updated' => now()->format('d M Y, h:i A'), 'currency' => 'INR', 'low_stock_threshold' => self::LOW_STOCK_THRESHOLD],
+            'meta' => ['range' => ['date_from' => $from->toDateString(), 'date_to' => $to->toDateString(), 'days' => $from->diffInDays($to) + 1], 'last_updated' => now()->format('d M Y, h:i A'), 'currency' => 'INR', 'low_stock_threshold' => Product::LOW_STOCK_THRESHOLD],
             'overview' => ['inventory_value' => $inventoryValue, 'rack_capacity' => $rackCapacity, 'rack_filled' => $rackFilled, 'rack_utilization' => $rackCapacity > 0 ? round(($rackFilled / $rackCapacity) * 100, 1) : 0, 'inventory_turnover' => $inventoryValue > 0 ? round($currentRevenue / $inventoryValue, 2) : 0, 'active_serials' => $serials->where('status', 'active')->count(), 'sold_serials' => $serials->where('status', 'sold')->count(), 'scrap_value' => round((float) $scrapItems->sum(fn ($item) => ((float) optional($item->product)->cost_price) * (int) $item->quantity_scrapped), 2), 'return_rate' => $returnRate, 'review_average' => $reviewAverage, 'payment_mix' => $paymentMix, 'customer_mix' => $customerMix, 'review_mix' => $reviewMix],
             'charts' => [
                 'purchase_orders_timeline' => $this->series($purchaseOrders, fn ($item) => Carbon::parse($item->purchase_date), fn () => 1, $from, $to, 'Purchase Orders', true),
@@ -193,8 +189,8 @@ class WarehouseDashboardController extends Controller
             'lists' => [
                 'warehouse_performance' => $warehousePerformance,
                 'top_vendors' => $topVendors,
-                'low_stock_products' => $products->filter(fn ($item) => $item->stock_status === 'low_stock' || ($item->stock_quantity > 0 && $item->stock_quantity <= self::LOW_STOCK_THRESHOLD))->sortBy('stock_quantity')->take(6)->values()->map(fn ($item) => ['name' => $item->product_name, 'brand' => $item->brand->name ?? 'Unknown', 'category' => $item->parentCategorie->name ?? 'Uncategorised', 'quantity' => (int) $item->stock_quantity, 'warehouse' => $item->warehouse->name ?? 'Unassigned']),
-                'out_of_stock_products' => $products->filter(fn ($item) => $item->stock_status === 'out_of_stock' || $item->stock_quantity <= 0)->take(6)->values()->map(fn ($item) => ['name' => $item->product_name, 'brand' => $item->brand->name ?? 'Unknown', 'category' => $item->parentCategorie->name ?? 'Uncategorised', 'quantity' => (int) $item->stock_quantity, 'warehouse' => $item->warehouse->name ?? 'Unassigned']),
+                'low_stock_products' => $lowProducts->sortBy('stock_quantity')->take(6)->values()->map(fn ($item) => ['name' => $item->product_name, 'brand' => $item->brand->name ?? 'Unknown', 'category' => $item->parentCategorie->name ?? 'Uncategorised', 'quantity' => (int) $item->stock_quantity, 'warehouse' => $item->warehouse->name ?? 'Unassigned']),
+                'out_of_stock_products' => $outProducts->take(6)->values()->map(fn ($item) => ['name' => $item->product_name, 'brand' => $item->brand->name ?? 'Unknown', 'category' => $item->parentCategorie->name ?? 'Uncategorised', 'quantity' => (int) $item->stock_quantity, 'warehouse' => $item->warehouse->name ?? 'Unassigned']),
                 'best_sellers' => $bestSellers,
                 'top_revenue_products' => $topRevenueProducts,
                 'scrap_by_brand' => $this->metricList($scrapByBrand),
@@ -271,7 +267,16 @@ class WarehouseDashboardController extends Controller
     }
     private function orderItemQuery(array $filters, Carbon $from, Carbon $to): Builder
     {
-        $query = OrderItem::query()->join('orders', 'orders.id', '=', 'order_items.order_id')->join('products', 'products.id', '=', 'order_items.product_id')->leftJoin('customers', 'customers.id', '=', 'orders.customer_id')->whereNull('order_items.deleted_at')->whereNull('orders.deleted_at')->whereNull('products.deleted_at')->whereBetween('orders.created_at', [$from, $to])->where('order_items.item_status', '!=', 'cancelled'); $this->applyProductFilters($query, $filters, 'products'); if (in_array($filters['order_status'], ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'], true)) { $query->where('orders.order_status', $filters['order_status']); } if ($filters['payment_method']) { $query->whereExists(function ($sub) use ($filters) { $sub->select(DB::raw(1))->from('order_payments')->whereColumn('order_payments.order_id', 'orders.id')->whereNull('order_payments.deleted_at')->where('order_payments.payment_method', $filters['payment_method']); }); } if ($filters['customer_type']) { $query->where('customers.customer_type', $filters['customer_type']); } return $query;
+        $query = OrderItem::query()->join('orders', 'orders.id', '=', 'order_items.order_id')->join('products', 'products.id', '=', 'order_items.product_id')->leftJoin('customers', 'customers.id', '=', 'orders.customer_id')->whereNull('order_items.deleted_at')->whereNull('orders.deleted_at')->whereNull('products.deleted_at')->whereBetween('orders.created_at', [$from, $to])->where('order_items.item_status', '!=', 'cancelled')->where('orders.status', '!=', 'cancelled'); $this->applyProductFilters($query, $filters, 'products'); if (in_array($filters['order_status'], ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'], true)) { $query->whereIn('orders.status', $this->orderStatusValues($filters['order_status'])); } if ($filters['payment_method']) { $query->whereExists(function ($sub) use ($filters) { $sub->select(DB::raw(1))->from('order_payments')->whereColumn('order_payments.order_id', 'orders.id')->whereNull('order_payments.deleted_at')->where('order_payments.payment_method', $filters['payment_method']); }); } if ($filters['customer_type']) { $query->where('customers.customer_type', $filters['customer_type']); } return $query;
+    }
+    /** Dashboard order status bucket to the values stored in orders.status. */
+    private function orderStatusValues(string $status): array
+    {
+        return match ($status) {
+            'confirmed', 'processing' => ['admin_approved', 'assigned_delivery_man', 'order_accepted'],
+            'shipped' => ['product_taken'],
+            default => [$status],
+        };
     }
     private function feedbackQuery(array $filters, Carbon $from, Carbon $to): Builder
     {
@@ -291,7 +296,7 @@ class WarehouseDashboardController extends Controller
     }
     private function customerMix(array $filters, Carbon $from, Carbon $to): Collection
     {
-        $query = Order::query()->join('order_items', 'order_items.order_id', '=', 'orders.id')->join('products', 'products.id', '=', 'order_items.product_id')->join('customers', 'customers.id', '=', 'orders.customer_id')->whereNull('orders.deleted_at')->whereNull('order_items.deleted_at')->whereNull('products.deleted_at')->whereBetween('orders.created_at', [$from, $to]); $this->applyProductFilters($query, $filters, 'products'); if ($filters['payment_method']) { $query->whereExists(function ($sub) use ($filters) { $sub->select(DB::raw(1))->from('order_payments')->whereColumn('order_payments.order_id', 'orders.id')->whereNull('order_payments.deleted_at')->where('order_payments.payment_method', $filters['payment_method']); }); } if (in_array($filters['order_status'], ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'], true)) { $query->where('orders.order_status', $filters['order_status']); } if ($filters['customer_type']) { $query->where('customers.customer_type', $filters['customer_type']); } $rows = $query->select('customers.id', 'customers.customer_type', DB::raw('COUNT(DISTINCT orders.id) as orders_count'))->groupBy('customers.id', 'customers.customer_type')->get(); return collect(['new' => $rows->filter(fn ($row) => (int) $row->orders_count === 1)->count(), 'returning' => $rows->filter(fn ($row) => (int) $row->orders_count > 1)->count(), 'segments' => $rows->groupBy('customer_type')->map->count()]);
+        $query = Order::query()->join('order_items', 'order_items.order_id', '=', 'orders.id')->join('products', 'products.id', '=', 'order_items.product_id')->join('customers', 'customers.id', '=', 'orders.customer_id')->whereNull('orders.deleted_at')->whereNull('order_items.deleted_at')->whereNull('products.deleted_at')->whereBetween('orders.created_at', [$from, $to]); $this->applyProductFilters($query, $filters, 'products'); if ($filters['payment_method']) { $query->whereExists(function ($sub) use ($filters) { $sub->select(DB::raw(1))->from('order_payments')->whereColumn('order_payments.order_id', 'orders.id')->whereNull('order_payments.deleted_at')->where('order_payments.payment_method', $filters['payment_method']); }); } if (in_array($filters['order_status'], ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'], true)) { $query->whereIn('orders.status', $this->orderStatusValues($filters['order_status'])); } if ($filters['customer_type']) { $query->where('customers.customer_type', $filters['customer_type']); } $rows = $query->select('customers.id', 'customers.customer_type', DB::raw('COUNT(DISTINCT orders.id) as orders_count'))->groupBy('customers.id', 'customers.customer_type')->get(); return collect(['new' => $rows->filter(fn ($row) => (int) $row->orders_count === 1)->count(), 'returning' => $rows->filter(fn ($row) => (int) $row->orders_count > 1)->count(), 'segments' => $rows->groupBy('customer_type')->map->count()]);
     }
     private function trend(float|int $current, float|int $previous): array
     {
@@ -311,12 +316,12 @@ class WarehouseDashboardController extends Controller
     }
     private function stockAlertTrend(array $filters, Carbon $from, Carbon $to): array
     {
-        $products = $this->productQuery($filters)->whereBetween('products.updated_at', [$from, $to])->get(['products.updated_at', 'products.stock_status', 'products.stock_quantity']); $low = $this->series($products->filter(fn ($item) => $item->stock_status === 'low_stock' || ($item->stock_quantity > 0 && $item->stock_quantity <= self::LOW_STOCK_THRESHOLD)), fn ($row) => Carbon::parse($row->updated_at), fn () => 1, $from, $to, 'Low Stock', true); $out = $this->series($products->filter(fn ($item) => $item->stock_status === 'out_of_stock' || $item->stock_quantity <= 0), fn ($row) => Carbon::parse($row->updated_at), fn () => 1, $from, $to, 'Out of Stock', true); return ['labels' => $low['labels'], 'series' => [['name' => 'Low Stock', 'data' => $low['series'][0]['data']], ['name' => 'Out of Stock', 'data' => $out['series'][0]['data']]]];
+        $products = $this->productQuery($filters)->whereBetween('products.updated_at', [$from, $to])->get(['products.updated_at', 'products.stock_status', 'products.status', 'products.stock_quantity']); $low = $this->series($products->filter(fn ($item) => $item->stockLevel() === 'low'), fn ($row) => Carbon::parse($row->updated_at), fn () => 1, $from, $to, 'Low Stock', true); $out = $this->series($products->filter(fn ($item) => $item->stockLevel() === 'out'), fn ($row) => Carbon::parse($row->updated_at), fn () => 1, $from, $to, 'Out of Stock', true); return ['labels' => $low['labels'], 'series' => [['name' => 'Low Stock', 'data' => $low['series'][0]['data']], ['name' => 'Out of Stock', 'data' => $out['series'][0]['data']]]];
     }
     private function donut(Collection $values): array { return ['labels' => $values->keys()->values()->all(), 'series' => $values->values()->map(fn ($value) => round((float) $value, 2))->all()]; }
     private function metricList(Collection $values): Collection { return $values->map(fn ($value, $label) => ['label' => $label, 'value' => (float) $value])->values(); }
     private function currencyList(Collection $values): Collection { return $values->map(fn ($value, $label) => ['label' => $label, 'value' => round((float) $value, 2), 'type' => 'currency'])->values(); }
-    private function assumptions(): array { return ['Low stock alerts use a threshold of 10 units because the schema does not store per-product reorder levels.', 'Revenue analytics come from warehouse-linked ecommerce order items, so payment, review, and customer filters only affect datasets connected to orders.', 'Warranty claims and dedicated turnover logs are not available in the warehouse schema, so the dashboard uses return rate and revenue-to-inventory value as proxies.']; }
+    private function assumptions(): array { return ['Low stock alerts use a threshold of ' . Product::LOW_STOCK_THRESHOLD . ' units because the schema does not store per-product reorder levels.', 'Revenue analytics come from warehouse-linked ecommerce order items, so payment, review, and customer filters only affect datasets connected to orders.', 'Warranty claims and dedicated turnover logs are not available in the warehouse schema, so the dashboard uses return rate and revenue-to-inventory value as proxies.']; }
     private function nullableInt(mixed $value): ?int { return ($value === null || $value === '' || $value === 'all') ? null : (int) $value; }
     private function nullableString(mixed $value): ?string { return ($value === null || $value === '' || $value === 'all') ? null : (string) $value; }
 }

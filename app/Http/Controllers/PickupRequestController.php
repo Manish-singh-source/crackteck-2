@@ -14,6 +14,7 @@ use App\Models\Staff;
 use App\Models\Warehouse;
 use App\Services\Fast2smsService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -329,7 +330,7 @@ class PickupRequestController extends Controller
             'assigned_person_type' => $pickupRequest->assigned_person_type,
             'assigned_person_id' => $pickupRequest->assigned_person_id,
             'status' => $pickupRequest->status,
-            'otp' => $pickupRequest->otp,
+            'otp' => null, // sent to the customer only
             'otp_expiry' => $pickupRequest->otp_expiry,
             'created_at' => $pickupRequest->created_at,
             'updated_at' => $pickupRequest->updated_at,
@@ -421,11 +422,13 @@ class PickupRequestController extends Controller
             ], 403);
         }
 
-        // Check if already accepted/approved
-        if ($pickupRequest->status === 'approved') {
+        // Only a pickup that has been assigned (after admin and customer approval) can be accepted
+        if ($pickupRequest->status !== 'assigned') {
             return response()->json([
                 'success' => false,
-                'message' => 'Pickup request is already approved.',
+                'message' => $pickupRequest->status === 'approved'
+                    ? 'Pickup request is already approved.'
+                    : 'Only an assigned pickup request can be accepted. Current status: '.$pickupRequest->status,
             ], 400);
         }
 
@@ -434,8 +437,11 @@ class PickupRequestController extends Controller
             // Get the service_request_id from this pickup request
             $serviceRequestId = $pickupRequest->request_id;
 
-            // Update all pickup requests with the same service_request_id to 'approved'
+            // Accept the other products of this case that are assigned to the same person
             $updatedCount = ServiceRequestProductPickup::where('request_id', $serviceRequestId)
+                ->where('status', 'assigned')
+                ->where('assigned_person_type', $roleName)
+                ->where('assigned_person_id', $request->user_id)
                 ->update([
                     'status' => 'approved',
                     'approved_at' => now(),
@@ -545,21 +551,32 @@ class PickupRequestController extends Controller
                 }
             }
 
+            // The code is useless if the customer never receives it (developers may read it locally)
+            $exposeOtp = app()->environment('local', 'testing');
+
+            if (! $smsSent && ! $exposeOtp) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Could not send the OTP to the customer. Please try again.',
+                ], 502);
+            }
+
+            Cache::forget("pickup-otp-attempts:{$pickupRequest->id}");
+
             // Update pickup request with OTP and expiry (5 minutes)
             $pickupRequest->update([
                 'otp' => $otp,
                 'otp_expiry' => now()->addMinutes(5),
             ]);
 
-            return response()->json([
+            return response()->json(array_merge($exposeOtp ? ['otp' => $otp] : [], [
                 'success' => true,
                 'message' => 'OTP sent successfully.',
-                'otp' => $otp,
                 'otp_expiry' => $pickupRequest->otp_expiry,
                 'sms_sent' => $smsSent,
                 'customer_phone' => $customerPhone,
                 'otp_expires_in_seconds' => 300,
-            ], 200);
+            ]), 200);
         } catch (\Exception $e) {
             Log::error('Error sending pickup OTP: ' . $e->getMessage());
 
@@ -613,8 +630,28 @@ class PickupRequestController extends Controller
             ], 403);
         }
 
-        // Check if OTP matches
-        if ($pickupRequest->otp !== $request->otp) {
+        if ($pickupRequest->status !== 'approved') {
+            return response()->json([
+                'success' => false,
+                'message' => 'This pickup is not awaiting OTP verification. Current status: '.$pickupRequest->status,
+            ], 400);
+        }
+
+        // Check if OTP matches; five wrong tries cancel the code
+        if (! $pickupRequest->otp || ! hash_equals((string) $pickupRequest->otp, (string) $request->otp)) {
+            $key = "pickup-otp-attempts:{$pickupRequest->id}";
+            Cache::add($key, 0, now()->addMinutes(10));
+
+            if ($pickupRequest->otp && Cache::increment($key) >= 5) {
+                $pickupRequest->update(['otp' => null, 'otp_expiry' => null]);
+                Cache::forget($key);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Too many wrong attempts. Please request a new OTP.',
+                ], 429);
+            }
+
             return response()->json([
                 'success' => false,
                 'message' => 'Invalid OTP.',

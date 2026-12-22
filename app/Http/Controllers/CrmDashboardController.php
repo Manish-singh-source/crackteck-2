@@ -290,20 +290,19 @@ class CrmDashboardController extends Controller
 
         return match ($key) {
             'customers' => $this->table('customers')
-                ->leftJoinSub(DB::table('leads')->leftJoin('quotations', 'quotations.lead_id', '=', 'leads.id')->selectRaw('leads.customer_id, SUM(COALESCE(quotations.total_amount, 0)) as revenue')->groupBy('leads.customer_id'), 'customer_quote_revenue', 'customer_quote_revenue.customer_id', '=', 'customers.id')
-                ->leftJoinSub($this->hasTable('amcs') ? DB::table('amcs')->selectRaw('customer_id, SUM(COALESCE(payment_amount, 0)) as amc_revenue')->groupBy('customer_id') : DB::table('customers')->selectRaw('id as customer_id, 0 as amc_revenue'), 'customer_amc_revenue', 'customer_amc_revenue.customer_id', '=', 'customers.id')
+                ->leftJoinSub(DB::table('leads')->leftJoin('quotations', fn ($join) => $join->on('quotations.lead_id', '=', 'leads.id')->whereNull('quotations.deleted_at'))->whereNull('leads.deleted_at')->selectRaw('leads.customer_id, SUM(COALESCE(quotations.total_amount, 0)) as revenue')->groupBy('leads.customer_id'), 'customer_quote_revenue', 'customer_quote_revenue.customer_id', '=', 'customers.id')
+                ->leftJoinSub($this->hasTable('amcs') ? DB::table('amcs')->whereNull('deleted_at')->selectRaw('customer_id, SUM(COALESCE(payment_amount, 0)) as amc_revenue')->groupBy('customer_id') : DB::table('customers')->selectRaw('id as customer_id, 0 as amc_revenue'), 'customer_amc_revenue', 'customer_amc_revenue.customer_id', '=', 'customers.id')
                 ->selectRaw('customers.id, customers.created_at as event_date, COALESCE(customers.source_type, "Unknown") as source_label, COALESCE(customers.customer_type, "Unknown") as segment_label, COALESCE(customer_quote_revenue.revenue, 0) + COALESCE(customer_amc_revenue.amc_revenue, 0) as metric_value, 100 as rate_flag')
                 ->when($filters['customer_type'] ?? null, fn ($q, $v) => $q->where('customers.customer_type', $v))
                 ->when($sectionFilter, fn ($q, $v) => $q->where('customers.customer_type', $v)),
             'staffs' => $this->table('staff')
-                ->leftJoinSub(DB::table('quotations')->selectRaw('staff_id, SUM(COALESCE(total_amount, 0)) as quotation_revenue')->groupBy('staff_id'), 'staff_quotation_revenue', 'staff_quotation_revenue.staff_id', '=', 'staff.id')
+                ->leftJoinSub(DB::table('quotations')->whereNull('deleted_at')->selectRaw('staff_id, SUM(COALESCE(total_amount, 0)) as quotation_revenue')->groupBy('staff_id'), 'staff_quotation_revenue', 'staff_quotation_revenue.staff_id', '=', 'staff.id')
                 ->selectRaw('staff.id, ' . $this->staffDateColumn() . ' as event_date, COALESCE(staff.employment_type, "Unknown") as source_label, COALESCE(staff.staff_role, "Unknown") as segment_label, COALESCE(staff_quotation_revenue.quotation_revenue, 0) as metric_value, 100 as rate_flag')
                 ->when($filters['staff_role'] ?? null, fn ($q, $v) => $q->where('staff.staff_role', $v))
                 ->when($sectionFilter, fn ($q, $v) => $q->where('staff.staff_role', $v)),
             'leads' => $this->table('leads')
                 ->leftJoin('customers', 'customers.id', '=', 'leads.customer_id')
-                ->leftJoin('quotations', 'quotations.lead_id', '=', 'leads.id')
-                ->selectRaw('leads.id, leads.created_at as event_date, COALESCE(customers.source_type, "Unknown") as source_label, COALESCE(leads.requirement_type, "Unknown") as segment_label, COALESCE(leads.estimated_value, 0) as metric_value, CASE WHEN quotations.id IS NOT NULL OR leads.status IN ("won", "qualified", "proposal") THEN 100 ELSE 0 END as rate_flag')
+                ->selectRaw('leads.id, leads.created_at as event_date, COALESCE(customers.source_type, "Unknown") as source_label, COALESCE(leads.requirement_type, "Unknown") as segment_label, COALESCE(leads.estimated_value, 0) as metric_value, CASE WHEN EXISTS (SELECT 1 FROM quotations WHERE quotations.lead_id = leads.id AND quotations.deleted_at IS NULL) OR leads.status IN ("won", "qualified", "proposal") THEN 100 ELSE 0 END as rate_flag')
                 ->when($filters['customer_type'] ?? null, fn ($q, $v) => $q->where('customers.customer_type', $v))
                 ->when($filters['lead_source'] ?? null, fn ($q, $v) => $q->where('customers.source_type', $v))
                 ->when($sectionFilter, fn ($q, $v) => $q->where('customers.source_type', $v)),
@@ -315,8 +314,7 @@ class CrmDashboardController extends Controller
                 ->when($filters['quotation_source'] ?? null, fn ($q, $v) => $q->where('customers.source_type', $v))
                 ->when($sectionFilter, fn ($q, $v) => $q->where('customers.source_type', $v)),
             'amc_plans' => $this->table('amc_plans')
-                ->leftJoin('amcs', 'amcs.amc_plan_id', '=', 'amc_plans.id')
-                ->selectRaw('amc_plans.id, amc_plans.created_at as event_date, COALESCE(amc_plans.support_type, "Unknown") as source_label, CONCAT(COALESCE(amc_plans.duration, 0), " months") as segment_label, COALESCE(amc_plans.total_cost, 0) as metric_value, CASE WHEN amcs.id IS NOT NULL THEN 100 ELSE 0 END as rate_flag')
+                ->selectRaw('amc_plans.id, amc_plans.created_at as event_date, COALESCE(amc_plans.support_type, "Unknown") as source_label, CONCAT(COALESCE(amc_plans.duration, 0), " months") as segment_label, COALESCE(amc_plans.total_cost, 0) as metric_value, CASE WHEN EXISTS (SELECT 1 FROM amcs WHERE amcs.amc_plan_id = amc_plans.id AND amcs.deleted_at IS NULL) THEN 100 ELSE 0 END as rate_flag')
                 ->when($filters['amc_plan_type'] ?? null, fn ($q, $v) => $q->where('amc_plans.support_type', $v))
                 ->when($sectionFilter, fn ($q, $v) => $q->where('amc_plans.support_type', $v)),
             'amcs' => $this->table('amcs')

@@ -359,6 +359,23 @@ class AllServicesController extends Controller
                         'status' => 'pending',
                         'created_by' => Auth::id(),
                     ]);
+
+                    // Keep AMC app submissions visible in the CRM Service Request
+                    // case-management section, while retaining the dedicated AMC
+                    // record and visit schedule used by the mobile/AMC workflow.
+                    $servicesRequest = ServiceRequest::create([
+                        'request_id' => $serviceRequest,
+                        'service_type' => 'amc',
+                        'customer_id' => $request->user_id,
+                        'customer_address_id' => $request->customer_address_id,
+                        'created_by' => $request->user_id,
+                        'request_date' => now(),
+                        'amc_plan_id' => $request->amc_plan_id,
+                        'request_source' => 'customer',
+                        'preferred_start_date' => $request->input('preferred_start_date') ?? $request->input('preferred_date'),
+                        'additional_notes' => $request->input('additional_notes'),
+                        'status' => 'pending',
+                    ]);
                 } else {
                     $servicesRequest = ServiceRequest::create([
                         'request_id' => $serviceRequest,
@@ -440,6 +457,18 @@ class AllServicesController extends Controller
                             'brand' => $product['brand'] ?? null,
                             'description' => $product['description'] ?? null,
                         ]);
+                        $serviceProduct = $servicesRequest->products()->create([
+                            'service_requests_id' => $servicesRequest->id,
+                            'name' => $product['name'] ?? null,
+                            'type' => $product['type'] ?? null,
+                            'model_no' => $product['model_no'] ?? null,
+                            'mac_address' => $product['mac_address'] ?? null,
+                            'sku' => $product['sku'] ?? null,
+                            'hsn' => $product['hsn'] ?? null,
+                            'purchase_date' => $product['purchase_date'] ?? null,
+                            'brand' => $product['brand'] ?? null,
+                            'description' => $product['description'] ?? null,
+                        ]);
                         $images = [];
                     } else {
                         $serviceProduct = $servicesRequest->products()->create([
@@ -480,6 +509,8 @@ class AllServicesController extends Controller
                     if ($request->service_type == 'amc') {
                         $amcProduct->images = $images;
                         $amcProduct->save();
+                        $serviceProduct->images = $images;
+                        $serviceProduct->save();
                     } else {
                         $serviceProduct->images = $images;
                         $serviceProduct->save();
@@ -1486,6 +1517,16 @@ class AllServicesController extends Controller
             'payment_status' => $paymentStatus,
             'payment_method' => 'phonepe',
             'paid_at' => now(),
+        ]);
+
+        \App\Models\ServiceRequestPayment::create([
+            'service_request_id' => $serviceRequest->id,
+            'transaction_id' => 'APP-' . \Illuminate\Support\Str::ulid(),
+            'total_amount' => $validated['amount'],
+            'payment_gateway' => 'phonepe',
+            'payment_method' => 'online',
+            'payment_status' => 'completed',
+            'payment_date' => now(),
         ]);
 
         return response()->json([

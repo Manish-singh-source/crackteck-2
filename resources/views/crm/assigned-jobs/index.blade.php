@@ -15,15 +15,15 @@
                 <div class="col-12">
                     <div class="card">
                         <div class="card-body pt-0">
-                            <ul class="nav nav-underline border-bottom pt-2" id="pills-tab" role="tablist">
-                                <li class="nav-item" role="presentation">
-                                    <a class="nav-link active p-2" id="all_customer_tab" data-bs-toggle="tab"
-                                        href="#all_customer" role="tab">
-                                        <span class="d-block d-sm-none"><i class="mdi mdi-information"></i></span>
-                                        <span class="d-none d-sm-block">All Assigned Jobs</span>
-                                    </a>
-                                </li>
-
+                            <ul class="nav nav-underline border-bottom pt-2">
+                                @foreach ([null => 'All', 'pending' => 'Pending Issues', 'escalated' => 'Escalated', 'unresolved' => 'Unresolved', 'resolved' => 'Resolved'] as $key => $title)
+                                    <li class="nav-item">
+                                        <a class="nav-link p-2 {{ (string) $filter === (string) $key ? 'active' : '' }}"
+                                            href="{{ route('assigned-jobs.index', $key ? ['filter' => $key] : []) }}">
+                                            {{ $title }} ({{ $key ? $counts[$key] : $total }})
+                                        </a>
+                                    </li>
+                                @endforeach
                             </ul>
 
                             <div class="tab-content text-muted">
@@ -43,11 +43,13 @@
                                                                 <th>Customer Name</th>
                                                                 <th>Assigned Date/Time</th>
                                                                 <th>Status</th>
+                                                                <th>Days Open</th>
+                                                                <th>Latest Note</th>
                                                                 <th>Action</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
-                                                            @forelse($jobs as $key => $job)
+                                                            @foreach ($jobs as $job)
                                                                 <tr>
                                                                     <td>
                                                                         {{ $loop->iteration }}
@@ -67,19 +69,15 @@
                                                                         {{ ucwords(str_replace('_', ' ', $job->status)) }}
                                                                     </td>
                                                                     <td>
+                                                                        {{ $job->status === 'resolved' ? '-' : (int) \Carbon\Carbon::parse($job->assigned_at ?? $job->created_at)->diffInDays(now()) }}
+                                                                    </td>
+                                                                    <td>{{ \Illuminate\Support\Str::limit(\Illuminate\Support\Str::afterLast($job->notes ?? '', "\n"), 60) ?: '-' }}</td>
+                                                                    <td>
                                                                         <a class="btn btn-sm btn-primary"
                                                                             href="{{ route('assigned-jobs.view', $job->id) }}">View</a>
-                                                                        <a class="btn btn-sm btn-success"
-                                                                            href="#">Edit</a>
-                                                                        <a class="btn btn-sm btn-danger"
-                                                                            href="#">Delete</a>
                                                                     </td>
                                                                 </tr>
-                                                            @empty
-                                                                <tr class="text-center">
-                                                                    No Data Found
-                                                                </tr>
-                                                            @endforelse
+                                                            @endforeach
                                                         </tbody>
                                                     </table>
                                                 </div>

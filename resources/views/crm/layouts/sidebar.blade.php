@@ -25,7 +25,7 @@
 
             <ul id="side-menu">
 
-                @canroute('staff.index', 'roles.index', 'permission.index', 'attendance.index', 'attendance.report', 'transactions', 'payments', 'withdraw', 'cash-received.index', 'reimbursement', 'sales.index', 'invoice.index', 'pay-to-vendors.index', 'expenses.index', 'stock-report.index', 'low-stock-alert', 'kyc-log', 'customer.index', 'complaints.index', 'customer-feedback.index')
+                @canroute('staff.index', 'roles.index', 'permission.index', 'attendance.index', 'attendance.report', 'transactions', 'payments', 'revenue', 'withdraw', 'cash-received.index', 'reimbursement', 'sales.index', 'invoice.index', 'pay-to-vendors.index', 'expenses.index', 'stock-report.index', 'low-stock-alert', 'kyc-log', 'customer.index', 'complaints.index', 'customer-feedback.index')
                 <li class="menu-title">Access Control</li>
                 @endcanroute
 
@@ -68,7 +68,7 @@
                 </li>
                 @endcanroute
 
-                @canroute('transactions', 'payments', 'withdraw', 'cash-received.index', 'reimbursement', 'sales.index', 'invoice.index', 'pay-to-vendors.index', 'expenses.index', 'stock-report.index', 'low-stock-alert', 'kyc-log')
+                @canroute('transactions', 'payments', 'revenue', 'withdraw', 'cash-received.index', 'reimbursement', 'sales.index', 'invoice.index', 'pay-to-vendors.index', 'expenses.index', 'stock-report.index', 'low-stock-alert', 'kyc-log')
                 <li>
                     <a href="#sidebarBaseui" data-bs-toggle="collapse">
                         <i class="fas fa-file-alt"></i>
@@ -85,6 +85,11 @@
                             @canroute('payments')
                             <li>
                                 <a class='tp-link' href="{{ route('payments') }}">Payment</a>
+                            </li>
+                            @endcanroute
+                            @canroute('revenue')
+                            <li>
+                                <a class='tp-link' href="{{ route('revenue') }}">Revenue</a>
                             </li>
                             @endcanroute
                             @canroute('withdraw')
@@ -225,8 +230,8 @@
                     </a>
                 </li> --}}
 
-                @canroute('sales-reports.index', 'leads.index', 'follow-up.index', 'meets.index', 'quotation.index', 'audit.index')
-                <li class="menu-title mt-2">Sales Person</li>
+                @canroute('sales-reports.index', 'lead-conversion-report.index')
+                <li class="menu-title mt-2">Reports &amp; Analytics</li>
                 @endcanroute
 
                 @canroute('sales-reports.index')
@@ -237,6 +242,19 @@
                     </a>
                 </li>
                 @endcanroute
+                @canroute('lead-conversion-report.index')
+                <li>
+                    <a class='tp-link' href="{{ route('lead-conversion-report.index') }}">
+                        <i class="fas fa-filter"></i>
+                        <span class="ps-1"> Lead Conversion Report </span>
+                    </a>
+                </li>
+                @endcanroute
+
+                @canroute('leads.index', 'follow-up.index', 'meets.index', 'quotation.index', 'audit.index')
+                <li class="menu-title mt-2">Sales &amp; Lead Management</li>
+                @endcanroute
+
                 @canroute('leads.index')
                 <li>
                     <a class='tp-link' href="{{ route('leads.index') }}">

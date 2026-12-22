@@ -89,6 +89,21 @@ class Customer extends Authenticatable implements JWTSubject
         return $this->hasMany(Order::class);
     }
 
+    public function serviceRequests()
+    {
+        return $this->hasMany(ServiceRequest::class);
+    }
+
+    public function amcs()
+    {
+        return $this->hasMany(Amc::class);
+    }
+
+    public function callLogs()
+    {
+        return $this->hasMany(CallLog::class);
+    }
+
     public function leads()
     {
         return $this->hasMany(Lead::class);

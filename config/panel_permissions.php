@@ -38,7 +38,7 @@ return [
 
         // Accounts
         'Transactions' => ['List', 'Export'],
-        'Payments' => ['List'],
+        'Payments' => ['List', 'Create'],
         'Withdraw' => ['List', 'Create', 'Approve'],
         'Cash Received' => ['List', 'View', 'Edit'],
         'Reimbursement' => [...$crudView, 'Approve'],
@@ -260,6 +260,11 @@ return [
 
         // Special cases
         'assign.role' => 'Staff Edit',
+        'payments.create' => 'Payments Create',
+        'payments.store' => 'Payments Create',
+        'revenue' => 'Payments List',
+        'lead-conversion-report.index' => 'Sales Report List',
+
         'attendance.report' => 'Attendance Report List',
         'attendance.store' => 'Attendance Mark',
         'attendance.bulk' => 'Attendance Mark',

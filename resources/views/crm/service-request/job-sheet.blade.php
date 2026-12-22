@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Job Sheet {{ $case->request_id }}</title>
+    <style>
+        body { font-family: Arial, sans-serif; color: #222; max-width: 900px; margin: 0 auto; padding: 20px; font-size: 14px; }
+        h1 { font-size: 22px; margin: 0; }
+        h2 { font-size: 15px; border-bottom: 2px solid #222; padding-bottom: 4px; margin-top: 24px; }
+        h3 { font-size: 14px; margin-bottom: 6px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+        th, td { border: 1px solid #bbb; padding: 6px 8px; text-align: left; vertical-align: top; }
+        th { background: #f2f2f2; }
+        .text { white-space: pre-line; }
+        textarea { width: 100%; box-sizing: border-box; padding: 6px; font: inherit; }
+        button, .btn { padding: 6px 14px; border: 1px solid #222; background: #fff; color: #222; cursor: pointer; text-decoration: none; font-size: 13px; }
+        .toolbar { display: flex; justify-content: space-between; margin-bottom: 16px; }
+        .alert { border: 1px solid #2e7d32; color: #2e7d32; padding: 8px; margin-bottom: 12px; }
+        .error { border-color: #c62828; color: #c62828; }
+        .sign { display: flex; justify-content: space-between; margin-top: 60px; }
+        .sign div { border-top: 1px solid #222; width: 40%; padding-top: 6px; text-align: center; }
+        @media print { .no-print { display: none !important; } body { padding: 0; } }
+    </style>
+</head>
+<body>
+@php
+    $label = fn ($value) => $value ? ucwords(str_replace('_', ' ', $value)) : 'N/A';
+    $name = fn ($person) => $person ? trim("{$person->first_name} {$person->last_name}") : null;
+    $address = $case->addressDetail;
+    $engineer = $name($case->activeAssignment?->engineer) ?? $name($case->remoteSupportJob?->engineer);
+@endphp
+
+<div class="toolbar no-print">
+    <a class="btn" href="{{ url()->previous() }}">Back</a>
+    <button type="button" onclick="window.print()">Print / Save as PDF</button>
+</div>
+
+@if (session('success'))
+    <div class="alert no-print">{{ session('success') }}</div>
+@endif
+@if ($errors->any())
+    <div class="alert error no-print">{{ $errors->first() }}</div>
+@endif
+
+<h1>Job Sheet</h1>
+<table>
+    <tr><th>Case ID</th><td>{{ $case->request_id }}</td><th>Service Type</th><td>{{ $case->service_type === 'amc' ? 'AMC' : $label($case->service_type) }}</td></tr>
+    <tr><th>Request Date</th><td>{{ \Carbon\Carbon::parse($case->request_date ?? $case->created_at)->format('d M Y') }}</td><th>Status</th><td>{{ $label($case->status) }}</td></tr>
+    <tr><th>Customer</th><td>{{ $name($case->customer) ?? 'N/A' }}</td><th>Phone</th><td>{{ $case->customer?->phone ?? 'N/A' }}</td></tr>
+    <tr><th>Address</th><td>{{ $address ? implode(', ', array_filter([$address->address1, $address->address2, $address->city, $address->state, $address->pincode])) : 'N/A' }}</td><th>Engineer</th><td>{{ $engineer ?? 'Not assigned' }}</td></tr>
+</table>
+
+@forelse ($case->products as $product)
+    <h2>{{ $loop->iteration }}. {{ $product->name }}</h2>
+    <table>
+        <tr><th>Type</th><td>{{ $product->type ?: 'N/A' }}</td><th>Brand</th><td>{{ $product->brand ?: 'N/A' }}</td></tr>
+        <tr><th>Model No</th><td>{{ $product->model_no ?: 'N/A' }}</td><th>Status</th><td>{{ $label($product->status) }}</td></tr>
+        <tr><th>Reported Issue</th><td colspan="3" class="text">{{ $product->description ?: 'N/A' }}</td></tr>
+    </table>
+
+    <h3>Diagnosis</h3>
+    <table>
+        <tr><th>Check</th><th>Result</th><th>Remarks</th><th>Engineer</th></tr>
+        @php $rows = 0; @endphp
+        @foreach ($product->diagnosisDetails as $diagnosis)
+            @foreach (json_decode($diagnosis->diagnosis_list, true) ?: [] as $item)
+                @php $rows++; @endphp
+                <tr>
+                    <td>{{ is_array($item) ? ($item['name'] ?? 'N/A') : $item }}</td>
+                    <td>{{ $label(is_array($item) ? ($item['status'] ?? null) : null) }}</td>
+                    <td>{{ is_array($item) ? ($item['report'] ?? '') : '' }}</td>
+                    <td>{{ $name($diagnosis->assignedEngineer?->engineer) ?? 'N/A' }}</td>
+                </tr>
+            @endforeach
+            @if ($diagnosis->diagnosis_notes)
+                <tr><th>Notes</th><td colspan="3" class="text">{{ $diagnosis->diagnosis_notes }}</td></tr>
+            @endif
+        @endforeach
+        @if ($rows === 0)
+            <tr><td colspan="4">No diagnosis recorded.</td></tr>
+        @endif
+    </table>
+
+    <h3>Work Performed</h3>
+    @foreach ($remoteFixes->get($product->id, []) as $fix)
+        <p class="text"><strong>Remote support:</strong> {{ $fix->fix_description }}</p>
+    @endforeach
+    @if ($product->work_performed)
+        <p class="text">{{ $product->work_performed }}</p>
+        <small>Recorded by {{ $staff[$product->work_performed_by] ?? 'N/A' }} on {{ \Carbon\Carbon::parse($product->work_performed_at)->format('d M Y, h:i A') }}</small>
+    @elseif (! $remoteFixes->has($product->id))
+        <p>Not recorded yet.</p>
+    @endif
+    <form class="no-print" method="POST" action="{{ route('service-request.work-performed', [$case->id, $product->id]) }}">
+        @csrf
+        <textarea name="work_performed" rows="3" maxlength="5000" required placeholder="Describe the work done on this product">{{ $product->work_performed }}</textarea>
+        <button type="submit">Save work performed</button>
+    </form>
+@empty
+    <p>No products on this case.</p>
+@endforelse
+
+<h2>Parts</h2>
+<table>
+    <tr><th>Part</th><th>For Product</th><th>Requested</th><th>Used</th><th>Status</th></tr>
+    @forelse ($parts as $part)
+        <tr>
+            <td>{{ $part->part_name ?? 'N/A' }}</td>
+            <td>{{ $case->products->firstWhere('id', $part->product_id)?->name ?? 'N/A' }}</td>
+            <td>{{ $part->requested_quantity }}</td>
+            <td>{{ $part->used_quantity ?? ($part->status === 'used' ? $part->requested_quantity : 0) }}</td>
+            <td>{{ $label($part->status) }}</td>
+        </tr>
+    @empty
+        <tr><td colspan="5">No parts on this case.</td></tr>
+    @endforelse
+</table>
+
+<div class="sign">
+    <div>Engineer Signature</div>
+    <div>Customer Signature</div>
+</div>
+</body>
+</html>

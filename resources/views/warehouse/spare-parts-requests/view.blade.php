@@ -3,6 +3,7 @@
 @section('content')
     <div class="content">
         <div class="container-fluid">
+            @include('crm.partials.flash')
 
             <div class="row pt-3">
                 <div class="col-xl-8 mx-auto">
@@ -272,6 +273,19 @@
                                             <span class="fw-semibold">Quantity Requested:</span>
                                             <span>{{ $stockRequests->requested_quantity ?? 'N/A' }}</span>
                                         </li>
+                                        @if ($stockRequests->product)
+                                            @php
+                                                $available = (int) $stockRequests->product->stock_quantity;
+                                                $enough = $available >= (int) ($stockRequests->requested_quantity ?? 1);
+                                            @endphp
+                                            <li
+                                                class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
+                                                <span class="fw-semibold">Stock Available:</span>
+                                                <span class="badge {{ $enough ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }}">
+                                                    {{ $available }} in stock{{ $enough ? '' : ' — not enough for this request' }}
+                                                </span>
+                                            </li>
+                                        @endif
                                         <li
                                             class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
                                             <span class="fw-semibold">Reason:</span>

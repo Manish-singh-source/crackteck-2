@@ -76,8 +76,11 @@ class VendorPurchaseBillController extends Controller
     public function view($id)
     {
         $vendorPurchaseBill = VendorPurchaseOrder::findOrFail($id);
+        $receipts = \App\Models\StockReceipt::with(['items.product', 'items.rack', 'receiver'])->where('vendor_purchase_order_id', $id)->latest()->get();
+        $receiveProducts = \App\Models\Product::orderBy('product_name')->get(['id', 'product_name', 'sku', 'cost_price', 'stock_quantity']);
+        $racks = \App\Models\WarehouseRack::orderBy('rack_name')->get();
 
-        return view('/warehouse/vendor-purchase-bills/view', compact('vendorPurchaseBill'));
+        return view('/warehouse/vendor-purchase-bills/view', compact('vendorPurchaseBill', 'receipts', 'receiveProducts', 'racks'));
     }
 
     /**

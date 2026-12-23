@@ -156,7 +156,13 @@ class OrderController extends Controller
                 return response()->json(['message' => 'Customer not found'], 404);
             }
 
-            $quantity = $request->quantity;
+            $quantity = (int) $request->quantity;
+            if (! $product->warehouseProduct) {
+                return response()->json(['message' => 'Product not found'], 404);
+            }
+            if ($quantity < 1 || (int) $product->warehouseProduct->stock_quantity < $quantity) {
+                return response()->json(['success' => false, 'message' => 'Only '.(int) $product->warehouseProduct->stock_quantity.' unit(s) in stock.'], 422);
+            }
             $price = $product->warehouseProduct->final_price;
             $total = $quantity * $price;
 
@@ -195,7 +201,8 @@ class OrderController extends Controller
 
             OrderItem::create([
                 'order_id' => $order->id,
-                'product_id' => $product->id,
+                // order_items.product_id is the warehouse product (same as website checkout)
+                'product_id' => $product->warehouseProduct->id,
                 'product_serial_id' => null,
                 'product_name' => $product->warehouseProduct->product_name,
                 'product_sku' => $product->warehouseProduct->sku,
@@ -208,6 +215,22 @@ class OrderController extends Controller
                 'variant_details' => null,
                 'custom_options' => null,
                 'item_status' => 'pending',
+            ]);
+
+            // Deduct stock, as the website checkout and admin orders do
+            $warehouseProduct = $product->warehouseProduct;
+            $oldQuantity = (int) $warehouseProduct->stock_quantity;
+            $newQuantity = max(0, $oldQuantity - $quantity);
+            $warehouseProduct->update(['stock_quantity' => $newQuantity, 'stock_status' => \App\Models\Product::stockStatusFor($newQuantity)]);
+            \App\Models\InventoryUpdateLog::create([
+                'product_id' => $warehouseProduct->id,
+                'ecommerce_order_id' => $order->id,
+                'order_number' => $order->order_number,
+                'old_quantity' => $oldQuantity,
+                'ordered_quantity' => $quantity,
+                'new_quantity' => $newQuantity,
+                'update_type' => 'order_placed',
+                'notes' => "Customer app order by customer ID: {$request->user_id}",
             ]);
 
             OrderPayment::create([

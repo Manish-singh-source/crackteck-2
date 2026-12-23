@@ -57,8 +57,14 @@ class CrmNotificationService
 
     private function labelFor(string $routeName): string
     {
+        // Unnamed mobile API routes arrive as api.<controller>.<method>: describe the method, not the
+        // class ("Quick Service Request" instead of "All Services Controller Submit Quick Service Request").
+        if ($api = $this->apiAction($routeName)) {
+            return $api[1];
+        }
+
         $module = Str::of($routeName)
-            ->replaceMatches('/\.(store|update|delete|destroy|status|approve|assign|mark-received)$/', '')
+            ->replaceMatches('/\.(store|update|delete|bulk-delete|destroy|status|approve|assign|mark-received)$/', '')
             ->replace(['-', '_', '.'], ' ')
             ->replace('api ', '')
             ->trim();
@@ -68,9 +74,13 @@ class CrmNotificationService
 
     private function verbFor(string $routeName): string
     {
+        if ($api = $this->apiAction($routeName)) {
+            return $api[0];
+        }
+
         $action = Str::afterLast($routeName, '.');
 
-        if (in_array($action, ['delete', 'destroy', 'remove'], true)) {
+        if (in_array($action, ['delete', 'destroy', 'remove', 'bulk-delete', 'bulk-destroy'], true)) {
             return 'deleted';
         }
 
@@ -79,5 +89,48 @@ class CrmNotificationService
         }
 
         return 'updated';
+    }
+
+    /**
+     * For api.<controller>.<method> names: [verb, subject], e.g.
+     * submit_quick_service_request -> ["submitted", "Quick Service Request"].
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    private function apiAction(string $routeName): ?array
+    {
+        $context = null;
+        if (preg_match('/^api\.[a-z0-9_]+_controller\.([a-z0-9_]+)$/', $routeName, $m)) {
+            $action = $m[1];
+        } elseif (preg_match('/^([a-z0-9_.-]+)\.([a-z0-9]+(?:[-_][a-z0-9]+|[A-Z][a-z0-9]*)+)$/', $routeName, $m)) {
+            // Web routes like service-request.record-part-usage or assigned-jobs.startDiagnose:
+            // "recorded Part Usage on Service Request", "started Diagnose on Assigned Jobs".
+            $context = Str::headline(str_replace('.', ' ', $m[1]));
+            $action = Str::snake(str_replace('-', '_', $m[2]));
+        } else {
+            return null;
+        }
+
+        $verbs = [
+            'submit' => 'submitted', 'create' => 'created', 'store' => 'created', 'add' => 'added', 'give' => 'gave',
+            'make' => 'made', 'request' => 'requested', 'book' => 'booked', 'buy' => 'bought',
+            'update' => 'updated', 'edit' => 'updated', 'change' => 'changed', 'upload' => 'uploaded',
+            'delete' => 'deleted', 'remove' => 'removed', 'destroy' => 'deleted',
+            'approve' => 'approved', 'accept' => 'accepted', 'reject' => 'rejected', 'cancel' => 'cancelled',
+            'verify' => 'verified', 'send' => 'sent', 'start' => 'started', 'complete' => 'completed',
+            'assign' => 'assigned', 'pay' => 'paid', 'reschedule' => 'rescheduled', 'mark' => 'marked',
+            'record' => 'recorded', 'save' => 'saved', 'close' => 'closed', 'transfer' => 'transferred',
+            'resolve' => 'resolved', 'convert' => 'converted', 'release' => 'released',
+        ];
+
+        $words = explode('_', $action);
+        if (isset($verbs[$words[0]]) && count($words) > 1) {
+            $subject = Str::headline(implode(' ', array_slice($words, 1)));
+
+            return [$verbs[$words[0]], $context ? "{$subject} on {$context}" : $subject];
+        }
+
+        // Web route whose action doesn't start with a verb: keep the older generic wording.
+        return $context ? null : ['updated', Str::headline($action)];
     }
 }

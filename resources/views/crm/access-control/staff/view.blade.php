@@ -211,6 +211,13 @@
                                             <span class="d-none d-sm-block">Login Logs</span>
                                         </a>
                                     </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link p-2" id="servicehistory_tab" data-bs-toggle="tab"
+                                            href="#servicehistory" role="tab">
+                                            <span class="d-block d-sm-none"><i class="mdi mdi-history"></i></span>
+                                            <span class="d-none d-sm-block">Service History ({{ $serviceHistory->count() }})</span>
+                                        </a>
+                                    </li>
                                     @if ($staff->staff_role == 'engineer')
                                         <li class="nav-item">
                                             <a class="nav-link p-2" id="stockinhand_tab" data-bs-toggle="tab"
@@ -376,13 +383,13 @@
                                                                 </span>
                                                                 <span>
                                                                     <div>
-                                                                        @if($staff->workSkills->qualification == 'post-graduation')
+                                                                        @if($staff->workSkills?->qualification == 'post-graduation')
                                                                             Post-Graduation Degree
-                                                                        @elseif($staff->workSkills->qualification == 'graduation')
+                                                                        @elseif($staff->workSkills?->qualification == 'graduation')
                                                                             Graduation Degree
-                                                                        @elseif($staff->workSkills->qualification == '12')
+                                                                        @elseif($staff->workSkills?->qualification == '12')
                                                                             12th Marksheet
-                                                                        @elseif($staff->workSkills->qualification == '10')
+                                                                        @elseif($staff->workSkills?->qualification == '10')
                                                                             10th Marksheet
                                                                         @else
                                                                             N/A
@@ -396,7 +403,7 @@
                                                                 </span>
                                                                 <span>
                                                                     @if (!empty($staff->workSkills?->qualification_certifications))
-                                                                        <a href="{{ asset($staff->workSkills->qualification_certifications) }}"
+                                                                        <a href="{{ asset($staff->workSkills?->qualification_certifications) }}"
                                                                             target="_blank" class="btn btn-sm btn-outline-primary">
                                                                             View
                                                                         </a>
@@ -411,7 +418,7 @@
                                                                 </span>
                                                                 <span>
                                                                     @if (!empty($staff->workSkills?->address_proof))
-                                                                        <a href="{{ asset($staff->workSkills->address_proof) }}"
+                                                                        <a href="{{ asset($staff->workSkills?->address_proof) }}"
                                                                             target="_blank" class="btn btn-sm btn-outline-primary">
                                                                             View
                                                                         </a>
@@ -426,7 +433,7 @@
                                                                 </span>
                                                                 <span>
                                                                     @if (!empty($staff->workSkills?->certifications))
-                                                                        <a href="{{ asset($staff->workSkills->certifications) }}"
+                                                                        <a href="{{ asset($staff->workSkills?->certifications) }}"
                                                                             target="_blank" class="btn btn-sm btn-outline-primary">
                                                                             View
                                                                         </a>
@@ -620,6 +627,49 @@
                                                     </div>
                                                 </div>
                                             </div>
+                                        </div>
+                                    </div>
+
+                                    {{-- Every case this person worked on, with a link to the case --}}
+                                    <div class="tab-pane pt-4" id="servicehistory" role="tabpanel">
+                                        <div class="table-responsive">
+                                            <table class="table table-hover align-middle">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Assigned On</th>
+                                                        <th>Case</th>
+                                                        <th>Type</th>
+                                                        <th>Customer</th>
+                                                        <th>Role in Case</th>
+                                                        <th>Assignment</th>
+                                                        <th>Case Status</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @forelse ($serviceHistory as $entry)
+                                                        @php
+                                                            $case = $entry['case'];
+                                                            $caseUrl = route($case->service_type === 'amc' ? 'service-request.view-amc-service-request' : 'service-request.view-quick-service-request', $case->id);
+                                                        @endphp
+                                                        <tr>
+                                                            <td>{{ $entry['date'] ? \Carbon\Carbon::parse($entry['date'])->format('d M Y, h:i A') : 'N/A' }}</td>
+                                                            <td>
+                                                                <a href="{{ $caseUrl }}" class="fw-semibold link-primary">#{{ $case->request_id }}</a>
+                                                                <div class="text-muted small">{{ ucwords(str_replace('_', ' ', (string) $case->service_type)) }}</div>
+                                                            </td>
+                                                            <td><span class="badge bg-light text-dark">{{ $entry['kind'] }}</span></td>
+                                                            <td>{{ trim(($case->customer->first_name ?? '') . ' ' . ($case->customer->last_name ?? '')) ?: 'N/A' }}</td>
+                                                            <td>{{ $entry['role'] }}</td>
+                                                            <td>{{ $entry['role_status'] ?? '—' }}</td>
+                                                            <td>{{ ucwords(str_replace('_', ' ', (string) $case->status)) }}</td>
+                                                        </tr>
+                                                    @empty
+                                                        <tr>
+                                                            <td colspan="7" class="text-center text-muted py-4">No service cases yet.</td>
+                                                        </tr>
+                                                    @endforelse
+                                                </tbody>
+                                            </table>
                                         </div>
                                     </div>
 

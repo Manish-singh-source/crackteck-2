@@ -26,6 +26,7 @@ class Staff extends Authenticatable implements JWTSubject
     protected $fillable = [
         'staff_code',
         'staff_role',
+        'commission_percent',
         'first_name',
         'last_name',
         'phone',

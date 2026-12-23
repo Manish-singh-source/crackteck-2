@@ -123,7 +123,7 @@ class CrmDashboardController extends Controller
 
         return [
             'meta' => [
-                'range' => ['date_from' => $from->toDateString(), 'date_to' => $to->toDateString(), 'days' => $from->diffInDays($to) + 1],
+                'range' => ['date_from' => $from->toDateString(), 'date_to' => $to->toDateString(), 'days' => (int) round($from->copy()->startOfDay()->diffInDays($to->copy()->startOfDay())) + 1],
                 'last_updated' => now()->format('d M Y, h:i A'),
                 'currency' => 'INR',
             ],
@@ -413,7 +413,7 @@ class CrmDashboardController extends Controller
     private function periods(array $filters): array
     {
         [$from, $to] = $this->resolveRange($filters['date_preset'] ?? 'last_30_days', $filters['date_from'] ?? null, $filters['date_to'] ?? null);
-        $days = $from->diffInDays($to) + 1;
+        $days = (int) round($from->copy()->startOfDay()->diffInDays($to->copy()->startOfDay())) + 1;
         $previousTo = $from->copy()->subDay()->endOfDay();
         $previousFrom = $previousTo->copy()->subDays($days - 1)->startOfDay();
         return [$from, $to, $previousFrom, $previousTo];

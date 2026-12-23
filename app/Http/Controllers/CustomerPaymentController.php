@@ -16,7 +16,7 @@ class CustomerPaymentController extends Controller
     public function store(Request $request, CustomerPaymentService $payments)
     {
         $data = $request->validate([
-            'target' => ['required', 'regex:/^(service|order|amc):\d+$/'],
+            'target' => ['required', 'regex:/^(service|order|amc|invoice):\d+$/'],
             'amount' => 'required|numeric|min:0.01|max:20000000',
             'method' => ['required', Rule::in(array_keys(CustomerPaymentService::METHODS))],
             'reference' => ['nullable', 'string', 'max:100', 'required_if:method,cheque,bank_transfer'],

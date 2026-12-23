@@ -114,6 +114,16 @@ class QuotationWorkflowService
         $leadNotes = is_array($leadNotes) ? $leadNotes : [];
 
         $amcDetail = $quotation->amcDetail->first();
+
+        // Only AMC deals become an AMC. A product sale (e.g. 5 laptops) or a non-AMC service lead
+        // that carries no AMC plan on the quotation is just a won lead, not an active contract.
+        $category = $leadNotes['lead_category'] ?? null;
+        $serviceType = $leadNotes['service']['type'] ?? null;
+        $isNonAmcDeal = $category === 'product' || ($category === 'service' && filled($serviceType) && $serviceType !== 'amc');
+        if ($isNonAmcDeal && ! $amcDetail?->amc_plan_id && ! $existingAmc) {
+            return null;
+        }
+
         $amcPlanId = $amcDetail?->amc_plan_id ?? ($leadNotes['amc_plan_id'] ?? $existingAmc?->amc_plan_id);
         $amcPlan   = $amcPlanId ? AmcPlan::find($amcPlanId) : null;
 

@@ -1,3 +1,5 @@
+@include('crm.customer.partials.timeline')
+
 @php
     $label = fn ($value) => $value ? ucwords(str_replace('_', ' ', $value)) : 'N/A';
     $date = fn ($value) => $value ? \Carbon\Carbon::parse($value)->format('d M Y') : 'N/A';
@@ -149,6 +151,7 @@
         </div>
     </div>
 </div>
+
 
 {{-- Call history --}}
 <div class="card">

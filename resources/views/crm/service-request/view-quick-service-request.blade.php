@@ -309,6 +309,12 @@
                                     </tfoot>
                                 </table>
                             </div>
+                            {{-- Earlier repairs of these devices --}}
+                            @foreach ($request->products as $product)
+                                <div class="border-top pt-1"><span class="small text-muted">{{ $product->name }}:</span>
+                                    @include('crm.service-request.partials.device-history', ['product' => $product])
+                                </div>
+                            @endforeach
                         </div>
                     </div>
 
@@ -1636,8 +1642,8 @@ $isProcessed = in_array($currentStatus, [
                                                 @foreach ($pickups->where('status', 'received') as $receivedPickup)
                                                     @php
                                                         $product = $receivedPickup->serviceRequestProduct;
-                                                        $hasDiagnosis =
-                                                            $product->where('status', 'picked')->count() > 0;
+                                                        // This device only (the old check queried every product in the table).
+                                                        $hasDiagnosis = $product && $product->status === 'picked';
                                                     @endphp
                                                     @if ($hasDiagnosis)
                                                         <div class="mt-3 p-3 bg-info-subtle border rounded"
@@ -1719,20 +1725,16 @@ $isProcessed = in_array($currentStatus, [
                                                                 </button>
                                                                 <small class="text-muted d-block mt-2">
                                                                     <i class="mdi mdi-information"></i>
-                                                                    Submitting diagnosis will update product status to
-                                                                    "Diagnosis Completed".
+                                                                    After the diagnosis, prepare a repair estimate for the
+                                                                    customer to approve (or release the device if no repair is needed).
                                                                 </small>
                                                             </form>
                                                         </div>
-                                                    @else
-                                                        <div class="mt-3 p-3 bg-success-subtle border rounded">
-                                                            <h6 class="fw-semibold mb-3">
-                                                                <i class="mdi mdi-check-circle text-success"></i>
-                                                                Diagnosis Already Submitted -
-                                                                {{ $product->name ?? 'N/A' }}
-                                                            </h6>
-                                                            <span class="badge bg-success">Diagnosis Completed</span>
-                                                        </div>
+                                                    @elseif ($product)
+                                                        @include('crm.service-request.partials.repair-estimate', [
+                                                            'product' => $product,
+                                                            'estimates' => ($repairEstimates ?? collect())->get($product->id, collect()),
+                                                        ])
                                                     @endif
                                                 @endforeach
                                             @endif
@@ -2392,7 +2394,7 @@ $isProcessed = in_array($currentStatus, [
                 var originalBtnText = submitBtn.html();
 
                 if (!confirm(
-                        'Are you sure you want to submit this diagnosis? This will update the product status to Diagnosis Completed.'
+                        'Are you sure you want to submit this diagnosis? Next you will prepare a repair estimate for the customer.'
                         )) {
                     return;
                 }

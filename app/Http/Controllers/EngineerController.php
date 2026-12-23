@@ -17,10 +17,8 @@ class EngineerController extends Controller
     //
     public function index()
     {
-        $engineers = Staff::with('workSkills', 'policeVerification')->where('staff_role', '1')->get();
-
-        // dd($engineers);
-        return view('/crm/engineers/index', compact('engineers'));
+        // Staff of this type are kept in the staff table; the old dedicated list used missing models / sample data.
+        return redirect()->route('staff.index', ['role' => 'Engineer']);
     }
 
     public function create()

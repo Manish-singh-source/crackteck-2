@@ -188,7 +188,7 @@
 
             if (leadId) {
                 // Send GET request to fetch lead data
-                fetch(`/demo/crm/fetch-leads/${leadId}`)
+                fetch(`{{ url('/demo') }}/crm/fetch-leads/${leadId}`)
                     .then(response => {
                         console.log('Response status:', response.status);
                         if (!response.ok) {

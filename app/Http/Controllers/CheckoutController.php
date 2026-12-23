@@ -598,18 +598,18 @@ class CheckoutController extends Controller
     private function updateProductQuantities($order)
     {
         foreach ($order->orderItems as $orderItem) {
-            $ecommerceProduct = $orderItem->ecommerceProduct;
+            // order_items.product_id is the warehouse product
+            $warehouseProduct = $orderItem->product;
 
-            if (! $ecommerceProduct || ! $ecommerceProduct->warehouseProduct) {
+            if (! $warehouseProduct) {
                 Log::warning('Product not found for order item', [
                     'order_item_id' => $orderItem->id,
-                    'ecommerce_product_id' => $orderItem->ecommerce_product_id,
+                    'product_id' => $orderItem->product_id,
                 ]);
 
                 continue;
             }
 
-            $warehouseProduct = $ecommerceProduct->warehouseProduct;
             $orderedQuantity = $orderItem->quantity;
             $oldQuantity = $warehouseProduct->stock_quantity;
             $newQuantity = max(0, $oldQuantity - $orderedQuantity);

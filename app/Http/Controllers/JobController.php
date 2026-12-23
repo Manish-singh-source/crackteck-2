@@ -12,14 +12,16 @@ use Illuminate\Support\Facades\Validator;
 class JobController extends Controller
 {
     //
+    // The old standalone "Jobs" module never got its Job model or tables, so its form could not save.
+    // Jobs are created as service requests (Service Requests > Create Job) and worked in Assigned Jobs.
     public function index()
     {
-        return view('/crm/jobs/index');
+        return redirect()->route('service-request.index');
     }
 
     public function create()
     {
-        return view('/crm/jobs/create');
+        return redirect()->route('quick-service-requests.create');
     }
 
     public function store(Request $request)

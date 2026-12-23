@@ -306,9 +306,49 @@ class StaffController extends Controller
             ->get();
 
         $loginLogs = AuthenticationLog::forUser($staff)->get();
-        // dd($loginLogs);
 
-        return view('/crm/access-control/staff/view', compact('staff', 'roles', 'totalTasks', 'completedTasks', 'pendingTasks', 'inProgressTasks', 'stockInHand', 'loginLogs'));
+        $serviceHistory = $this->serviceHistory((int) $id);
+
+        return view('/crm/access-control/staff/view', compact('staff', 'roles', 'totalTasks', 'completedTasks', 'pendingTasks', 'inProgressTasks', 'stockInHand', 'loginLogs', 'serviceHistory'));
+    }
+
+    /**
+     * Every case this staff member worked on, newest first: onsite assignments
+     * (including ones later transferred away), remote support jobs, pickups and returns.
+     */
+    private function serviceHistory(int $staffId)
+    {
+        $row = fn ($date, $kind, $case, string $role, ?string $roleStatus) => [
+            'date' => $date,
+            'kind' => $kind,
+            'case' => $case,
+            'role' => $role,
+            'role_status' => $roleStatus,
+        ];
+
+        $history = collect();
+
+        AssignedEngineer::with('serviceRequest.customer')
+            ->where(fn ($q) => $q->where('engineer_id', $staffId)->orWhereHas('groupEngineers', fn ($g) => $g->where('staff.id', $staffId)))
+            ->get()
+            ->each(function ($a) use ($history, $row, $staffId) {
+                $role = $a->assignment_type === 'group'
+                    ? ('Group "'.$a->group_name.'"'.((int) $a->engineer_id === $staffId ? ' (supervisor)' : ''))
+                    : 'Onsite engineer';
+                $status = $a->status === 'active' ? 'Active' : ($a->transferred_to ? 'Transferred' : 'Inactive');
+                $history->push($row($a->assigned_at ?? $a->created_at, 'Onsite', $a->serviceRequest, $role, $status));
+            });
+
+        \App\Models\RemoteSupportJob::with('serviceRequest.customer')->where('staff_id', $staffId)->get()
+            ->each(fn ($j) => $history->push($row($j->assigned_at ?? $j->created_at, 'Remote', $j->serviceRequest, 'Remote engineer', $j->status ? ucwords(str_replace('_', ' ', $j->status)) : null)));
+
+        ServiceRequestProductPickup::with('serviceRequest.customer')->where('assigned_person_id', $staffId)->get()
+            ->each(fn ($p) => $history->push($row($p->created_at, 'Pickup', $p->serviceRequest, 'Pickup', $p->status ? ucwords(str_replace('_', ' ', $p->status)) : null)));
+
+        ServiceRequestProductReturn::with('serviceRequest.customer')->where('assigned_person_id', $staffId)->get()
+            ->each(fn ($r) => $history->push($row($r->created_at, 'Return', $r->serviceRequest, 'Return delivery', $r->status ? ucwords(str_replace('_', ' ', $r->status)) : null)));
+
+        return $history->filter(fn ($h) => $h['case'])->sortByDesc('date')->values();
     }
 
     public function update(Request $request, $id)

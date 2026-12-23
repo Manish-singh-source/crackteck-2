@@ -212,6 +212,7 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
             Route::get('/complaints/{complaint}/edit', 'edit')->name('complaints.edit');
             Route::put('/complaints/{complaint}', 'update')->name('complaints.update');
             Route::post('/complaints/{complaint}/progress', 'progress')->name('complaints.progress');
+            Route::post('/complaints/{complaint}/escalate', 'escalate')->name('complaints.escalate');
             Route::delete('/complaints/{complaint}', 'destroy')->name('complaints.destroy');
         });
 
@@ -500,20 +501,14 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         Route::get('/crm/sales-person-visit-detail/{id}', 'visitDetail')->name('sales-person.visit-detail');
     });
 
-    // Order Delivery Page
-    Route::get('/crm/delivery-order', function () {
-        return view('/crm/delivery-man/order');
-    })->name('delivery.order');
-
-    // Order Delivery Page
-    Route::get('/crm/delivery-order-detail', function () {
-        return view('/crm/delivery-man/detail');
-    })->name('delivery.detail');
-
-    // Task Delivery Page
-    Route::get('/crm/delivery-order-tasks', function () {
-        return view('/crm/delivery-man/task');
-    })->name('delivery.task');
+    // Delivery board: assign, track, update status and settle COD for e-commerce orders
+    Route::get('/crm/delivery-order', [\App\Http\Controllers\DeliveryBoardController::class, 'index'])->name('delivery.order');
+    Route::post('/crm/delivery-order/{id}/status', [\App\Http\Controllers\DeliveryBoardController::class, 'updateStatus'])->name('delivery.order-status');
+    Route::post('/crm/delivery-order/{id}/cash', [\App\Http\Controllers\DeliveryBoardController::class, 'recordCash'])->name('delivery.cod-collect');
+    Route::post('/crm/delivery-order-settle', [\App\Http\Controllers\DeliveryBoardController::class, 'settle'])->name('delivery.cod-settle');
+    // The old static detail / task pages now open the board
+    Route::get('/crm/delivery-order-detail', fn () => redirect()->route('delivery.order'))->name('delivery.detail');
+    Route::get('/crm/delivery-order-tasks', fn () => redirect()->route('delivery.order', ['stage' => 'active']))->name('delivery.task');
 
     // ------------------------------------------------------------ Sales Reports Page -------------------------------------------------------------
 
@@ -522,6 +517,18 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         Route::get('/crm/sales-report', 'index')->name('sales-reports.index');
         Route::get('/crm/lead-conversion-report', 'leadConversion')->name('lead-conversion-report.index');
     });
+
+    // Operations reports: service completed, pending, delayed, engineer/employee performance, spare usage, stock ageing, damaged stock
+    // Financial reports: P&L, outstanding & debtors, AMC billing, stock value, company expenses
+    Route::get('/crm/financial-reports', [\App\Http\Controllers\FinanceReportController::class, 'index'])->name('financial-reports.index');
+    Route::post('/crm/financial-reports/expenses', [\App\Http\Controllers\FinanceReportController::class, 'storeExpense'])->name('financial-reports.expense-store');
+    Route::delete('/crm/financial-reports/expenses/{expense}', [\App\Http\Controllers\FinanceReportController::class, 'destroyExpense'])->name('financial-reports.expense-delete');
+
+    Route::get('/crm/operations-reports', [\App\Http\Controllers\OperationsReportController::class, 'index'])->name('operations-reports.index');
+    // Sales commission: calculation from closed quotations and payout tracking
+    Route::get('/crm/sales-commissions', [\App\Http\Controllers\SalesCommissionController::class, 'index'])->name('sales-commissions.index');
+    Route::post('/crm/sales-commissions/rate', [\App\Http\Controllers\SalesCommissionController::class, 'updateRate'])->name('sales-commissions.rate');
+    Route::post('/crm/sales-commissions/payout', [\App\Http\Controllers\SalesCommissionController::class, 'payout'])->name('sales-commissions.payout');
 
     // ------------------------------------------------------------ Leads Page -------------------------------------------------------------
 
@@ -699,6 +706,10 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
             })->middleware('auth:staff_web')->name('amcs-lists.unread-count');
             Route::delete('/amcs-request/{id}', 'deleteAmcsRequest')->name('amcs-request.delete');
             Route::get('/amcs-request/{id}', 'viewAmcsRequest')->name('amcs-request.view');
+            // Add device / upgrade / renew an AMC
+            Route::post('/amcs-request/{id}/add-device', [\App\Http\Controllers\AmcLifecycleController::class, 'addDevice'])->name('amcs-request.add-device');
+            Route::post('/amcs-request/{id}/upgrade', [\App\Http\Controllers\AmcLifecycleController::class, 'upgrade'])->name('amcs-request.upgrade');
+            Route::post('/amcs-request/{id}/renew', [\App\Http\Controllers\AmcLifecycleController::class, 'renew'])->name('amcs-request.renew');
             Route::post('/amcs-request/ticket-status/{id}', 'updateTicketStatus')->name('amcs-request.ticket-status');
             // Reschedule AMC
             Route::post('/amcs-request/reschedule', 'rescheduleAmcRequest')->name('amcs-request.reschedule');
@@ -708,22 +719,17 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
     // ------------------------------------------------------------ AMC Services Page (Active AMC Services) -------------------------------------------------------------
 
     Route::controller(AmcServicesController::class)->group(function () {
-        // AMC Services Index Page (Active AMC Services only)
+        // AMC visit schedule board (quarterly / periodic maintenance visits)
         Route::get('/crm/amc-services', 'index')->name('amc-services.index');
-        // View AMC Service Page
+        // Old single-service links now open the AMC contract
         Route::get('/crm/view-amc-service/{id}', 'view')->name('amc-services.view');
-        // Edit AMC Service Page
         Route::get('/crm/edit-amc-service/{id}', 'edit')->name('amc-services.edit');
-        // Update AMC Service
-        Route::put('/crm/update-amc-service/{id}', 'update')->name('amc-services.update');
-        // Assign Engineer to AMC Service
-        Route::post('/crm/assign-amc-service-engineer', 'assignEngineer')->name('amc-services.assign-engineer');
-        // Generate Visits for AMC Service
-        Route::post('/crm/amc-service-generate-visits/{id}', 'generateVisits')->name('amc-services.generate-visits');
-        // Assign Engineer to Visit
+        // Assign an onsite engineer to one AMC visit
         Route::post('/crm/amc-service-assign-visit-engineer', 'assignVisitEngineer')->name('amc-services.assign-visit-engineer');
-        // Update Visit Engineer
-        Route::post('/crm/amc-service-update-visit-engineer', 'updateVisitEngineer')->name('amc-services.update-visit-engineer');
+        // Complete a visit with its maintenance report
+        Route::post('/crm/amc-service-visits/{id}/complete', 'completeVisit')->name('amc-services.complete-visit');
+        // Breakdown request raised by staff for an AMC device
+        Route::post('/crm/amcs-request/{amcId}/breakdown-request', 'storeBreakdownRequest')->name('amcs-request.store-breakdown');
     });
 
     // ------------------------------------------------------------ Service Request Page -------------------------------------------------------------
@@ -828,6 +834,19 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         Route::delete('/crm/delete-non-amc-request/{id}', 'destroy_non_amc')->name('service-request.delete-non-amc');
         // Assign Engineer to Non-AMC
         // Route::post('/crm/assign-non-amc-engineer', 'assignNonAmcEngineer')->name('service-request.assign-non-amc-engineer');
+    });
+
+    // ------------------------------------------------------------ In-house Repair Estimates (diagnosis -> estimate -> customer approval -> repair completed) ---------
+    Route::controller(\App\Http\Controllers\RepairEstimateController::class)->group(function () {
+        Route::post("/crm/service-request/repair-estimates", "store")->name("service-request.repair-estimate-store");
+        Route::post("/crm/service-request/repair-estimates/{id}/send", "send")->name("service-request.repair-estimate-send");
+        Route::post("/crm/service-request/repair-estimates/{id}/customer-decision", "recordApproval")->name("service-request.repair-estimate-approval");
+        Route::post("/crm/service-request/repair-estimates/{id}/cancel", "cancel")->name("service-request.repair-estimate-cancel");
+        Route::post("/crm/service-request/repair-estimates/{id}/complete-repair", "completeRepair")->name("service-request.repair-estimate-complete");
+        Route::get("/crm/service-request/repair-estimates/{id}/print", "print")->name("service-request.repair-estimate-print");
+        Route::post("/crm/service-request/repair-estimates/{id}/quality-check", "qualityCheck")->name("service-request.repair-estimate-qc");
+        Route::post("/crm/service-request/products/{productId}/workshop-engineer", "assignWorkshopEngineer")->name("service-request.repair-assign-engineer");
+        Route::post("/crm/service-request/products/{productId}/release-without-repair", "releaseWithoutRepair")->name("service-request.repair-release");
     });
 
     Route::controller(\App\Http\Controllers\JobSheetController::class)->group(function () {
@@ -985,6 +1004,11 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         Route::put('/crm/spare-parts-requests/{id}/warehouse-approval', 'warehouseApproval')->name('spare-parts.warehouse-approval');
         // Picked by Engineer
         Route::put('/crm/spare-parts-requests/{id}/picked', 'picked')->name('spare-parts.picked');
+        // Quotation to customer, customer decision, payment, warehouse issuance
+        Route::post('/crm/spare-parts-requests/{id}/quote', 'sendQuote')->name('spare-parts.quote');
+        Route::post('/crm/spare-parts-requests/{id}/customer-decision', 'customerDecision')->name('spare-parts.customer-decision');
+        Route::post('/crm/spare-parts-requests/{id}/payment', 'confirmPayment')->name('spare-parts.payment');
+        Route::post('/crm/spare-parts-requests/{id}/issue', 'issue')->name('spare-parts.issue');
     });
 
     // ------------------------------------------------------------ Assign Products Page -------------------------------------------------------------

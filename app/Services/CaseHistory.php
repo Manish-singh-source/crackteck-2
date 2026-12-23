@@ -72,7 +72,7 @@ class CaseHistory
 
     private function name($id): string
     {
-        return $this->staff[$id] ?? 'Unknown staff';
+        return $id === null ? 'Unknown staff' : ($this->staff[$id] ?? 'Unknown staff');
     }
 
     private function label($value): string
@@ -175,6 +175,7 @@ class CaseHistory
             $this->add($row->created_at, 'Part requested', $detail.($row->reason ? " ({$row->reason})" : ''));
             $this->stamps($row, [
                 'admin_approved_at' => 'Part approved by admin', 'admin_rejected_at' => 'Part rejected by admin',
+                'quote_sent_at' => 'Part quotation sent to customer', 'paid_at' => 'Part payment received', 'issued_at' => 'Part issued from warehouse (stock deducted)',
                 'customer_approved_at' => 'Part approved by customer', 'customer_rejected_at' => 'Part rejected by customer',
                 'warehouse_approved_at' => 'Part approved by warehouse', 'warehouse_rejected_at' => 'Part rejected by warehouse',
                 'assigned_at' => 'Part assigned', 'assigned_approved_at' => 'Part assignment accepted',
@@ -211,6 +212,17 @@ class CaseHistory
         foreach ($this->rows('service_request_quotations', 'request_id', $caseId) as $row) {
             $this->add($row->created_at, 'Quotation created', 'Total ₹'.number_format((float) $row->grand_total, 2));
             $this->add($row->paid_at, 'Quotation paid', '₹'.number_format((float) $row->paid_amount, 2));
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('repair_estimates')) {
+            foreach ($this->rows('repair_estimates', 'service_request_id', $caseId) as $row) {
+                $detail = "{$row->estimate_number} - ₹".number_format((float) $row->grand_total, 2);
+                $this->add($row->created_at, 'Repair estimate created', $detail);
+                $this->add($row->sent_at, 'Repair estimate sent to customer', $detail);
+                $this->add($row->responded_at, 'Repair estimate '.(['approved' => 'approved', 'rejected' => 'rejected'][$row->status] ?? 'answered').' by customer', $detail.($row->response_note ? " ({$row->response_note})" : ''));
+                $this->add($row->parts_deducted_at, 'Repair parts taken from stock', $row->estimate_number);
+                $this->add($row->repair_completed_at, 'Repair completed', $detail.($row->repair_notes ? " - {$row->repair_notes}" : ''));
+            }
         }
 
         foreach ($this->rows('service_request_payments', 'service_request_id', $caseId) as $row) {

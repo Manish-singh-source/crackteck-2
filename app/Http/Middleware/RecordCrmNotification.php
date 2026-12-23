@@ -24,6 +24,12 @@ class RecordCrmNotification
 
         $response = $next($request);
 
+        // A controller that already sent its own, more specific notification sets this flag,
+        // so staff don't also get the generic "X updated Y" message for the same action.
+        if ($request->attributes->get('crm_notified')) {
+            return $response;
+        }
+
         if (! $shouldRecord || $response->getStatusCode() >= 400 || $this->hasValidationErrors($request, $response)) {
             return $response;
         }

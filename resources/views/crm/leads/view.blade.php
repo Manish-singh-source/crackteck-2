@@ -353,6 +353,28 @@
                                                 {{ $statusTypes[$lead->status] ?? ucfirst($lead->status ?? 'N/A') }}
                                             </span>
                                         </li>
+                                        @if (!empty($statusHistory) && $statusHistory->isNotEmpty())
+                                            <li class="list-group-item border-0">
+                                                <span class="fw-semibold">Status History :</span>
+                                                <ul class="list-unstyled mb-0 mt-2 small">
+                                                    @foreach ($statusHistory as $step)
+                                                        <li class="mb-1">
+                                                            <span class="text-muted">{{ $step['at']->format('d M Y, h:i A') }}</span>
+                                                            &mdash;
+                                                            @if ($step['from'])
+                                                                {{ $statusTypes[$step['from']] ?? ucfirst($step['from']) }} &rarr;
+                                                            @else
+                                                                Created as
+                                                            @endif
+                                                            <strong>{{ $statusTypes[$step['to']] ?? ucfirst($step['to']) }}</strong>
+                                                            @if ($step['by'])
+                                                                <span class="text-muted">by {{ $step['by'] }}</span>
+                                                            @endif
+                                                        </li>
+                                                    @endforeach
+                                                </ul>
+                                            </li>
+                                        @endif
                                         <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
                                             <span class="fw-semibold text-break">Estimated Value :
                                             </span>

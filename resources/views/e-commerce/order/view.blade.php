@@ -129,8 +129,9 @@
                                                             </div>
                                                             <small class="text-muted">Model:
                                                                 {{ $item->product->model_no ?? 'N/A' }}</small> <br>
-                                                            <small class="text-muted">Product Seria Code:
-                                                                {{ $item->productSerial->auto_generated_serial ?? 'N/A' }}</small>
+                                                            @php $pickedSerials = $item->pickedSerials(); @endphp
+                                                            <small class="text-muted">Serial number{{ $pickedSerials->count() > 1 ? 's' : '' }}:
+                                                                {{ $pickedSerials->map(fn ($s) => $s->manual_serial ?: $s->auto_generated_serial)->implode(', ') ?: 'N/A' }}</small>
                                                         </div>
                                                     </div>
                                                 </td>
@@ -175,7 +176,8 @@
                                                         @php
                                                             $cod  = match ($item->cod ) {
                                                                 'no' => 'No',
-                                                                'yes' => 'Yes'
+                                                                'yes' => 'Yes',
+                                                                default => null,
                                                             }
                                                         @endphp
                                                         {{ $cod ?? 'N/A' }}</small>
@@ -184,7 +186,8 @@
                                                         @php
                                                             $installation  = match ($item->installation ) {
                                                                 'no' => 'No',
-                                                                'yes' => 'Yes'
+                                                                'yes' => 'Yes',
+                                                                default => null,
                                                             }
                                                         @endphp
                                                         {{ $installation ?? 'N/A' }}</small>
@@ -202,6 +205,7 @@
                                                             "delivered" => "Delivered",
                                                             "cancelled" => "Cancelled",
                                                             "returned" => "Returned",
+                                                            default => ucfirst((string) $item->item_status) ?: 'Pending',
                                                         }
                                                     @endphp
                                                     <span class="fw-medium">{{ $itemStatus }}</span>
@@ -241,6 +245,7 @@
                                                     'website' => 'Website',
                                                     'mobile_app' => 'Mobile App',
                                                     'admin_panel' => 'Admin Panel',
+                                                    default => $order->source_platform ? ucwords(str_replace('_', ' ', $order->source_platform)) : 'N/A',
                                                 };
                                             @endphp
                                             <span>{{ $sourcePlatform }}</span>
@@ -335,6 +340,7 @@
                                                 $assignedPersonType = match ($order->assigned_person_type) {
                                                     'engineer' => 'Engineer',
                                                     'delivery_man' => 'Delivery Man',
+                                                    default => null,
                                                 };
                                             @endphp
                                             <span class="fw-semibold">Assigned Person Type:</span>
@@ -812,6 +818,8 @@
                         </div>
                     @endif
 
+                    @include('e-commerce.order.partials.delivery-status')
+
                     <!-- Assign Delivery Man Card - Show only when status is admin_approved -->
                     @if ($order->status === 'admin_approved')
                         @php
@@ -1003,7 +1011,7 @@
                                                     <small class="text-muted">SKU: {{ $item->product_sku ?? 'N/A' }}</small><br>
                                                     <small class="text-muted">Quantity: {{ $item->quantity }}</small>
                                                 </div>
-                                                <span class="badge bg-secondary" id="serial-status-{{ $index }}">Not Assigned</span>
+                                                <span class="badge bg-secondary item-serial-badge" id="serial-status-{{ $index }}" data-qty="{{ max(1, (int) $item->quantity) }}">0 / {{ max(1, (int) $item->quantity) }} assigned</span>
                                             </div>
                                         </div>
                                     @endforeach
@@ -1016,22 +1024,23 @@
                                 @foreach($order->orderItems as $index => $item)
                                     <div class="card mb-3" id="serial-card-{{ $index }}">
                                         <div class="card-body">
-                                            <h6 class="card-title">{{ $item->product->product_name ?? 'N/A' }}</h6>
-                                            <input type="hidden" name="order_item_id[]" value="{{ $item->id }}">
-                                            <input type="hidden" name="product_id[]" value="{{ $item->product_id }}">
-                                            
-                                            <div class="mb-2">
-                                                <label class="form-label">Search Serial Number</label>
-                                                <input type="text" 
-                                                    class="form-control serial-search-input" 
-                                                    id="serial-search-{{ $index }}"
-                                                    data-index="{{ $index }}"
-                                                    data-product-id="{{ $item->product_id }}"
-                                                    placeholder="Search by serial number...">
-                                                <input type="hidden" name="product_serial_id[]" id="selected-serial-id-{{ $index }}">
-                                            </div>
-                                            
-                                            <div id="serial-result-{{ $index }}" class="mt-2"></div>
+                                            <h6 class="card-title">{{ $item->product->product_name ?? 'N/A' }} <small class="text-muted">× {{ max(1, (int) $item->quantity) }}</small></h6>
+                                            <p class="small text-muted mb-2">Scan or search one serial for each unit.</p>
+                                            @for ($unit = 0; $unit < max(1, (int) $item->quantity); $unit++)
+                                                <div class="mb-2">
+                                                    <label class="form-label mb-0 small">Unit {{ $unit + 1 }}</label>
+                                                    <input type="text"
+                                                        class="form-control form-control-sm serial-search-input"
+                                                        id="serial-search-{{ $index }}-{{ $unit }}"
+                                                        data-index="{{ $index }}-{{ $unit }}"
+                                                        data-item="{{ $index }}"
+                                                        data-product-id="{{ $item->product_id }}"
+                                                        autocomplete="off"
+                                                        placeholder="Search by serial number...">
+                                                    <input type="hidden" name="serials[{{ $item->id }}][]" class="selected-serial-id" data-item="{{ $index }}" id="selected-serial-id-{{ $index }}-{{ $unit }}">
+                                                    <div id="serial-result-{{ $index }}-{{ $unit }}"></div>
+                                                </div>
+                                            @endfor
                                         </div>
                                     </div>
                                 @endforeach
@@ -1104,7 +1113,7 @@
                     '<i class="fas fa-spinner fa-spin me-1"></i> Updating...');
 
                 $.ajax({
-                    url: `/demo/e-commerce/order/${orderId}/update-status`,
+                    url: `{{ url('/demo') }}/e-commerce/order/${orderId}/update-status`,
                     method: 'POST',
                     data: {
                         order_status: newStatus,
@@ -1302,7 +1311,7 @@
                 if (query.length < 2) {
                     resultDiv.html('');
                     $(`#selected-serial-id-${index}`).val('');
-                    updateSerialStatus(index, 'Not Assigned', 'secondary');
+                    updateSerialStatus(input.data('item'));
                     checkAllSerialsAssigned();
                     return;
                 }
@@ -1314,8 +1323,14 @@
                         data: { q: query, product_id: productId },
                         success: function(response) {
                             if (response.length > 0) {
-                                const serial = response[0];
-                                if (serial.product_id == productId) {
+                                // Exact match first, otherwise the first result; never a serial already picked in this form.
+                                const taken = $('.selected-serial-id').not(`#selected-serial-id-${index}`).map(function () { return $(this).val(); }).get();
+                                const serial = response.find(s => (s.auto_generated_serial === query || s.manual_serial === query) && !taken.includes(String(s.id)))
+                                    || response.find(s => !taken.includes(String(s.id)));
+                                if (!serial) {
+                                    resultDiv.html('<div class="alert alert-warning mt-1 p-1 small">That serial is already picked for another unit.</div>');
+                                    $(`#selected-serial-id-${index}`).val('');
+                                } else if (serial.product_id == productId) {
                                     $(`#selected-serial-id-${index}`).val(serial.id);
                                     const barcodeHtml = `<div class="alert alert-success mt-2 p-2">
                                         <div class="d-flex justify-content-between align-items-center">
@@ -1324,32 +1339,34 @@
                                         </div>
                                     </div>`;
                                     resultDiv.html(barcodeHtml);
-                                    updateSerialStatus(index, 'Assigned', 'success');
                                 } else {
                                     resultDiv.html('<div class="alert alert-danger mt-2 p-2"><strong>Not Found!</strong><br><small>Serial does not match product</small></div>');
                                     $(`#selected-serial-id-${index}`).val('');
-                                    updateSerialStatus(index, 'Not Assigned', 'secondary');
                                 }
                             } else {
                                 resultDiv.html('<div class="alert alert-warning mt-2 p-2"><strong>Not Found!</strong><br><small>No serial found</small></div>');
                                 $(`#selected-serial-id-${index}`).val('');
-                                updateSerialStatus(index, 'Not Assigned', 'secondary');
                             }
+                            updateSerialStatus(input.data('item'));
                             checkAllSerialsAssigned();
                         }
                     });
                 }, 300);
             });
 
-            function updateSerialStatus(index, status, badgeClass) {
-                $(`#serial-status-${index}`).text(status).removeClass('bg-secondary bg-success bg-danger').addClass('bg-' + badgeClass);
+            // Badge per order line: how many of its units have a serial.
+            function updateSerialStatus(item) {
+                const badge = $(`#serial-status-${item}`);
+                const qty = parseInt(badge.data('qty'), 10) || 1;
+                const done = $(`.selected-serial-id[data-item="${item}"]`).filter(function () { return $(this).val(); }).length;
+                badge.text(`${done} / ${qty} assigned`).removeClass('bg-secondary bg-success bg-warning text-dark')
+                    .addClass(done === qty ? 'bg-success' : (done ? 'bg-warning text-dark' : 'bg-secondary'));
             }
 
             function checkAllSerialsAssigned() {
                 let allAssigned = true;
-                $('.serial-search-input').each(function() {
-                    const index = $(this).data('index');
-                    if (!$(`#selected-serial-id-${index}`).val()) allAssigned = false;
+                $('.selected-serial-id').each(function() {
+                    if (!$(this).val()) allAssigned = false;
                 });
                 $('#confirm-pickup-btn').prop('disabled', !allAssigned);
             }

@@ -46,11 +46,12 @@ class CustomerComplaint extends Model
         'complaint_no', 'customer_id', 'service_request_id', 'feedback_id', 'subject', 'description',
         'category', 'priority', 'status', 'source', 'assigned_to', 'resolution_details',
         'resolved_at', 'resolved_by', 'closed_at', 'created_by',
+        'escalation_level', 'escalated_to', 'escalated_at', 'escalation_reason',
     ];
 
     protected function casts(): array
     {
-        return ['resolved_at' => 'datetime', 'closed_at' => 'datetime'];
+        return ['resolved_at' => 'datetime', 'closed_at' => 'datetime', 'escalated_at' => 'datetime', 'escalation_level' => 'integer'];
     }
 
     protected static function booted(): void
@@ -98,6 +99,25 @@ class CustomerComplaint extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(Staff::class, 'created_by');
+    }
+
+    public function escalatedTo(): BelongsTo
+    {
+        return $this->belongsTo(Staff::class, 'escalated_to');
+    }
+
+    public const ESCALATION_LEVELS = [1 => 'Level 1 · Supervisor', 2 => 'Level 2 · Manager', 3 => 'Level 3 · Management'];
+
+    /** Hours allowed to resolve this complaint at its priority. */
+    public function resolutionHours(): int
+    {
+        return (int) (config('service_sla.complaint_resolution_hours')[$this->priority] ?? 48);
+    }
+
+    /** When the complaint is due (or next due, once escalated) before it escalates. */
+    public function escalationDueAt(): \Illuminate\Support\Carbon
+    {
+        return ($this->escalated_at ?? $this->created_at)->copy()->addHours($this->resolutionHours());
     }
 
     public function updates(): HasMany

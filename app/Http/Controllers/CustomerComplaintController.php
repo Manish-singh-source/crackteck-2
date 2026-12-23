@@ -8,6 +8,7 @@ use App\Models\Feedback;
 use App\Models\ServiceRequest;
 use App\Models\Staff;
 use App\Notifications\CrmActivityNotification;
+use App\Services\ComplaintEscalationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -16,12 +17,13 @@ class CustomerComplaintController extends Controller
 {
     public function index(Request $request)
     {
-        $filters = $request->only('status', 'priority', 'category', 'assigned_to', 'search');
+        $filters = $request->only('status', 'priority', 'category', 'assigned_to', 'search', 'escalated');
 
         $query = CustomerComplaint::with(['customer', 'assignee'])
             ->when($filters['status'] ?? null, fn ($q, $v) => $v === 'active' ? $q->whereIn('status', CustomerComplaint::OPEN_STATUSES) : $q->where('status', $v))
             ->when($filters['priority'] ?? null, fn ($q, $v) => $q->where('priority', $v))
             ->when($filters['category'] ?? null, fn ($q, $v) => $q->where('category', $v))
+            ->when($filters['escalated'] ?? null, fn ($q) => $q->where('escalation_level', '>', 0))
             ->when($filters['assigned_to'] ?? null, fn ($q, $v) => $v === 'none' ? $q->whereNull('assigned_to') : $q->where('assigned_to', $v))
             ->when($filters['search'] ?? null, function ($q, $v) {
                 $q->where(function ($w) use ($v) {
@@ -98,10 +100,13 @@ class CustomerComplaintController extends Controller
 
     public function show(CustomerComplaint $complaint)
     {
-        $complaint->load(['customer', 'serviceRequest', 'feedback', 'assignee', 'resolver', 'creator', 'updates.staff']);
+        $complaint->load(['customer', 'serviceRequest', 'feedback', 'assignee', 'resolver', 'creator', 'escalatedTo', 'updates.staff']);
+        $escalation = app(ComplaintEscalationService::class);
 
         return view('crm.complaints.show', [
             'complaint' => $complaint,
+            'canEscalate' => $escalation->canEscalate($complaint),
+            'escalationTarget' => $escalation->canEscalate($complaint) ? $escalation->defaultTarget($complaint) : null,
             'staff' => $this->staffOptions(),
             'otherComplaints' => CustomerComplaint::where('customer_id', $complaint->customer_id)->whereKeyNot($complaint->id)->latest()->limit(5)->get(),
         ]);
@@ -192,6 +197,24 @@ class CustomerComplaintController extends Controller
         }
 
         return redirect()->route('complaints.show', $complaint)->with('success', 'Complaint updated.');
+    }
+
+    /** Escalate to the next level (supervisor -> manager -> management). */
+    public function escalate(Request $request, CustomerComplaint $complaint, ComplaintEscalationService $service)
+    {
+        if (! $service->canEscalate($complaint)) {
+            return back()->withErrors(['escalation' => $complaint->isOpen() ? 'This complaint is already at the highest escalation level.' : 'Only open complaints can be escalated.']);
+        }
+
+        $data = $request->validate([
+            'escalated_to' => ['nullable', 'exists:staff,id'],
+            'escalation_reason' => ['required', 'string', 'max:1000'],
+        ], ['escalation_reason.required' => 'Please give the reason for escalating.']);
+
+        $service->escalate($complaint, isset($data['escalated_to']) ? Staff::find($data['escalated_to']) : null, $data['escalation_reason'], auth('staff_web')->id());
+        $request->attributes->set('crm_notified', true);
+
+        return redirect()->route('complaints.show', $complaint)->with('success', "Complaint {$complaint->complaint_no} escalated to level {$complaint->escalation_level}.");
     }
 
     public function destroy(CustomerComplaint $complaint)

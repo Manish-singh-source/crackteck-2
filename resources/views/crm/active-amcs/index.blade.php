@@ -41,6 +41,11 @@
                                                             style="display: none;">
                                                             <a href="{{ route('amc-service-requests.create', ['context' => 'amc']) }}"
                                                                 class="btn btn-primary">Create AMC</a>
+                                                            <div class="btn-group btn-group-sm" role="group" aria-label="Renewal filter">
+                                                                <a href="{{ route('amcs-lists.index') }}" class="btn btn-outline-secondary {{ empty($renewal) ? 'active' : '' }}">All</a>
+                                                                <a href="{{ route('amcs-lists.index', ['renewal' => 'renewal_due']) }}" class="btn btn-outline-warning {{ ($renewal ?? null) === 'renewal_due' ? 'active' : '' }}">Renewal due (30 days)</a>
+                                                                <a href="{{ route('amcs-lists.index', ['renewal' => 'expired']) }}" class="btn btn-outline-danger {{ ($renewal ?? null) === 'expired' ? 'active' : '' }}">Expired</a>
+                                                            </div>
                                                         </div>
                                                         <table
                                                             class="table table-striped table-borderless dt-responsive nowrap service-datatable">
@@ -49,6 +54,8 @@
                                                                     <th>Request ID</th>
                                                                     <th>Customer Name</th>
                                                                     <th>Request Date</th>
+                                                                    <th>Plan / Contract Period</th>
+                                                                    <th>Renewal</th>
                                                                     <th>Product Name / Model No</th>
                                                                     <th>Amc Type</th>
                                                                     <th>Request Source</th>
@@ -73,6 +80,25 @@
                                                                             </div>
                                                                         </td>
                                                                         <td>{{ $request->request_date }}</td>
+                                                                        @php
+                                                                            $cStart = $request->contractStart();
+                                                                            $cEnd = $request->contractEnd();
+                                                                            $cDays = $request->daysToRenewal();
+                                                                            [$rLabel, $rColor] = [
+                                                                                'expired' => ['Expired', 'danger'],
+                                                                                'renewal_due' => ['Due in ' . $cDays . 'd', 'warning'],
+                                                                                'running' => [$cDays . ' days left', 'success'],
+                                                                                'unknown' => ['N/A', 'secondary'],
+                                                                            ][$request->renewalState()];
+                                                                        @endphp
+                                                                        <td>
+                                                                            <div class="fw-semibold">{{ $request->amcPlan->plan_name ?? 'N/A' }}</div>
+                                                                            <div class="text-muted small">{{ $cStart?->format('d M Y') ?? '?' }} – {{ $cEnd?->format('d M Y') ?? '?' }}</div>
+                                                                        </td>
+                                                                        <td>
+                                                                            <div>{{ $cEnd?->copy()->addDay()->format('d M Y') ?? 'N/A' }}</div>
+                                                                            <span class="badge bg-{{ $rColor }}-subtle text-{{ $rColor }}">{{ $rLabel }}</span>
+                                                                        </td>
                                                                         <td>
                                                                             <div class="fw-semibold">
                                                                                 {{ $request->amcProducts->count() }}

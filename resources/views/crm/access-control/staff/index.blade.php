@@ -30,9 +30,9 @@
                                                                 class="form-label visually-hidden">Filter by role</label>
                                                             <select id="role-filter-select" class="form-select w-auto">
                                                                 <option value="all">All ({{ $staffs->count() }})</option>
-                                                                @foreach ($roles as $role)
-                                                                    <option value="{{ $role->name }}">{{ $role->name }}
-                                                                    </option>
+                                                                {{-- Same text as the Role column, so the column search matches --}}
+                                                                @foreach ($staffs->pluck('staff_role')->filter()->map(fn ($r) => ucwords(str_replace('_', ' ', $r)))->countBy()->sortKeys() as $roleLabel => $roleCount)
+                                                                    <option value="{{ $roleLabel }}">{{ $roleLabel }} ({{ $roleCount }})</option>
                                                                 @endforeach
                                                             </select>
                                                         </div>
@@ -139,9 +139,15 @@
                     table.columns(1).search('').draw(); 
                 } else {
                     table.columns(1).search('^' + selectedRole + '$', true, false)
-                .draw(); 
+                .draw();
                 }
             });
+
+            // Engineers / Sales Person / Delivery Man menu links open this list pre-filtered (?role=Engineer)
+            var preset = new URLSearchParams(window.location.search).get('role');
+            if (preset && $('#role-filter-select option').filter(function() { return this.value === preset; }).length) {
+                $('#role-filter-select').val(preset).trigger('change');
+            }
         });
     </script>
 @endsection

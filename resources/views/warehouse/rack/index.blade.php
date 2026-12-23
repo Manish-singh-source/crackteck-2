@@ -59,7 +59,11 @@
                                                                     <td>{{ $warehouse_rack->level_no }}</td>
                                                                     <td>{{ $warehouse_rack->position_no }}</td>
                                                                     <td>{{ $warehouse_rack->quantity }}</td>
-                                                                    <td>{{ $warehouse_rack->filled_quantity ?? 0 }}</td>
+                                                                    <td>{{ $warehouse_rack->filled_quantity ?? 0 }}
+                                                                        @if ($warehouse_rack->products->isNotEmpty())
+                                                                            <div class="small text-muted">@foreach ($warehouse_rack->products as $rp){{ $rp->product_name }}@if (! $loop->last), @endif @endforeach</div>
+                                                                        @endif
+                                                                    </td>
                                                                     <td>{{ $warehouse_rack->created_at?->format('d M Y') ?? '' }}</td>
                                                                      <td>
                                                                         <span

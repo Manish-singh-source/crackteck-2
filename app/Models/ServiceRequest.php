@@ -147,6 +147,11 @@ class ServiceRequest extends Model
         return $this->hasMany(ServiceRequestQuotation::class, 'request_id');
     }
 
+    public function repairEstimates()
+    {
+        return $this->hasMany(RepairEstimate::class);
+    }
+
     /**
      * Get the product returns for this service request.
      */

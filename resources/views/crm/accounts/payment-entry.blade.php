@@ -18,7 +18,7 @@
                     <div class="col-md-8">
                         <label class="form-label">Payment For *</label>
                         <select name="target" class="form-select" required>
-                            <option value="">Select service request, order or AMC</option>
+                            <option value="">Select service request, order, AMC or sales invoice</option>
                             @foreach ($targets as $target)
                                 <option value="{{ $target['value'] }}" @selected(old('target') === $target['value'])>
                                     {{ $target['label'] }} ({{ $target['due'] === null ? 'not billed yet' : 'due ' . number_format($target['due'], 2) }})

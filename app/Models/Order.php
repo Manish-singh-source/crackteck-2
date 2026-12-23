@@ -109,6 +109,16 @@ class Order extends Model
             }
         });
 
+        // Delivery tracking: keep a log of every status change, from the web panel or the app.
+        static::created(function ($order) {
+            \App\Services\OrderDeliveryService::logChange($order, null);
+        });
+        static::updated(function ($order) {
+            if ($order->wasChanged('status')) {
+                \App\Services\OrderDeliveryService::logChange($order, $order->getOriginal('status'));
+            }
+        });
+
         // Warranty Master: register warranties for the delivered units.
         static::saved(function ($order) {
             if ($order->status === self::STATUS_DELIVERED && $order->wasChanged('status')) {
@@ -219,6 +229,21 @@ class Order extends Model
     public function deliveryMan()
     {
         return $this->belongsTo(Staff::class, 'delivery_man_id');
+    }
+
+    public function statusLogs()
+    {
+        return $this->hasMany(OrderStatusLog::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    public function assignedPerson()
+    {
+        return $this->belongsTo(Staff::class, 'assigned_person_id');
+    }
+
+    public function cashReceived()
+    {
+        return $this->hasMany(CashReceived::class);
     }
 
     public function reward()

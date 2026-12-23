@@ -31,14 +31,14 @@ class QuotationController extends Controller
      */
     private function generateServiceId()
     {
-        $year = date('Y');
-        $lastService = Quotation::whereYear('created_at', $year)
-            ->orderBy('id', 'desc')
-            ->first();
+        // Quotations get their own series: "SRV-" is the service-request number format,
+        // so sharing it produced e.g. quotation SRV-2026-0001 next to service request SRV-2026-0001.
+        $prefix = 'QT-'.date('Y').'-';
+        $last = Quotation::where('quote_number', 'like', $prefix.'%')
+            ->orderByRaw('CAST(SUBSTRING(quote_number, ?) AS UNSIGNED) DESC', [strlen($prefix) + 1])
+            ->value('quote_number');
 
-        $nextNumber = $lastService ? (intval(substr($lastService->id, -4)) + 1) : 1;
-
-        return 'SRV-'.$year.'-'.str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
+        return $prefix.str_pad((string) ((int) substr((string) $last, strlen($prefix)) + 1), 4, '0', STR_PAD_LEFT);
     }
 
     public function index()

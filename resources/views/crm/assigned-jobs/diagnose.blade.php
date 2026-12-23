@@ -360,8 +360,8 @@
                                                         Diagnosis Type <span class="text-danger">*</span>
                                                     </div>
                                                 </div>
-                                                @if (is_array($serviceRequestProduct?->productDiagnose?->diagnosis_list))
-                                                    @foreach ($serviceRequestProduct?->productDiagnose?->diagnosis_list as $diagnosis)
+                                                @if ($serviceRequestProduct)
+                                                    @foreach ($serviceRequestProduct->diagnosisChecklist() as $diagnosis)
                                                         <div class="col-6">
                                                             <div class="form-check">
                                                                 <input class="form-check-input diagnosis-type-checkbox"
@@ -440,7 +440,7 @@
 
                         @if (
                             $remoteSupportJob?->diagnosis?->diagnosis_list &&
-                                !$remoteSupportJob?->diagnosis?->before_screenshots &&
+                                !$remoteSupportJob?->diagnosis?->fix_description &&
                                 $remoteSupportJob?->diagnosis?->status != 'escalated')
                             <!-- Action Taken Section -->
                             <div class="col-lg-12">
@@ -503,7 +503,7 @@
                             </div>
                         @endif
 
-                        @if ($remoteSupportJob?->diagnosis?->before_screenshots)
+                        @if ($remoteSupportJob?->diagnosis?->fix_description)
                             <!-- Action Taken Details Section -->
                             <div class="col-lg-12">
                                 <div class="card">
@@ -573,7 +573,7 @@
                         @endif
 
                         @if (
-                            $remoteSupportJob?->diagnosis?->before_screenshots &&
+                            $remoteSupportJob?->diagnosis?->fix_description &&
                                 !in_array($remoteSupportJob?->diagnosis?->status, ['resolved', 'unresolved']) &&
                                 $remoteSupportJob?->diagnosis?->status != 'escalated')
                             <div class="col-lg-12">
@@ -592,7 +592,7 @@
                             </div>
                         @endif
 
-                        @if ($remoteSupportJob?->diagnosis?->before_screenshots && !in_array($remoteSupportJob?->diagnosis?->status, ['resolved', 'unresolved']))
+                        @if ($remoteSupportJob?->diagnosis?->fix_description && !in_array($remoteSupportJob?->diagnosis?->status, ['resolved', 'unresolved']))
                             <!-- Complete Job Section -->
                             <div class="col-lg-12 job-complete-section">
                                 <div class="card">

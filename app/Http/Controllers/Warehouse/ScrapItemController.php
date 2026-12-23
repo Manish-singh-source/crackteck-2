@@ -85,11 +85,14 @@ class ScrapItemController extends Controller
                 ScrapItem::create([
                     'product_id' => $product->product_id,
                     'product_serial_id' => $product->id,
+                    'serial_number' => $productSerial->manual_serial ?: $productSerial->auto_generated_serial,
+                    'product_name' => $product->product?->product_name,
+                    'product_sku' => $product->product?->sku,
                     'quantity_scrapped' => 1,
                     'reason_for_scrap' => $request->reason,
                     'scrap_notes' => $request->notes ?? null,
                     'photos' => $request->photos ?? [],
-                    'scrapped_by' => Auth::user()->id ?? null,
+                    'scrapped_by' => auth('staff_web')->id(),
                     'scrapped_at' => now(),
                 ]);
 
@@ -97,8 +100,10 @@ class ScrapItemController extends Controller
                 $productSerial->update(['status' => 'scrap']);
 
                 // Decrease product quantity
+                // update() so stock_status follows and the low-stock alert fires
                 if ($product->product->stock_quantity > 0) {
-                    $product->product->decrement('stock_quantity', 1);
+                    $left = (int) $product->product->stock_quantity - 1;
+                    $product->product->update(['stock_quantity' => $left, 'stock_status' => \App\Models\Product::stockStatusFor($left)]);
                 }
 
                 $scrappedCount++;

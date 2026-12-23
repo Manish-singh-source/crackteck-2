@@ -153,8 +153,34 @@ class LeadController extends Controller
         $lead = Lead::with('staff', 'customer', 'customerAddress', 'companyDetails', 'amcs.amcProducts')->findOrFail($id);
         $salesPersons = $this->salesPersons();
         $deviceTypes = DeviceSpecificDiagnosis::pluck('device_type', 'id')->toArray();
+        $statusHistory = $this->statusHistory($lead);
 
-        return view('/crm/leads/view', compact('lead', 'salesPersons', 'deviceTypes'));
+        return view('/crm/leads/view', compact('lead', 'salesPersons', 'deviceTypes', 'statusHistory'));
+    }
+
+    /** Every status the lead has been in, oldest first, from the activity log. */
+    private function statusHistory(Lead $lead): \Illuminate\Support\Collection
+    {
+        $staff = \App\Models\Staff::pluck(\Illuminate\Support\Facades\DB::raw("CONCAT_WS(' ', first_name, last_name)"), 'id');
+
+        return \Illuminate\Support\Facades\DB::table('activity_log')
+            ->where('subject_type', Lead::class)->where('subject_id', $lead->id)
+            ->whereIn('event', ['created', 'updated'])
+            ->orderBy('id')->get()
+            ->map(function ($log) use ($staff) {
+                $props = json_decode($log->properties, true) ?: [];
+                $new = $props['attributes']['status'] ?? null;
+                if ($new === null) {
+                    return null;
+                }
+
+                return [
+                    'from' => $log->event === 'created' ? null : ($props['old']['status'] ?? null),
+                    'to' => $new,
+                    'at' => \Illuminate\Support\Carbon::parse($log->created_at),
+                    'by' => $log->causer_type === \App\Models\Staff::class ? ($staff[$log->causer_id] ?? null) : null,
+                ];
+            })->filter()->values();
     }
 
     public function assignStaff(Request $request, $id)

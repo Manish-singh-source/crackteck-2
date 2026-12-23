@@ -78,6 +78,8 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::post('/create-vendor-purchase-bill', 'store')->name('vendor.store');
         // View Vendor Purchase Bill Page
         Route::get('/view-vendor-purchase-bill/{id}', 'view')->name('vendor.view');
+        // Receive stock (goods receipt) against the bill
+        Route::post('/view-vendor-purchase-bill/{id}/receive-stock', [\App\Http\Controllers\StockReceiptController::class, 'store'])->name('vendor.receive-stock');
         // Edit Vendor Purchase Bill Page
         Route::get('/edit-vendor-purchase-bill/{id}', 'edit')->name('vendor.edit');
         // Update Vendor Purchase Bill

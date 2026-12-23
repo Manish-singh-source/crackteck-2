@@ -1193,8 +1193,10 @@ class ServiceRequestController extends Controller
             // Ensure we have a Carbon instance for dates
             $startVisitDate = $request->visit_date ? \Carbon\Carbon::parse($request->visit_date) : \Carbon\Carbon::now();
 
-            // Start from the next visit after the initial visit date
-            $nextVisitDate = $startVisitDate->copy()->addMonths($monthGap);
+            // An AMC contract's first visit is on its start (visit) date, so every visit
+            // falls inside the contract period. A service request already is the first
+            // visit, so its follow-up visits start one gap later.
+            $nextVisitDate = $createAmc ? $startVisitDate->copy() : $startVisitDate->copy()->addMonths($monthGap);
 
             $scheduleOwner = $createAmc ? $amc : $serviceRequest;
             for ($visitNumber = 1; $visitNumber <= (int) $amcPlan->total_visits; $visitNumber++) {
@@ -1223,7 +1225,10 @@ class ServiceRequestController extends Controller
                         'sku' => $product['sku'] ?? null,
                         'hsn' => $product['hsn'] ?? null,
                         'purchase_date' => $product['purchase_date'] ?? 'N/A',
-                        'brand' => $product['product_brand'] ?? 'N/A',
+                        // The form posts the brand id; store the brand name so it reads correctly everywhere.
+                        'brand' => is_numeric($product['product_brand'] ?? null)
+                            ? (Brand::whereKey($product['product_brand'])->value('name') ?? $product['product_brand'])
+                            : ($product['product_brand'] ?? 'N/A'),
                         'description' => $product['issue_description'] ?? 'N/A',
                     ]);
                 } else {
@@ -2261,14 +2266,28 @@ class ServiceRequestController extends Controller
             ->where('request_id', $id)
             ->get();
 
-        $returns = ServiceRequestProductReturn::where('status', 'accepted')->get();
+        // Only this case's returns (previously every accepted return in the system was listed here).
+        $returns = ServiceRequestProductReturn::with('serviceRequestProduct')
+            ->where('request_id', $id)
+            ->where('status', 'accepted')
+            ->get();
+
+        // In-house repair estimates per device, and parts that can go on an estimate.
+        $repairEstimates = \App\Models\RepairEstimate::with(['creator', 'respondedBy', 'completedBy'])
+            ->where('service_request_id', $id)
+            ->latest('id')
+            ->get()
+            ->groupBy('service_request_product_id');
+        $repairParts = \App\Models\Product::sellable()
+            ->orderBy('product_name')
+            ->get(['id', 'product_name', 'sku', 'selling_price', 'final_price', 'stock_quantity']);
 
         // Get warehouses with products for picking feature
         $warehouses = Warehouse::with(['products' => function ($query) {
             $query->where('stock_quantity', '>', 0);
         }])->where('status', 'active')->get();
 
-        return view('crm/service-request/view-quick-service-request', compact('request', 'engineers', 'remoteEngineers', 'deliveryMen', 'pickups', 'returns', 'warehouses') + ['caseHistory' => app(\App\Services\CaseHistory::class)->for($request)]);
+        return view('crm/service-request/view-quick-service-request', compact('request', 'engineers', 'remoteEngineers', 'deliveryMen', 'pickups', 'returns', 'warehouses', 'repairEstimates', 'repairParts') + ['caseHistory' => app(\App\Services\CaseHistory::class)->for($request)]);
     }
 
     /**
@@ -2822,19 +2841,17 @@ class ServiceRequestController extends Controller
             // Refresh the model to get updated values
             $diagnosis->refresh();
 
-            // Update product status from picked to diagnosis_completed
-            $product->status = 'diagnosis_completed';
+            // In-house: the device stays in the workshop until the repair is decided.
+            // Next: repair estimate -> customer approval -> repair completed (or release without repair),
+            // see RepairEstimateService. Completing that step moves it on to the return flow.
+            $product->status = \App\Services\RepairEstimateService::PRODUCT_AWAITING;
             $product->save();
-
-            // Check and update all product statuses to completed if all are diagnosis_completed
-            // Also check service request completion conditions
-            StatusUpdateHelper::checkAllStatusConditions($product->service_requests_id);
 
             DB::commit();
 
             return response()->json([
                 'success' => true,
-                'message' => 'Diagnosis submitted successfully.',
+                'message' => 'Diagnosis submitted. Now prepare the repair estimate for the customer (or release the device if no repair is needed).',
                 'data' => [
                     'diagnosis_id' => $diagnosis->id,
                     'product_status' => $product->status,
@@ -3088,10 +3105,27 @@ class ServiceRequestController extends Controller
      */
     public function assignQuickServiceRemoteEngineer(Request $request)
     {
+        $request->validate([
+            'service_request_id' => 'required|integer',
+            'engineer_id' => 'required|exists:staff,id',
+        ], [
+            'engineer_id.required' => 'Select a remote engineer.',
+        ]);
+
         if ($request->request_type == "amc") {
             $amc = Amc::with('amcProducts')->findOrFail($request->service_request_id);
-            $amcScheduleMeet = AmcScheduleMeeting::where('amc_id', $amc->id)->where('status', 'scheduled')->first();
+            // Next open visit that has no case yet.
+            $amcScheduleMeet = AmcScheduleMeeting::where('amc_id', $amc->id)
+                ->where('status', 'scheduled')
+                ->whereNull('service_request_id')
+                ->orderBy('scheduled_at')
+                ->first();
 
+            if (! $amcScheduleMeet) {
+                return redirect()->back()->with('error', 'Every scheduled visit of this AMC already has an engineer.');
+            }
+
+            DB::beginTransaction();
             $serviceRequest = ServiceRequest::create([
                 'request_id' => uniqid(),
                 'service_type' => 'amc',
@@ -3107,9 +3141,9 @@ class ServiceRequestController extends Controller
                 'amc_plan_id' => $amc->amc_plan_id,
             ]);
 
-            $productsList = [];
+            // Every covered device becomes a product of the visit's case.
             foreach ($amc->amcProducts as $productData) {
-                $productsList = [
+                ServiceRequestProduct::create([
                     'service_requests_id' => $serviceRequest->id,
                     'name' => $productData->name,
                     'type' => $productData->type,
@@ -3124,37 +3158,42 @@ class ServiceRequestController extends Controller
                     'item_code_id' => $productData->item_code_id ?? null,
                     'service_charge' => '0',
                     'status' => 'pending',
-                ];
+                ]);
             }
-
-            $products = ServiceRequestProduct::create($productsList);
-
-            $serviceRequest = ServiceRequest::where('id', $serviceRequest->id)->first();
 
             $amcScheduleMeet->service_request_id = $serviceRequest->id;
             $amcScheduleMeet->save();
         } else {
             $serviceRequest = ServiceRequest::where('id', $request->service_request_id)->first();
+            if (! $serviceRequest) {
+                return redirect()->back()->with('error', 'Service request not found.');
+            }
         }
 
         if ($serviceRequest->status == "pending") {
             $remoteSupportJob = RemoteSupportJob::create([
                 'service_request_id' => $serviceRequest->id,
-                'amc_schedule_meeting_id' => ($serviceRequest->service_type == 'amc') ? $amcScheduleMeet->id : null,
+                'amc_schedule_meeting_id' => isset($amcScheduleMeet) ? $amcScheduleMeet->id : null,
                 'staff_id' => $request->engineer_id,
                 'assigned_at' => now(),
             ]);
 
-            if ($remoteSupportJob) {
-                $serviceRequest->is_engineer_assigned = 'assigned';
-                $serviceRequest->status = 'assigned_engineer';
-                $serviceRequest->save();
+            $serviceRequest->is_engineer_assigned = 'assigned';
+            $serviceRequest->status = 'assigned_engineer';
+            $serviceRequest->save();
 
-                return redirect()->back()->with('success', 'Engineer assigned successfully.');
+            if (DB::transactionLevel() > 0) {
+                DB::commit();
             }
+
+            return redirect()->back()->with('success', 'Remote engineer assigned successfully; a remote support case was created.');
         }
 
-        return redirect()->back()->with('error', 'Status must be pending.');
+        if (DB::transactionLevel() > 0) {
+            DB::rollBack();
+        }
+
+        return redirect()->back()->with('error', 'A remote engineer can only be assigned while the request is pending.');
     }
 
 
@@ -3651,6 +3690,12 @@ class ServiceRequestController extends Controller
                 return redirect()
                     ->back()
                     ->with('error', 'Part cannot be picked in current status: ' . $requestPart->status);
+            }
+
+            if ($blocker = app(\App\Services\SparePartWorkflowService::class)->pickBlocker($requestPart)) {
+                DB::rollBack();
+
+                return redirect()->back()->with('error', $blocker);
             }
 
             // Update status to picked and set picked_at timestamp

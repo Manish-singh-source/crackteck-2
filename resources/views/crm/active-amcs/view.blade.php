@@ -66,6 +66,7 @@
                     </div>
                 </div>
                 <div class="col-xl-12 mx-auto">
+                    @include('crm.partials.flash')
 
                     <!-- Customer Details Card -->
                     <div class="card">
@@ -136,13 +137,89 @@
                                         </li>
                                         <li class="list-group-item border-0 d-flex gap-3">
                                             <span class="fw-semibold">Visit Date:</span>
-                                            <span>{{ $amcRequest->reschedule_date ?? $amcRequest->visit_date }}</span>
+                                            @php $nextVisit = $amcRequest->amcScheduleMeetings->whereIn('status', ['scheduled', 'in_progress'])->sortBy('scheduled_at')->first(); @endphp
+                                            <span>{{ $amcRequest->reschedule_date ?? $amcRequest->visit_date ?? ($nextVisit?->scheduled_at ? \Carbon\Carbon::parse($nextVisit->scheduled_at)->format('d M Y') . ' (next visit)' : 'N/A') }}</span>
                                         </li>
                                     </ul>
                                 </div>
                             </div>
                         </div>
                     </div>
+                    <!-- AMC Contract Details Card: plan, contract dates and renewal -->
+                    @php
+                        $contractStart = $amcRequest->contractStart();
+                        $contractEnd = $amcRequest->contractEnd();
+                        $daysToRenewal = $amcRequest->daysToRenewal();
+                        $renewalBadge = [
+                            'expired' => ['Expired ' . abs((int) $daysToRenewal) . ' day(s) ago', 'danger'],
+                            'renewal_due' => ['Renewal due in ' . $daysToRenewal . ' day(s)', 'warning'],
+                            'running' => [$daysToRenewal . ' day(s) to renewal', 'success'],
+                            'unknown' => ['Plan duration not set', 'secondary'],
+                        ][$amcRequest->renewalState()];
+                        $visitsDone = $amcRequest->amcScheduleMeetings->where('status', 'completed')->count();
+                        $visitsTotal = $amcRequest->amcScheduleMeetings->count();
+                    @endphp
+                    <div class="card">
+                        <div class="card-header border-bottom-dashed">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <h5 class="card-title mb-0">AMC Contract Details</h5>
+                                <span class="badge bg-{{ $renewalBadge[1] }}-subtle text-{{ $renewalBadge[1] }} fs-12">{{ $renewalBadge[0] }}</span>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-lg-6">
+                                    <ul class="list-group list-group-flush">
+                                        <li class="list-group-item border-0 d-flex gap-3">
+                                            <span class="fw-semibold">AMC Plan:</span>
+                                            <span>{{ $amcRequest->amcPlan->plan_name ?? 'N/A' }}
+                                                @if ($amcRequest->amcPlan?->plan_code)
+                                                    <small class="text-muted">({{ $amcRequest->amcPlan->plan_code }})</small>
+                                                @endif
+                                            </span>
+                                        </li>
+                                        <li class="list-group-item border-0 d-flex gap-3">
+                                            <span class="fw-semibold">AMC Type:</span>
+                                            <span>{{ ucfirst($amcRequest->amc_type ?? 'onsite') }}</span>
+                                        </li>
+                                        <li class="list-group-item border-0 d-flex gap-3">
+                                            <span class="fw-semibold">Duration:</span>
+                                            <span>{{ $amcRequest->amcPlan?->duration ? $amcRequest->amcPlan->duration . ' month(s)' : 'N/A' }}</span>
+                                        </li>
+                                        <li class="list-group-item border-0 d-flex gap-3">
+                                            <span class="fw-semibold">Visits Completed:</span>
+                                            <span>{{ $visitsDone }} of {{ $visitsTotal }}</span>
+                                        </li>
+                                    </ul>
+                                </div>
+                                <div class="col-lg-6">
+                                    <ul class="list-group list-group-flush">
+                                        <li class="list-group-item border-0 d-flex gap-3">
+                                            <span class="fw-semibold">Contract Start:</span>
+                                            <span>{{ $contractStart?->format('d M Y') ?? 'N/A' }}</span>
+                                        </li>
+                                        <li class="list-group-item border-0 d-flex gap-3">
+                                            <span class="fw-semibold">Contract End:</span>
+                                            <span>{{ $contractEnd?->format('d M Y') ?? 'N/A' }}</span>
+                                        </li>
+                                        <li class="list-group-item border-0 d-flex gap-3">
+                                            <span class="fw-semibold">Renewal Date:</span>
+                                            <span>{{ $contractEnd?->copy()->addDay()->format('d M Y') ?? 'N/A' }}</span>
+                                        </li>
+                                        <li class="list-group-item border-0 d-flex gap-3">
+                                            <span class="fw-semibold">Payment:</span>
+                                            <span>{{ $amcRequest->payment_status ? ucfirst($amcRequest->payment_status) : 'N/A' }}
+                                                @if ($amcRequest->payment_amount)
+                                                    · ₹{{ number_format((float) $amcRequest->payment_amount, 2) }}
+                                                @endif
+                                            </span>
+                                        </li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Customer Address Details Card -->
                     @if ($amcRequest->amc_type == 'onsite')
                         <div class="card">
@@ -196,11 +273,60 @@
                     @endif
 
                     {{-- Support Tickets Section --}}
-                    @if (isset($amcTickets) && $amcTickets->isNotEmpty())
+                    @if (isset($amcTickets))
                         <div class="card mt-3">
                             <div class="card-header border-bottom-dashed">
                                 <div class="d-flex justify-content-between align-items-center">
-                                    <h5 class="card-title mb-0">Support Tickets</h5>
+                                    <h5 class="card-title mb-0">Breakdown Requests / Support Tickets ({{ $amcTickets->count() }})</h5>
+                                    @if ($amcRequest->status == 'active')
+                                        <button class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#breakdownModal">
+                                            <i class="mdi mdi-alert-circle-outline"></i> Raise Breakdown Request
+                                        </button>
+                                    @endif
+                                </div>
+                            </div>
+
+                            {{-- Breakdown request raised by staff for a covered device --}}
+                            <div class="modal fade" id="breakdownModal" tabindex="-1" aria-labelledby="breakdownModalLabel" aria-hidden="true">
+                                <div class="modal-dialog">
+                                    <form class="modal-content" method="POST" action="{{ route('amcs-request.store-breakdown', $amcRequest->id) }}">
+                                        @csrf
+                                        <div class="modal-header">
+                                            <h5 class="modal-title" id="breakdownModalLabel">Raise Breakdown Request</h5>
+                                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                        </div>
+                                        <div class="modal-body">
+                                            <div class="mb-3">
+                                                <label class="form-label">Covered Device</label>
+                                                <select name="amc_product_id" class="form-select">
+                                                    <option value="">Whole contract / not device specific</option>
+                                                    @foreach ($amcRequest->amcProducts as $product)
+                                                        <option value="{{ $product->id }}">{{ $product->name }} {{ $product->model_no ? '· ' . $product->model_no : '' }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">Subject <span class="text-danger">*</span></label>
+                                                <input type="text" name="subject" class="form-control" maxlength="255" required placeholder="e.g. Laptop not powering on">
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">Problem Description <span class="text-danger">*</span></label>
+                                                <textarea name="description" class="form-control" rows="3" required></textarea>
+                                            </div>
+                                            <div class="mb-1">
+                                                <label class="form-label">Priority</label>
+                                                <select name="priority" class="form-select">
+                                                    <option value="low">Low</option>
+                                                    <option value="medium" selected>Medium</option>
+                                                    <option value="high">High</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                                            <button type="submit" class="btn btn-danger">Create Request</button>
+                                        </div>
+                                    </form>
                                 </div>
                             </div>
                             <div class="card-body">
@@ -217,10 +343,17 @@
                                             </tr>
                                         </thead>
                                         <tbody>
+                                            @if ($amcTickets->isEmpty())
+                                                <tr><td colspan="6" class="text-center text-muted py-3">No breakdown requests for this AMC.</td></tr>
+                                            @endif
                                             @foreach ($amcTickets as $ticket)
                                                 <tr>
                                                     <td>{{ $ticket->ticket_no }}</td>
-                                                    <td>{{ $ticket->subject }}</td>
+                                                    <td>{{ $ticket->subject }}
+                                                        @if ($ticket->product_name)
+                                                            <div class="text-muted small">{{ $ticket->product_name }}</div>
+                                                        @endif
+                                                    </td>
                                                     <td>
                                                         @php
                                                             $priorityClass = match ($ticket->priority) {
@@ -272,19 +405,23 @@
                     @endif
 
                     {{-- Service Visits History Details --}}
-                    @if ($amcRequest->status == 'active')
-                        <div class="card">
+                    {{-- Always visible: the visit history must stay readable after the contract ends --}}
+                    @if (true)
+                        <div class="card" id="amc-visits">
                             <div class="card-header border-bottom-dashed">
                                 <div class="d-flex flex-row justify-content-between align-items-center">
                                     <div>
                                         <h5 class="card-title flex-grow-1 mb-0">
-                                            Service History Details
+                                            Visit Schedule &amp; Service History
                                         </h5>
+                                        <small class="text-muted">Planned maintenance visits of this contract with engineer, status and maintenance report.</small>
                                     </div>
                                     <div class="d-flex flex-row justify-content-between align-items-center gap-2">
                                         <div>
-                                            <button class="btn btn-sm btn-primary" data-bs-toggle="modal"
-                                                data-bs-target="#addVisitModal2">Assign Engineer</button>
+                                            @if ($amcRequest->status == 'active')
+                                            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
+                                                data-bs-target="#addVisitModal2">Assign Remote Engineer</button>
+                                            @endif
                                             <!-- Modal -->
 
                                             <div class="modal fade" id="addVisitModal2" tabindex="-1"
@@ -348,51 +485,62 @@
                                 <table class="table table-striped table-borderless dt-responsive nowrap">
                                     <thead>
                                         <tr>
-                                            <th>Sr. No.</th>
+                                            <th>Visit</th>
                                             <th>Engineer Name</th>
                                             <th>Service Type</th>
                                             <th>Visit/Remote Support Date</th>
                                             <th>Issue Type</th>
-                                            <th>Report</th>
+                                            <th>Maintenance Report</th>
                                             <th>Status</th>
                                             <th>Action </th>
                                         </tr>
                                     </thead>
                                     <tbody>
+                                        @if ($amcRequest->amcScheduleMeetings->isEmpty())
+                                            <tr><td colspan="8" class="text-center text-muted py-3">No visits are scheduled for this AMC.</td></tr>
+                                        @endif
 
-                                        @foreach ($amcRequest->amcScheduleMeetings as $index => $meeting)
+                                        @foreach ($amcRequest->amcScheduleMeetings->sortBy('scheduled_at')->values() as $index => $meeting)
+                                            @php
+                                                $visitEngineer = $meeting->activeAssignment?->engineer ?? $meeting->remoteSupportJob?->engineer;
+                                                $visitMode = $meeting->activeAssignment ? 'Onsite' : ($meeting->remoteSupportJob ? 'Remote' : ucfirst($amcRequest->amc_type ?? 'onsite'));
+                                                $visitOpen = $meeting->status !== 'completed' && $amcRequest->status == 'active';
+                                            @endphp
                                             <tr class="align-middle">
                                                 <td>
-                                                    {{ $index + 1 }}
+                                                    {{ $meeting->visits_count ?? $index + 1 }}
                                                 </td>
                                                 <td>
-                                                    @if (empty($meeting->activeAssignment))
-                                                        {{ $meeting->remoteSupportJob->engineer->first_name ?? 'N/A' }}
-                                                    @else
-                                                        {{ $meeting->activeAssignment->engineer->first_name ?? 'N/A' }}
-                                                    @endif
+                                                    {{ $visitEngineer ? trim($visitEngineer->first_name . ' ' . $visitEngineer->last_name) : 'Not assigned' }}
                                                 </td>
                                                 <td>
-                                                    @if (empty($meeting->activeAssignment))
-                                                        Remote
-                                                    @else
-                                                        Onsite
-                                                    @endif
+                                                    {{ $visitMode }}
                                                 </td>
                                                 <td>{{ $meeting->scheduled_at ? \Carbon\Carbon::parse($meeting->scheduled_at)->format('d M Y') : 'N/A' }}
+                                                    @if ($meeting->rescheduled_at)
+                                                        <div class="text-muted small">was {{ \Carbon\Carbon::parse($meeting->rescheduled_at)->format('d M Y') }}</div>
+                                                    @endif
+                                                    @if ($meeting->completed_at)
+                                                        <div class="text-success small">done {{ \Carbon\Carbon::parse($meeting->completed_at)->format('d M Y') }}</div>
+                                                    @endif
                                                 </td>
                                                 <td>
-                                                    Maintanance
+                                                    Maintenance
                                                 </td>
-                                                <td>
-                                                    @if ($meeting->status == 'completed')
-                                                        <!-- Report Button -->
+                                                <td style="white-space: normal; max-width: 280px;">
+                                                    @if ($meeting->report)
+                                                        <div class="small">{{ $meeting->report }}</div>
+                                                        @if ($meeting->remarks)
+                                                            <div class="text-muted small">Remarks: {{ $meeting->remarks }}</div>
+                                                        @endif
+                                                    @endif
+                                                    @if ($meeting->service_request_id)
                                                         <a href="{{ route('service-request.view-amc-service-request', $meeting->service_request_id) }}"
-                                                            class="btn btn-sm btn-primary">
-                                                            View Report
+                                                            class="btn btn-sm btn-outline-primary mt-1">
+                                                            {{ $meeting->status == 'completed' ? 'Engineer Report' : 'Visit Case' }}
                                                         </a>
-                                                    @else
-                                                        N/A
+                                                    @elseif (! $meeting->report)
+                                                        <span class="text-muted">N/A</span>
                                                     @endif
                                                 </td>
                                                 <td>
@@ -412,24 +560,38 @@
                                                         ];
 
                                                     @endphp
-                                                    <span class="badge {{ $statusColor[$meeting->status] }} fw-semibold">
-                                                        {{ $status[$meeting->status] }}
+                                                    <span class="badge {{ $statusColor[$meeting->status] ?? 'bg-secondary-subtle text-secondary' }} fw-semibold">
+                                                        {{ $status[$meeting->status] ?? ucfirst((string) $meeting->status) }}
                                                     </span>
                                                 </td>
                                                 <td>
-                                                    @if ($meeting->status == 'completed' || !$meeting->activeAssignment)
-                                                        <button class="btn btn-sm btn-primary" data-bs-toggle="modal"
-                                                            data-bs-target="#rescheduleModal" disabled>
-                                                            Re-Scheduled
-                                                        </button>
+                                                    @if ($visitOpen)
+                                                        <div class="d-flex flex-wrap gap-1">
+                                                            {{-- Remote AMCs use "Assign Remote Engineer" above; onsite visits are assigned per visit. --}}
+                                                            @if ($amcRequest->amc_type !== 'remote')
+                                                            <button class="btn btn-sm btn-primary" data-bs-toggle="modal"
+                                                                data-bs-target="#assignVisitModal"
+                                                                data-visit-id="{{ $meeting->id }}"
+                                                                data-visit-label="Visit {{ $meeting->visits_count }} · {{ $meeting->scheduled_at ? \Carbon\Carbon::parse($meeting->scheduled_at)->format('d M Y') : '' }}"
+                                                                data-engineer-id="{{ $meeting->activeAssignment?->engineer_id }}">
+                                                                {{ $meeting->activeAssignment ? 'Re-assign' : 'Assign Engineer' }}
+                                                            </button>
+                                                            @endif
+                                                            <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal"
+                                                                data-bs-target="#rescheduleModal"
+                                                                data-reschedule-id="{{ $meeting->id }}"
+                                                                data-scheduled-time="{{ $meeting->scheduled_at }}">
+                                                                Re-Schedule
+                                                            </button>
+                                                            <button class="btn btn-sm btn-success" data-bs-toggle="modal"
+                                                                data-bs-target="#completeVisitModal"
+                                                                data-visit-id="{{ $meeting->id }}"
+                                                                data-visit-label="Visit {{ $meeting->visits_count }} · {{ $meeting->scheduled_at ? \Carbon\Carbon::parse($meeting->scheduled_at)->format('d M Y') : '' }}">
+                                                                Complete
+                                                            </button>
+                                                        </div>
                                                     @else
-                                                        <!-- Re-Scheduled Button -->
-                                                        <button class="btn btn-sm btn-primary" data-bs-toggle="modal"
-                                                            data-bs-target="#rescheduleModal"
-                                                            data-reschedule-id="{{ $meeting->id }}"
-                                                            data-scheduled-time="{{ $meeting->scheduled_at }}">
-                                                            Re-Scheduled
-                                                        </button>
+                                                        <span class="text-muted small">—</span>
                                                     @endif
                                                 </td>
                                             </tr>
@@ -440,6 +602,68 @@
                         </div>
                     @endif
 
+
+                    <!-- Assign Onsite Engineer to a Visit Modal -->
+                    <div class="modal fade" id="assignVisitModal" tabindex="-1" aria-labelledby="assignVisitModalLabel" aria-hidden="true">
+                        <div class="modal-dialog">
+                            <form class="modal-content" method="POST" action="{{ route('amc-services.assign-visit-engineer') }}">
+                                @csrf
+                                <input type="hidden" name="amc_schedule_meeting_id" id="assignVisitMeetingId">
+                                <div class="modal-header">
+                                    <h5 class="modal-title" id="assignVisitModalLabel">Assign Engineer to Visit</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <p class="text-muted small mb-2" id="assignVisitLabel"></p>
+                                    <label class="form-label">Engineer <span class="text-danger">*</span></label>
+                                    <select name="engineer_id" id="assignVisitEngineer" class="form-select" required>
+                                        <option value="">-- Select Engineer --</option>
+                                        @foreach ($engineers as $engineer)
+                                            <option value="{{ $engineer->id }}">{{ $engineer->first_name }} {{ $engineer->last_name }}</option>
+                                        @endforeach
+                                    </select>
+                                    <small class="text-muted d-block mt-2">The engineer sees this visit in the engineer app and completes it there; you can also complete it here.</small>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-primary">Assign</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Complete Visit + Maintenance Report Modal -->
+                    <div class="modal fade" id="completeVisitModal" tabindex="-1" aria-labelledby="completeVisitModalLabel" aria-hidden="true">
+                        <div class="modal-dialog">
+                            <form class="modal-content" method="POST" id="completeVisitForm" action="">
+                                @csrf
+                                <div class="modal-header">
+                                    <h5 class="modal-title" id="completeVisitModalLabel">Complete Visit</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <p class="text-muted small mb-2" id="completeVisitLabel"></p>
+                                    <div class="mb-3">
+                                        <label class="form-label">Maintenance Report <span class="text-danger">*</span></label>
+                                        <textarea name="report" class="form-control" rows="4" required maxlength="5000"
+                                            placeholder="Work done, condition of each device, parts replaced, recommendations"></textarea>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">Remarks</label>
+                                        <input type="text" name="remarks" class="form-control" maxlength="1000">
+                                    </div>
+                                    <div>
+                                        <label class="form-label">Completed On</label>
+                                        <input type="date" name="completed_at" class="form-control" max="{{ now()->toDateString() }}" value="{{ now()->toDateString() }}">
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-success">Mark Completed</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
 
                     <!-- Re-Schedule Visit Modal -->
                     <div class="modal fade" id="rescheduleModal" tabindex="-1" aria-labelledby="rescheduleModalLabel"
@@ -474,6 +698,8 @@
                             </div>
                         </div>
                     </div>
+
+                    @include('crm.active-amcs.partials.lifecycle')
 
                     {{-- Product Details Card --}}
                     <div class="card mt-3">
@@ -515,7 +741,7 @@
                                                 <td>{{ $product->productType?->device_type ?? ($product->type ?: '-') }}</td>
                                                 <td>{{ $product->model_no ?? '-' }}</td>
                                                 <td>{{ $product->purchase_date ?? '-' }}</td>
-                                                <td>{{ $product->brand ?? '-' }}</td>
+                                                <td>{{ is_numeric($product->brand) ? (\App\Models\Brand::whereKey($product->brand)->value('name') ?? $product->brand) : ($product->brand ?? '-') }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -539,6 +765,32 @@
                 const meetingId = button.getAttribute('data-reschedule-id');
                 const inputField = document.getElementById('rescheduleModalMeetingId');
                 inputField.value = meetingId;
+                const current = button.getAttribute('data-scheduled-time');
+                if (current) {
+                    document.getElementById('newSchedule').value = current.substring(0, 10);
+                }
+            });
+        }
+
+        // Assign engineer to one visit
+        const assignVisitModal = document.getElementById('assignVisitModal');
+        if (assignVisitModal) {
+            assignVisitModal.addEventListener('show.bs.modal', function(event) {
+                const button = event.relatedTarget;
+                document.getElementById('assignVisitMeetingId').value = button.getAttribute('data-visit-id');
+                document.getElementById('assignVisitLabel').textContent = button.getAttribute('data-visit-label');
+                document.getElementById('assignVisitEngineer').value = button.getAttribute('data-engineer-id') || '';
+            });
+        }
+
+        // Complete one visit with its maintenance report
+        const completeVisitModal = document.getElementById('completeVisitModal');
+        if (completeVisitModal) {
+            const completeUrl = "{{ route('amc-services.complete-visit', ':id') }}";
+            completeVisitModal.addEventListener('show.bs.modal', function(event) {
+                const button = event.relatedTarget;
+                document.getElementById('completeVisitForm').action = completeUrl.replace(':id', button.getAttribute('data-visit-id'));
+                document.getElementById('completeVisitLabel').textContent = button.getAttribute('data-visit-label');
             });
         }
 

@@ -36,10 +36,11 @@ class WarrantyService
 
                 $alreadyCreated = Warranty::withTrashed()->where('order_item_id', $item->id)->count();
                 $units = max(1, (int) $item->quantity) - $alreadyCreated;
+                $picked = $item->pickedSerials();
 
                 for ($i = 0; $i < $units; $i++) {
-                    // Only the first unit can use the order item's serial (an item carries at most one).
-                    $serial = ($i === 0 && $alreadyCreated === 0) ? $item->productSerial : null;
+                    // Each unit carries the serial picked for it at the warehouse (one per unit).
+                    $serial = $picked->get($alreadyCreated + $i);
                     $serialNumber = $serial ? ($serial->manual_serial ?: $serial->auto_generated_serial) : null;
 
                     if ($serialNumber && Warranty::withTrashed()->where('serial_number', $serialNumber)->exists()) {
@@ -197,8 +198,7 @@ class WarrantyService
                 'scrap_notes' => 'Warranty claim '.$claim->claim_number.' ('.$warranty->warranty_number.'), replaced with '.$newSerial.'.'
                     .($notes ? ' '.$notes : ''),
                 'photos' => [],
-                // scrapped_by points at the users table; staff logins may not be users
-                'scrapped_by' => $userId && User::whereKey($userId)->exists() ? $userId : null,
+                'scrapped_by' => $userId && \App\Models\Staff::whereKey($userId)->exists() ? $userId : null,
                 'scrapped_at' => now(),
             ]);
 

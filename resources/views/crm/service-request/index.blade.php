@@ -9,6 +9,14 @@
                 <div class="flex-grow-1">
                     <h4 class="fs-18 fw-semibold m-0">Service Request</h4>
                 </div>
+                {{-- New jobs are created as service requests, so the rest of the flow (engineer, pickup, history) applies --}}
+                @canroute('quick-service-requests.create')
+                    <div class="mt-2 mt-sm-0">
+                        <a href="{{ route('quick-service-requests.create') }}" class="btn btn-primary">
+                            <i class="mdi mdi-plus"></i> Create Job
+                        </a>
+                    </div>
+                @endcanroute
             </div>
 
             <!-- End Main Widgets -->

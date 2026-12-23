@@ -76,8 +76,28 @@ class OrderController extends Controller
             $packagingCharges = $request->packaging_charges ?? 0;
             $totalAmount = $subtotal + $taxAmount + $shippingCharges + $packagingCharges - $discountAmount - $couponCode;
 
-            // Generate order number
-            $orderNumber = 'ORD-'.date('Ymd').'-'.str_pad(Order::count() + 1, 4, '0', STR_PAD_LEFT);
+            // The order form sends e-commerce listing ids; order items store the warehouse product.
+            $listings = EcommerceProduct::with('warehouseProduct')
+                ->whereIn('id', collect($request->items)->pluck('product_id'))
+                ->get()->keyBy('id');
+            $needed = [];
+            foreach ($request->items as $itemData) {
+                $warehouseProduct = $listings->get($itemData['product_id'])?->warehouseProduct;
+                if (! $warehouseProduct) {
+                    throw new \RuntimeException('Product '.($itemData['product_name'] ?? $itemData['product_id']).' is no longer available.');
+                }
+                $needed[$warehouseProduct->id] = ($needed[$warehouseProduct->id] ?? 0) + (int) $itemData['quantity'];
+            }
+            foreach (Product::whereIn('id', array_keys($needed))->lockForUpdate()->get() as $stock) {
+                if ((int) $stock->stock_quantity < $needed[$stock->id]) {
+                    throw new \RuntimeException("Not enough stock for {$stock->product_name}: {$stock->stock_quantity} available, {$needed[$stock->id]} ordered.");
+                }
+            }
+
+            // Generate order number (count + 1 repeated numbers once an order had been deleted)
+            $prefix = 'ORD-'.date('Ymd').'-';
+            $lastToday = Order::where('order_number', 'like', $prefix.'%')->lockForUpdate()->max('order_number');
+            $orderNumber = $prefix.str_pad(((int) substr((string) $lastToday, strlen($prefix))) + 1, 4, '0', STR_PAD_LEFT);
 
             // Create the order
             $order = Order::create([
@@ -106,7 +126,7 @@ class OrderController extends Controller
             foreach ($request->items as $itemData) {
                 OrderItem::create([
                     'order_id' => $order->id,
-                    'product_id' => $itemData['product_id'],
+                    'product_id' => $listings->get($itemData['product_id'])->warehouseProduct->id,
                     'product_name' => $itemData['product_name'],
                     'product_sku' => $itemData['product_sku'],
                     'hsn_code' => $itemData['hsn_code'],
@@ -248,7 +268,7 @@ class OrderController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'order_ids' => 'required|array|min:1',
-            'order_ids.*' => 'required|integer|exists:ecommerce_orders,id',
+            'order_ids.*' => 'required|integer|exists:orders,id',
         ]);
 
         if ($validator->fails()) {
@@ -402,10 +422,13 @@ class OrderController extends Controller
             ->where(function ($q) use ($query) {
                 $q->where('first_name', 'LIKE', "%{$query}%")
                     ->orWhere('last_name', 'LIKE', "%{$query}%")
+                    // "First Last" typed as one string
+                    ->orWhereRaw("CONCAT_WS(' ', first_name, last_name) LIKE ?", ["%{$query}%"])
                     ->orWhere('email', 'LIKE', "%{$query}%")
                     ->orWhere('phone', 'LIKE', "%{$query}%");
             })
             ->select('id', 'first_name', 'last_name', 'email', 'phone')
+            ->limit(20)
             ->get();
 
         return response()->json($customers);
@@ -666,62 +689,98 @@ class OrderController extends Controller
 
     public function productPickup(Request $request, $id)
     {
+        $order = Order::with('orderItems.product')->findOrFail($id);
+
+        if ($order->status !== 'order_accepted') {
+            return redirect()->back()->with('error', 'Order must be in order_accepted status to mark as product taken.');
+        }
+
+        // One serial per unit: serials[order_item_id][] holds as many serials as the line's quantity.
         $validator = Validator::make($request->all(), [
             'pickup_confirmation' => 'required|accepted',
-            'order_item_id' => 'required|array',
-            'product_serial_id' => 'required|array',
+            'serials' => 'required|array',
+            'serials.*' => 'array',
+            'serials.*.*' => 'nullable|integer',
         ]);
-
         if ($validator->fails()) {
-            return redirect()->back()->with('error', 'Please confirm product pickup and assign serial numbers.');
+            return redirect()->back()->with('error', 'Please confirm product pickup and assign a serial number to every unit.');
+        }
+
+        $input = $request->input('serials', []);
+        $errors = [];
+        $picks = [];
+        $seen = [];
+
+        foreach ($order->orderItems as $item) {
+            if ($item->item_status === 'cancelled') {
+                continue;
+            }
+            $ids = array_values(array_filter(array_map('intval', (array) ($input[$item->id] ?? []))));
+            $name = $item->product_name ?: ($item->product->product_name ?? 'Item #'.$item->id);
+            $qty = max(1, (int) $item->quantity);
+
+            if (count($ids) !== $qty) {
+                $errors[] = "{$name}: pick {$qty} serial(s), one for each unit (".count($ids).' given).';
+                continue;
+            }
+            if (count(array_unique($ids)) !== count($ids) || array_intersect($ids, $seen)) {
+                $errors[] = "{$name}: the same serial was picked more than once.";
+                continue;
+            }
+
+            $serials = ProductSerial::whereIn('id', $ids)->get()->keyBy('id');
+            foreach ($ids as $sid) {
+                $serial = $serials->get($sid);
+                if (! $serial || (int) $serial->product_id !== (int) $item->product_id) {
+                    $errors[] = "{$name}: serial #{$sid} is not a unit of this product.";
+                } elseif ($serial->status !== 'active') {
+                    $errors[] = "{$name}: serial ".($serial->manual_serial ?: $serial->auto_generated_serial)." is not in stock ({$serial->status}).";
+                }
+            }
+            $seen = array_merge($seen, $ids);
+            $picks[$item->id] = $ids;
+        }
+
+        if ($errors) {
+            return redirect()->back()->with('error', implode(' ', $errors));
         }
 
         try {
-            $order = Order::findOrFail($id);
-
-            // Check if order is in the correct status
-            if ($order->status !== 'order_accepted') {
-                return redirect()->back()->with('error', 'Order must be in order_accepted status to mark as product taken.');
-            }
-
-            // Update order items with serial numbers
-            $orderItemIds = $request->order_item_id;
-            $serialIds = $request->product_serial_id;
-            $productIds = $request->product_id;
-
-            foreach ($orderItemIds as $index => $orderItemId) {
-                $orderItem = OrderItem::find($orderItemId);
-                if ($orderItem && isset($serialIds[$index]) && $serialIds[$index]) {
-                    // Update the order item with the serial ID
-                    $orderItem->product_serial_id = $serialIds[$index];
-                    // Update item status from pending to shipped
-                    if ($orderItem->item_status === 'pending' || empty($orderItem->item_status)) {
-                        $orderItem->item_status = 'shipped';
+            DB::transaction(function () use ($order, $picks) {
+                foreach ($order->orderItems as $item) {
+                    if (! isset($picks[$item->id])) {
+                        continue;
                     }
-                    $orderItem->save();
-
-                    // Update the serial status to sold
-                    $productSerial = ProductSerial::find($serialIds[$index]);
-                    if ($productSerial) {
-                        $productSerial->status = 'sold';
-                        $productSerial->save();
+                    $ids = $picks[$item->id];
+                    $item->product_serial_id = $ids[0];
+                    $item->product_serial_ids = $ids;
+                    if ($item->item_status === 'pending' || empty($item->item_status)) {
+                        $item->item_status = 'shipped';
                     }
+                    $item->save();
+
+                    // Re-check under lock so two pickups cannot take the same unit.
+                    $locked = ProductSerial::whereIn('id', $ids)->where('status', 'active')->lockForUpdate()->get();
+                    if ($locked->count() !== count($ids)) {
+                        throw new \RuntimeException('A picked serial was taken by another order. Please pick again.');
+                    }
+                    ProductSerial::whereIn('id', $ids)->update(['status' => 'sold']);
                 }
-            }
 
-            // Update status to product_taken and set shipped_at
-            $order->status = 'product_taken';
-            $order->shipped_at = now();
-            $order->save();
-
-            return redirect()->back()->with('success', 'Product pickup confirmed with serial numbers. Order status updated to product_taken.');
-        } catch (\Exception $e) {
+                $order->status = 'product_taken';
+                $order->shipped_at = now();
+                $order->save();
+            });
+        } catch (\RuntimeException $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
             Log::error('Error updating product pickup: '.$e->getMessage());
 
             return redirect()->back()->with('error', 'Failed to update product pickup.');
         }
-    }
 
+        return redirect()->back()->with('success', 'Product pickup confirmed with '.count($seen).' serial number(s). Order is out for delivery.');
+    }
     public function assignDeliveryMan(Request $request, $id)
     {
         $validator = Validator::make($request->all(), [
@@ -969,18 +1028,18 @@ class OrderController extends Controller
     private function updateProductQuantities($order)
     {
         foreach ($order->orderItems as $orderItem) {
-            $ecommerceProduct = $orderItem->ecommerceProduct;
+            // order_items.product_id is the warehouse product
+            $warehouseProduct = $orderItem->product;
 
-            if (! $ecommerceProduct || ! $ecommerceProduct->warehouseProduct) {
+            if (! $warehouseProduct) {
                 Log::warning('Product not found for order item', [
                     'order_item_id' => $orderItem->id,
-                    'ecommerce_product_id' => $orderItem->ecommerce_product_id,
+                    'product_id' => $orderItem->product_id,
                 ]);
 
                 continue;
             }
 
-            $warehouseProduct = $ecommerceProduct->warehouseProduct;
             $orderedQuantity = $orderItem->quantity;
             $oldQuantity = $warehouseProduct->stock_quantity;
             $newQuantity = max(0, $oldQuantity - $orderedQuantity);

@@ -85,7 +85,8 @@
                                 <div class="col-md-6">
                                     <div class="mb-3">
                                         <label class="fw-semibold">Warehouse:</label>
-                                        <p class="text-muted">{{ $product->warehouse?->name ?? 'N/A' }}</p>
+                                        <p class="text-muted">{{ $product->warehouse?->name ?? 'N/A' }}
+                                            <br><span class="small"><i class="mdi mdi-map-marker"></i> Rack: {{ $product->rack?->label() ?? 'Not put away' }}</span></p>
                                     </div>
                                 </div>
                                 <div class="col-md-6">

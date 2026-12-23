@@ -25,6 +25,7 @@ use App\Models\ServiceRequestProductRequestPart;
 use App\Models\ServiceRequestQuotation;
 use App\Services\QuotationWorkflowService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -540,6 +541,11 @@ class AllServicesController extends Controller
                     $amc->save();
                 }
                 DB::commit();
+
+                // Tell the CRM team exactly what arrived from the app, with a link to it.
+                if ($request->service_type !== 'amc') {
+                    $this->notifyCrmOfAppRequest($servicesRequest, $request);
+                }
 
                 return response()->json(['quick_service_request' => $data], 200);
             }
@@ -1323,8 +1329,8 @@ class AllServicesController extends Controller
             return response()->json(['success' => false, 'message' => 'Feedback already submitted.'], 400);
         }
 
-        // for amc  status is active
-        if ($serviceType === 'amc' && $service->status !== 'active') {
+        // AMC: the contract is active, or the AMC service visit is completed
+        if ($serviceType === 'amc' && ! in_array($service->status, ['active', 'completed'], true)) {
             return response()->json(['success' => false, 'message' => 'Service is not completed.'], 400);
         }
 
@@ -1339,6 +1345,8 @@ class AllServicesController extends Controller
             'service_id' => $validated['service_id'],
             'rating' => $validated['rating'],
             'comments' => $validated['comments'] ?? null,
+            'source' => 'app',
+            'review_status' => 'new',
         ]);
 
         if (! $feedback) {
@@ -1593,5 +1601,35 @@ class AllServicesController extends Controller
         }
 
         return ApiResponse::success($amc, 'AMC details retrieved successfully.');
+    }
+
+    /** "New service request from the Customer App" for active staff: bell + push, linked to the case. */
+    private function notifyCrmOfAppRequest($serviceRequest, Request $request): void
+    {
+        try {
+            $customer = Customer::find($request->user_id);
+            $name = trim(($customer->first_name ?? '').' '.($customer->last_name ?? '')) ?: 'A customer';
+            $type = Str::headline((string) $serviceRequest->service_type);
+            $devices = $serviceRequest->products->pluck('name')->filter()->take(3)->join(', ');
+
+            $payload = [
+                'title' => 'New service request (Customer App)',
+                'message' => "{$name} raised {$type} request #{$serviceRequest->request_id}".($devices ? " for {$devices}" : '').'.',
+                'category' => 'crm',
+                'route_name' => 'service-request.view-quick-service-request',
+                'url' => route('service-request.view-quick-service-request', $serviceRequest->id),
+                'created_at' => now()->toIso8601String(),
+            ];
+
+            $staff = \App\Models\Staff::query()
+                ->where(fn ($q) => $q->whereNull('status')->orWhereNotIn('status', ['inactive', 'Inactive', 'deleted']))
+                ->get();
+            $staff->each(fn ($member) => $member->notify(new \App\Notifications\CrmActivityNotification($payload)));
+            \App\Jobs\SendFcmNotification::dispatch($staff->pluck('id')->all(), $payload['title'], $payload['message'], ['category' => 'crm', 'url' => $payload['url']], []);
+
+            $request->attributes->set('crm_notified', true);
+        } catch (\Throwable $e) {
+            report($e); // never fail the customer's request because of a notification
+        }
     }
 }

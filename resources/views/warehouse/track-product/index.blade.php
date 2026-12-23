@@ -249,10 +249,15 @@
                     }
 
                     // Availability
-                    const availabilityBadge =
-                        result.stock_status === 'in_stock' ?
-                        '<span class="badge bg-success-subtle text-success"><i class="fas fa-check me-1"></i>In Stock</span>' :
-                        '<span class="badge bg-danger-subtle text-danger"><i class="fas fa-times me-1"></i>Out of Stock</span>';
+                    // Based on the quantity (stock_status is not updated by every stock movement).
+                    const qty = parseInt(result.stock_quantity, 10) || 0;
+                    const availabilityBadge = result.stock_status === 'scrap' ?
+                        '<span class="badge bg-secondary">Scrap</span>' :
+                        qty <= 0 ?
+                        '<span class="badge bg-danger-subtle text-danger"><i class="fas fa-times me-1"></i>Out of Stock</span>' :
+                        qty <= 10 ?
+                        '<span class="badge bg-warning-subtle text-warning"><i class="fas fa-exclamation me-1"></i>Low Stock (' + qty + ')</span>' :
+                        '<span class="badge bg-success-subtle text-success"><i class="fas fa-check me-1"></i>In Stock (' + qty + ')</span>';
 
                     // Product image
                     const imageHtml = result.main_product_image ?

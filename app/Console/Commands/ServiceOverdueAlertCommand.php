@@ -37,7 +37,10 @@ class ServiceOverdueAlertCommand extends Command
             $title = 'Overdue Service Case';
             $message = "Case #{$case->request_id} ({$type}) for {$case->customer_name} is overdue by {$case->overdue_label}. "
                 ."Expected within {$case->sla_hours}h, status: ".str_replace('_', ' ', (string) $case->status).'.';
-            $url = Route::has('service-request.index') ? route('service-request.index') : null;
+            // Open the case itself, not just the list
+            $url = $case->service_type === 'amc'
+                ? route('service-request.view-amc-service-request', $case->id)
+                : route('service-request.view-quick-service-request', $case->id);
 
             $payload = [
                 'title' => $title,

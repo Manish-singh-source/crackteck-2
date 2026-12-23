@@ -13,7 +13,7 @@ class WarehouseRackController extends Controller
     //
     public function index()
     {
-        $warehouse_racks = WarehouseRack::with('warehouse')->get();
+        $warehouse_racks = WarehouseRack::with(['warehouse', 'products:id,product_name,sku,stock_quantity,warehouse_rack_id'])->get();
 
         return view('/warehouse/rack/index', compact('warehouse_racks'));
     }

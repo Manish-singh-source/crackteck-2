@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Amc;
 use App\Models\Order;
 use App\Models\OrderPayment;
+use App\Models\QuotationInvoice;
 use App\Models\RemoteAmcPayment;
 use App\Models\ServiceRequest;
 use App\Models\ServiceRequestPayment;
@@ -16,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 /** Payments that office staff receive from a customer and enter by hand. */
 class CustomerPaymentService
 {
-    public const TYPES = ['service' => 'Service Request', 'order' => 'Order', 'amc' => 'AMC'];
+    public const TYPES = ['service' => 'Service Request', 'order' => 'Order', 'amc' => 'AMC', 'invoice' => 'Sales Invoice'];
 
     // 'cod' is the value the payment tables use for cash
     public const METHODS = ['cod' => 'Cash', 'cheque' => 'Cheque', 'bank_transfer' => 'Bank Transfer', 'online' => 'Online / UPI'];
@@ -48,6 +49,11 @@ class CustomerPaymentService
             $targets[] = $this->target('amc', $amc->id, $amc->request_id, $amc->customer, $due);
         }
 
+        // Sales invoices raised from accepted quotations (lead -> quotation -> invoice)
+        foreach (QuotationInvoice::with('customer')->whereNotIn('status', ['draft', 'rejected', 'cancelled'])->latest()->get() as $invoice) {
+            $targets[] = $this->target('invoice', $invoice->id, $invoice->invoice_number, $invoice->customer, $this->due($invoice->grand_total, $invoice->paid_amount));
+        }
+
         // Fully paid bills are not offered again
         return array_values(array_filter($targets, fn ($t) => $t['due'] === null || $t['due'] > 0));
     }
@@ -60,6 +66,7 @@ class CustomerPaymentService
                 'service' => $this->recordService($data),
                 'order' => $this->recordOrder($data),
                 'amc' => $this->recordAmc($data),
+                'invoice' => $this->recordInvoice($data),
             };
         });
     }
@@ -111,6 +118,31 @@ class CustomerPaymentService
 
         $settled = round($paid + $data['amount'], 2) >= (float) $order->total_amount;
         Order::whereKey($order->id)->update(['payment_status' => $settled ? 'completed' : 'partial']);
+
+        // Once the order is paid in full, the "pending" placeholder created at checkout (e.g. COD)
+        // is no longer owed: retire it (soft delete, kept for audit) so the log doesn't show it as still due.
+        if ($settled) {
+            OrderPayment::where('order_id', $order->id)->whereIn('status', ['pending', 'processing'])
+                ->get()->each(function (OrderPayment $placeholder) {
+                    $placeholder->update(['notes' => trim($placeholder->notes.' Superseded by recorded payment.')]);
+                    $placeholder->delete();
+                });
+        }
+    }
+
+    private function recordInvoice(array $data): void
+    {
+        $invoice = QuotationInvoice::whereNotIn('status', ['draft', 'rejected', 'cancelled'])->lockForUpdate()->findOrFail($data['id']);
+        $this->assertWithinDue($data['amount'], $this->due($invoice->grand_total, $invoice->paid_amount));
+
+        $paid = round((float) $invoice->paid_amount + $data['amount'], 2);
+        $invoice->update([
+            'paid_amount' => $paid,
+            'payment_status' => $paid >= (float) $invoice->grand_total ? 'paid' : 'partial',
+            'payment_method' => $data['method'],
+            'paid_at' => $data['paid_on'],
+            'notes' => trim($invoice->notes."\nPayment ".number_format($data['amount'], 2).' on '.$data['paid_on'].' via '.(self::METHODS[$data['method']] ?? $data['method']).($data['reference'] ? ' (ref '.$data['reference'].')' : '')),
+        ]);
     }
 
     private function recordAmc(array $data): void
@@ -143,6 +175,13 @@ class CustomerPaymentService
             'value' => "{$type}:{$id}",
             'label' => self::TYPES[$type].' '.$number.' - '.trim($customer?->first_name.' '.$customer?->last_name),
             'due' => $due,
+            // used by the outstanding / debtors report
+            'type' => $type,
+            'type_label' => self::TYPES[$type],
+            'id' => $id,
+            'number' => $number,
+            'customer_id' => $customer?->id,
+            'customer' => trim($customer?->first_name.' '.$customer?->last_name) ?: 'Unknown',
         ];
     }
 

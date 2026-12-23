@@ -32,6 +32,11 @@ class Quotation extends Model
         'quote_document_path',
     ];
 
+    public function staff()
+    {
+        return $this->belongsTo(Staff::class, 'staff_id');
+    }
+
     public function leadDetails()
     {
         return $this->belongsTo(Lead::class, 'lead_id', 'id');

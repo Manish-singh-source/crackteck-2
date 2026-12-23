@@ -39,14 +39,16 @@ class TrackProductController extends Controller
                 'warehouse',
                 'warehouseRack',
             ])
-            // ->where('sku', 'LIKE', '%' . $searchTerm . '%')
-            // ->orWhere('product_name', 'LIKE', '%' . $searchTerm . '%')
-                ->whereHas('productSerials', function ($query) use ($searchTerm) {
-                    $query->where('auto_generated_serial', 'LIKE', '%'.$searchTerm.'%')
-                        ->orWhere('manual_serial', 'LIKE', '%'.$searchTerm.'%');
+                // The search box promises "SKU or Serial Number": match either.
+                ->where(function ($query) use ($searchTerm) {
+                    $query->where('sku', 'LIKE', '%'.$searchTerm.'%')
+                        ->orWhereHas('productSerials', function ($serials) use ($searchTerm) {
+                            $serials->where('auto_generated_serial', 'LIKE', '%'.$searchTerm.'%')
+                                ->orWhere('manual_serial', 'LIKE', '%'.$searchTerm.'%');
+                        });
                 })
                 ->get();
-            if ($products) {
+            if ($products->isNotEmpty()) {
                 return response()->json([
                     'success' => true,
                     'message' => 'Product found successfully.',

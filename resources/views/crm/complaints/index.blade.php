@@ -63,6 +63,7 @@
                             <option value="">All</option>
                             @foreach (C::PRIORITIES as $k => $v)<option value="{{ $k }}" @selected(($filters['priority'] ?? '') === $k)>{{ $v }}</option>@endforeach
                         </select>
+                        <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="escalated" value="1" id="escalatedOnly" @checked($filters['escalated'] ?? false)><label class="form-check-label small" for="escalatedOnly">Escalated only</label></div>
                     </div>
                     <div class="col-6 col-md-2">
                         <label class="form-label small mb-1">Category</label>
@@ -110,7 +111,7 @@
                                     </td>
                                     <td style="max-width: 260px;">{{ \Illuminate\Support\Str::limit($c->subject, 60) }}</td>
                                     <td>{{ C::CATEGORIES[$c->category] ?? $c->category }}</td>
-                                    <td><span class="badge bg-{{ C::PRIORITY_COLORS[$c->priority] ?? 'secondary' }}">{{ C::PRIORITIES[$c->priority] ?? $c->priority }}</span></td>
+                                    <td><span class="badge bg-{{ C::PRIORITY_COLORS[$c->priority] ?? 'secondary' }}">{{ C::PRIORITIES[$c->priority] ?? $c->priority }}</span>@if ($c->escalation_level) <span class="badge bg-danger" title="Escalated">L{{ $c->escalation_level }}</span>@endif</td>
                                     <td><span class="badge bg-{{ C::STATUS_COLORS[$c->status] ?? 'secondary' }}">{{ C::STATUSES[$c->status] ?? $c->status }}</span></td>
                                     <td>{{ $c->assignee ? trim($c->assignee->first_name.' '.$c->assignee->last_name) : '—' }}</td>
                                     <td class="small">{{ $c->created_at->format('d M Y') }}<div class="text-muted">{{ $c->created_at->diffForHumans() }}</div></td>

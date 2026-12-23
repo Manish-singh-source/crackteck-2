@@ -54,10 +54,26 @@
 @forelse ($case->products as $product)
     <h2>{{ $loop->iteration }}. {{ $product->name }}</h2>
     <table>
-        <tr><th>Type</th><td>{{ $product->type ?: 'N/A' }}</td><th>Brand</th><td>{{ $product->brand ?: 'N/A' }}</td></tr>
+        <tr><th>Type</th><td>{{ $product->typeLabel() }}</td><th>Brand</th><td>{{ $product->brandLabel() }}</td></tr>
         <tr><th>Model No</th><td>{{ $product->model_no ?: 'N/A' }}</td><th>Status</th><td>{{ $label($product->status) }}</td></tr>
         <tr><th>Reported Issue</th><td colspan="3" class="text">{{ $product->description ?: 'N/A' }}</td></tr>
     </table>
+
+    @php $deviceHistory = $product->repairHistory(); @endphp
+    @if ($deviceHistory->isNotEmpty())
+        <h3>Previous repairs of this device</h3>
+        <table>
+            <tr><th>Date</th><th>Case</th><th>Status</th><th>Work performed</th></tr>
+            @foreach ($deviceHistory as $h)
+                <tr>
+                    <td>{{ $h->created_at?->format('d M Y') }}</td>
+                    <td>#{{ $h->serviceRequest?->request_id }}</td>
+                    <td>{{ $label($h->status) }}</td>
+                    <td class="text">{{ \Illuminate\Support\Str::limit($h->work_performed ?: 'N/A', 200) }}</td>
+                </tr>
+            @endforeach
+        </table>
+    @endif
 
     <h3>Diagnosis</h3>
     <table>

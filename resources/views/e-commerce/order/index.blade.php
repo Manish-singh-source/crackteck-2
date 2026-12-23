@@ -23,7 +23,11 @@
                 <div class="flex-grow-1">
                     <h4 class="fs-18 fw-semibold m-0">E-Commerce Order Management</h4>
                 </div>
-                <div>
+                <div class="d-flex gap-2">
+                    {{-- Shown when rows are ticked (the JS for it existed, the button did not) --}}
+                    <button type="button" id="deleteSelectedBtn" class="btn btn-danger" style="display:none">
+                        <i class="fas fa-trash me-1"></i> Delete Selected
+                    </button>
                     <a href="{{ route('order.create') }}" class="btn btn-primary">
                         <i class="fas fa-plus me-1"></i> Create Order
                     </a>
@@ -399,7 +403,7 @@
                 const originalValue = selectElement.data('original-value') || selectElement.val();
 
                 $.ajax({
-                    url: `/demo/e-commerce/order/${orderId}/update-status`,
+                    url: `{{ url('/demo') }}/e-commerce/order/${orderId}/update-status`,
                     method: 'POST',
                     data: {
                         status: newStatus,
@@ -462,7 +466,7 @@
 
                 if (selectedOrderIds.length > 0) {
                     $.ajax({
-                        url: '/demo/e-commerce/orders/bulk-delete',
+                        url: '{{ route('order.bulk-delete') }}',
                         method: 'POST',
                         data: {
                             _token: '{{ csrf_token() }}',

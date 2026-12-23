@@ -44,12 +44,58 @@ class ServiceRequestProductRequestPart extends Model
         'delivered_at',
         'used_at',
         'cancelled_at',
+
+        // quotation / approval / payment / issuance
+        'unit_price',
+        'tax_percent',
+        'quoted_amount',
+        'quote_note',
+        'quote_sent_at',
+        'customer_decision_via',
+        'customer_decision_note',
+        'payment_status',
+        'payment_mode',
+        'payment_reference',
+        'paid_amount',
+        'paid_at',
+        'payment_confirmed_by',
+        'issued_serials',
+        'issued_at',
+        'issued_by',
     ];
 
     protected $casts = [
         'requested_quantity' => 'integer',
         'used_quantity' => 'integer',
+        'unit_price' => 'decimal:2',
+        'tax_percent' => 'decimal:2',
+        'quoted_amount' => 'decimal:2',
+        'paid_amount' => 'decimal:2',
+        'quote_sent_at' => 'datetime',
+        'paid_at' => 'datetime',
+        'issued_at' => 'datetime',
+        'issued_serials' => 'array',
+        'customer_approved_at' => 'datetime',
+        'customer_rejected_at' => 'datetime',
     ];
+
+    public const PAYMENT_MODES = ['cash' => 'Cash', 'upi' => 'UPI', 'card' => 'Card', 'bank_transfer' => 'Bank transfer', 'cheque' => 'Cheque'];
+
+    /** Parts taken from warehouse stock (not ones the engineer already holds) are issued with stock deduction. */
+    public function needsIssuance(): bool
+    {
+        return $this->request_type !== 'stock_in_hand';
+    }
+
+    public function issuedBy()
+    {
+        return $this->belongsTo(Staff::class, 'issued_by');
+    }
+
+    public function paymentConfirmedBy()
+    {
+        return $this->belongsTo(Staff::class, 'payment_confirmed_by');
+    }
 
     public function serviceRequest()
     {

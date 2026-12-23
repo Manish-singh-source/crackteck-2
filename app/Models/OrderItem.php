@@ -13,6 +13,7 @@ class OrderItem extends Model
         'order_id',
         'product_id',
         'product_serial_id',
+        'product_serial_ids',
         'product_name',
         'product_sku',
         'hsn_code',
@@ -34,6 +35,7 @@ class OrderItem extends Model
     protected $casts = [
         'variant_details' => 'array',
         'custom_options' => 'array',
+        'product_serial_ids' => 'array',
     ];
 
     public static function createFromProduct($product, $quantity, $orderId)
@@ -109,14 +111,36 @@ class OrderItem extends Model
         return $this->belongsTo(Product::class);
     }
 
+    /**
+     * order_items.product_id is the WAREHOUSE product (see createFromProduct / product()).
+     * The e-commerce listing is the one that points at that warehouse product.
+     * (This used to look for an `ecommerce_product_id` column that does not exist,
+     * so it was always null and stock was never deducted for orders.)
+     */
     public function ecommerceProduct()
     {
-        return $this->belongsTo(EcommerceProduct::class);
+        return $this->hasOne(EcommerceProduct::class, 'product_id', 'product_id');
     }
 
     public function productSerial()
     {
         return $this->belongsTo(ProductSerial::class);
+    }
+
+    /** IDs of the serials picked for this line, one per unit. */
+    public function serialIds(): array
+    {
+        $ids = array_values(array_filter(array_map('intval', (array) ($this->product_serial_ids ?? []))));
+
+        return $ids ?: ($this->product_serial_id ? [(int) $this->product_serial_id] : []);
+    }
+
+    /** The picked serial units, in pick order. */
+    public function pickedSerials(): \Illuminate\Support\Collection
+    {
+        $ids = $this->serialIds();
+
+        return ProductSerial::whereIn('id', $ids)->get()->sortBy(fn ($s) => array_search($s->id, $ids))->values();
     }
 
     public function returnOrders()

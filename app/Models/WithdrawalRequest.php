@@ -14,4 +14,9 @@ class WithdrawalRequest extends Model
     {
         return $this->belongsTo(Staff::class);
     }
+
+    public function processedBy()
+    {
+        return $this->belongsTo(Staff::class, 'processed_by');
+    }
 }

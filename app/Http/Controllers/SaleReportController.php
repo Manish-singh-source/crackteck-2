@@ -41,9 +41,13 @@ class SaleReportController extends Controller
         ];
 
         $pipeline = (clone $leads)->selectRaw('status, COUNT(*) as total, COALESCE(SUM(estimated_value), 0) as value')->groupBy('status')->get();
+        app(\App\Services\SalesCommissionService::class)->sync();
         $salesPerformance = Staff::where('staff_role', 'sales_person')->orderBy('first_name')->get()->map(function ($staff) use ($from, $to) {
             $staffLeads = Lead::where('staff_id', $staff->id)->whereBetween('created_at', [$from, $to]);
-            return ['name' => trim($staff->first_name.' '.$staff->last_name), 'leads' => (clone $staffLeads)->count(), 'won' => (clone $staffLeads)->where('status', 'won')->count(), 'quoted_value' => Quotation::where('staff_id', $staff->id)->whereBetween('quote_date', [$from->toDateString(), $to->toDateString()])->sum('total_amount')];
+            return ['id' => $staff->id, 'name' => trim($staff->first_name.' '.$staff->last_name), 'leads' => (clone $staffLeads)->count(), 'won' => (clone $staffLeads)->where('status', 'won')->count(), 'quoted_value' => Quotation::where('staff_id', $staff->id)->whereBetween('quote_date', [$from->toDateString(), $to->toDateString()])->sum('total_amount'),
+                // Closed sales (accepted / converted quotations) and the commission on them.
+                'closed_value' => (float) \App\Models\SalesCommission::where('staff_id', $staff->id)->where('status', '!=', 'cancelled')->whereBetween('closed_at', [$from, $to])->sum('deal_value'),
+                'commission' => (float) \App\Models\SalesCommission::where('staff_id', $staff->id)->where('status', '!=', 'cancelled')->whereBetween('closed_at', [$from, $to])->sum('commission_amount')];
         });
         $recentLeads = (clone $leads)->with(['customer', 'staff'])->latest()->limit(10)->get();
 

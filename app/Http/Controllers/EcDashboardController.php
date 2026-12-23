@@ -119,7 +119,7 @@ class EcDashboardController extends Controller
                 'range' => [
                     'from' => $filters['date_from'],
                     'to' => $filters['date_to'],
-                    'days' => $filters['start']->diffInDays($filters['end']) + 1,
+                    'days' => (int) round($filters['start']->copy()->startOfDay()->diffInDays($filters['end']->copy()->startOfDay())) + 1,
                     'preset' => $filters['date_preset'],
                 ],
                 'assumptions' => [
@@ -1177,7 +1177,7 @@ class EcDashboardController extends Controller
 
     private function previousPeriod(Carbon $start, Carbon $end): array
     {
-        $days = $start->diffInDays($end) + 1;
+        $days = (int) round($start->copy()->startOfDay()->diffInDays($end->copy()->startOfDay())) + 1;
         $previousEnd = $start->copy()->subDay()->endOfDay();
         $previousStart = $previousEnd->copy()->subDays($days - 1)->startOfDay();
 

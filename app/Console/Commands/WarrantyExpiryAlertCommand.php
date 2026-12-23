@@ -28,7 +28,7 @@ class WarrantyExpiryAlertCommand extends Command
                 continue;
             }
 
-            $daysLeft = now()->diffInDays($device->warranty_expiry_date, false);
+            $daysLeft = (int) today()->diffInDays(\Illuminate\Support\Carbon::parse($device->warranty_expiry_date)->startOfDay(), false);
             $message  = "Warranty expiring in {$daysLeft} day(s): {$device->brand} {$device->model} (S/N: {$device->serial_number})";
 
             $this->sendFcm($salesPerson, 'Warranty Expiry Alert', $message);
@@ -49,7 +49,7 @@ class WarrantyExpiryAlertCommand extends Command
                 continue;
             }
 
-            $daysLeft = now()->diffInDays($device->warranty_expiry_date, false);
+            $daysLeft = (int) today()->diffInDays(\Illuminate\Support\Carbon::parse($device->warranty_expiry_date)->startOfDay(), false);
             $message  = "Your device warranty expires in {$daysLeft} day(s): {$device->brand} {$device->model}";
 
             $this->sendFcmToCustomer($customer, 'Warranty Expiring Soon', $message);

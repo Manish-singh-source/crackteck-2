@@ -18,6 +18,10 @@ Schedule::command('service:overdue-alert')->hourly()->withoutOverlapping();
 
 // Alert sales person + CRM staff about follow-ups that are due today or overdue
 Schedule::command('followup:due-alert')->everyFifteenMinutes()->withoutOverlapping();
+// Escalate open complaints past their resolution time (by priority).
+Schedule::command('complaints:escalate')->everyThirtyMinutes()->withoutOverlapping();
+// End-of-day stock value (opening / closing stock in the financial reports).
+Schedule::command('stock:snapshot')->dailyAt('23:55')->withoutOverlapping();
 
 // Automatic CRM reports (config/crm_reports.php): yesterday, last week, last month
 Schedule::command('crm:report daily')->dailyAt('08:00');

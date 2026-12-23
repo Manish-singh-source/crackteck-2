@@ -10,9 +10,8 @@ class SalesPersonController extends Controller
     //
     public function index()
     {
-        $sales_persons = \App\Models\SalesPerson::all();
-
-        return view('/crm/sales-person/index', compact('sales_persons'));
+        // Staff of this type are kept in the staff table; the old dedicated list used missing models / sample data.
+        return redirect()->route('staff.index', ['role' => 'Sales Person']);
     }
 
     public function create()

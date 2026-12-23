@@ -2,21 +2,30 @@
 
 namespace App\Http\Controllers;
 
+/**
+ * The old "Client Receipts" pages were static mock-ups (sample rows, a form that saved nothing).
+ * Customer payments are recorded by CustomerPaymentController and listed on the Payments page,
+ * so the old URLs (still used in bookmarks and the functionality checklist) lead there.
+ */
 class ClientReceiptController extends Controller
 {
-    //
     public function index()
     {
-        return view('/crm/accounts/client-receipts/index');
+        return redirect()->route('payments');
     }
 
     public function create()
     {
-        return view('/crm/accounts/client-receipts/create');
+        return redirect()->route('payments.create');
+    }
+
+    public function view()
+    {
+        return redirect()->route('payments');
     }
 
     public function edit()
     {
-        return view('/crm/accounts/client-receipts/edit');
+        return redirect()->route('payments');
     }
 }

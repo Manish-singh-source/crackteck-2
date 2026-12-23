@@ -147,6 +147,14 @@ Route::prefix('v1')->group(function () {
             Route::get('/customer-amc/{id}', 'customerAmcDetails'); // Get AMC details
         });
 
+        // In-house repair estimates: customer reviews the estimate for a picked-up device and approves or rejects it
+        Route::controller(\App\Http\Controllers\Api\RepairEstimateApiController::class)->group(function () {
+            Route::get('/repair-estimates', 'index'); // List repair estimates of the customer (role_id=4, user_id)
+            Route::get('/repair-estimates/{id}', 'show'); // One repair estimate with its lines
+            Route::post('/repair-estimates/{id}/approve', 'approve'); // Customer approves: repair starts
+            Route::post('/repair-estimates/{id}/reject', 'reject'); // Customer rejects with a reason
+        });
+
         // Field engineer service request APIs: assigned jobs, diagnosis, part requests, and field updates
         Route::controller(FieldEngineerController::class)->group(function () {
             Route::get('/service-requests', 'serviceRequests'); // List service requests assigned to the engineer

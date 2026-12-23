@@ -156,6 +156,7 @@ class CustomerController extends Controller
     private function history(Customer $customer): array
     {
         return [
+            'timeline' => app(\App\Services\CustomerTimelineService::class)->for($customer),
             'callLogs' => $customer->callLogs()->latest('called_at')->get(),
             'orders' => $customer->orders()
                 ->whereNull('deleted_at')

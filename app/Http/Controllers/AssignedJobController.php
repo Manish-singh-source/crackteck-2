@@ -136,20 +136,29 @@ class AssignedJobController extends Controller
                     $amcScheduleMeeting->save();
                 }
 
-                return redirect()->back()->with('success', 'Diagnosis started successfully.');
+                return redirect()->back()->with('success', 'Job started: remote session details saved.');
             }
             return redirect()->back()->with('error', 'Failed to start diagnosis.');
         } else if ($step == '2') {
+            $request->validate([
+                'diagnosis_list' => 'required|array|min:1',
+                'diagnosis_list.*' => 'string|max:255',
+                'diagnosis_notes' => 'required|string|max:5000',
+            ], ['diagnosis_list.required' => 'Tick at least one diagnosis type.']);
+
             $remoteSupportDiagnose = $this->diagnosisFor($remote_support_id, $id);
             $remoteSupportDiagnose->diagnosis_list = json_encode($request->input('diagnosis_list', []));
             $remoteSupportDiagnose->diagnosis_notes = $request->diagnosis_notes;
             $remoteSupportDiagnose->save();
 
             if ($remoteSupportDiagnose) {
-                return redirect()->back()->with('success', 'Diagnosis started successfully.');
+                return redirect()->back()->with('success', 'Diagnosis saved.');
             }
             return redirect()->back()->with('error', 'Failed to start diagnosis.');
         } else if ($step == '3') {
+            // Screenshots and logs are optional; the fix description is what marks this step done.
+            $request->validate(['fix_description' => 'required|string|max:5000']);
+
             $remoteSupportDiagnose = $this->diagnosisFor($remote_support_id, $id);
             $remoteSupportDiagnose->fix_description = $request->fix_description;
             $remoteSupportDiagnose->before_screenshots = FileUpload::fileUpload($request->before_screenshot, 'assignment-workflows/screenshots');
@@ -158,7 +167,7 @@ class AssignedJobController extends Controller
             $remoteSupportDiagnose->save();
 
             if ($remoteSupportDiagnose) {
-                return redirect()->back()->with('success', 'Diagnosis started successfully.');
+                return redirect()->back()->with('success', 'Action taken saved.');
             }
             return redirect()->back()->with('error', 'Failed to start diagnosis.');
         } else if ($step == '4') {

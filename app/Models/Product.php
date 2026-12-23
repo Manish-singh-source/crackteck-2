@@ -14,6 +14,7 @@ class Product extends Model
         'parent_category_id',
         'sub_category_id',
         'warehouse_id',
+        'warehouse_rack_id',
 
         'product_name',
         'hsn_code',
@@ -55,6 +56,35 @@ class Product extends Model
 
     /** Active products at or below this many units raise a stock alert. */
     public const LOW_STOCK_THRESHOLD = 10;
+
+    /**
+     * Stock alert: when a stock movement takes a product down to the low-stock
+     * threshold (or to zero), tell the staff right away instead of waiting
+     * for someone to open the Low Stock Alert page.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (Product $product) {
+            if (! $product->wasChanged('stock_quantity') || $product->status !== 'active' || $product->stock_status === 'scrap') {
+                return;
+            }
+
+            $before = (int) $product->getOriginal('stock_quantity');
+            $after = (int) $product->stock_quantity;
+            $crossedLow = $before > self::LOW_STOCK_THRESHOLD && $after <= self::LOW_STOCK_THRESHOLD;
+            $ranOut = $before > 0 && $after <= 0;
+
+            if ($crossedLow || $ranOut) {
+                \App\Services\StockAlertService::notify($product, $after);
+            }
+        });
+    }
+
+    /** Rack / bin where this product is stored. */
+    public function rack()
+    {
+        return $this->belongsTo(WarehouseRack::class, 'warehouse_rack_id');
+    }
 
     /** Value for the stock_status column that matches a quantity. */
     public static function stockStatusFor(int $quantity): string

@@ -18,6 +18,8 @@ class Amc extends Model
         'customer_id',
         'customer_address_id',
         'amc_plan_id',
+        'renewed_from_id',
+        'renewed_to_id',
         'otp',
         'otp_expiry',
         'visit_date',
@@ -67,31 +69,55 @@ class Amc extends Model
             ->setDescriptionForEvent(fn(string $eventName) => "AMC {$eventName}");
     }
 
-    // start date 
+    // Display versions of the contract dates (same rule as contractStart()/contractEnd(),
+    // so the customer history and the AMC page show the same period).
     public function getStartDateAttribute()
     {
-        return $this->created_at
-            ? Carbon::parse($this->created_at)->format('d M Y')
-            : null;
+        return $this->contractStart()?->format('d M Y');
     }
 
-    // end date
     public function getEndDateAttribute()
     {
-        if (!$this->created_at || !$this->amcPlan?->duration) {
-            return null;
-        }
-
-        $startDate = Carbon::parse($this->created_at);
-        $duration = $this->amcPlan->duration;
-
-        if ($duration > 0){
-            return Carbon::parse($startDate->copy()->addMonths($duration))->format('d M Y');
-        }
-
-        return null;
+        return $this->contractEnd()?->format('d M Y');
     }
 
+    /** Contract start: the request date, falling back to when the record was created. */
+    public function contractStart(): ?Carbon
+    {
+        $start = $this->request_date ?: $this->created_at;
+
+        return $start ? Carbon::parse($start)->startOfDay() : null;
+    }
+
+    /** Contract end = renewal date: start + plan duration (months). */
+    public function contractEnd(): ?Carbon
+    {
+        $start = $this->contractStart();
+        $months = (int) ($this->amcPlan?->duration ?? 0);
+
+        return ($start && $months > 0) ? $start->copy()->addMonths($months)->subDay() : null;
+    }
+
+    /** Days left until renewal (negative once expired), or null when unknown. */
+    public function daysToRenewal(): ?int
+    {
+        $end = $this->contractEnd();
+
+        return $end ? (int) now()->startOfDay()->diffInDays($end, false) : null;
+    }
+
+    /** expired | renewal_due (within 30 days) | running | unknown */
+    public function renewalState(): string
+    {
+        $days = $this->daysToRenewal();
+
+        return match (true) {
+            $days === null => 'unknown',
+            $days < 0 => 'expired',
+            $days <= 30 => 'renewal_due',
+            default => 'running',
+        };
+    }
 
     public function customer()
     {
@@ -113,9 +139,29 @@ class Amc extends Model
         return $this->hasMany(AmcProduct::class, 'amc_id');
     }
 
+    public function changeLogs()
+    {
+        return $this->hasMany(AmcChangeLog::class)->latest();
+    }
+
+    public function renewedFrom()
+    {
+        return $this->belongsTo(Amc::class, 'renewed_from_id');
+    }
+
+    public function renewedTo()
+    {
+        return $this->belongsTo(Amc::class, 'renewed_to_id');
+    }
+
     public function amcScheduleMeetings()
     {
         return $this->hasMany(AmcScheduleMeeting::class, 'amc_id');
+    }
+
+    public function amcTickets()
+    {
+        return $this->hasMany(AmcTicket::class, 'amc_id');
     }
 
     public function remoteAmcPayments()

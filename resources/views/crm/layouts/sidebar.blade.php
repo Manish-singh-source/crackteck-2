@@ -223,6 +223,15 @@
                 </li> --}}
                 {{-- @endcan --}}
 
+                @canroute('delivery.order')
+                <li>
+                    <a class='tp-link' href="{{ route('delivery.order') }}">
+                        <i class="fas fa-shipping-fast"></i>
+                        <span class="ps-1"> Delivery Board </span>
+                    </a>
+                </li>
+                @endcanroute
+
                 {{-- <li>
                     <a class='tp-link' href="{{ route('sales-person.index') }}">
                         <i class="fas fa-user-tie"></i>
@@ -230,7 +239,7 @@
                     </a>
                 </li> --}}
 
-                @canroute('sales-reports.index', 'lead-conversion-report.index')
+                @canroute('sales-reports.index', 'lead-conversion-report.index', 'operations-reports.index', 'financial-reports.index', 'sales-commissions.index')
                 <li class="menu-title mt-2">Reports &amp; Analytics</li>
                 @endcanroute
 
@@ -247,6 +256,30 @@
                     <a class='tp-link' href="{{ route('lead-conversion-report.index') }}">
                         <i class="fas fa-filter"></i>
                         <span class="ps-1"> Lead Conversion Report </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('operations-reports.index')
+                <li>
+                    <a class='tp-link' href="{{ route('operations-reports.index') }}">
+                        <i class="fas fa-clipboard-list"></i>
+                        <span class="ps-1"> Operations Reports </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('sales-commissions.index')
+                <li>
+                    <a class='tp-link' href="{{ route('sales-commissions.index') }}">
+                        <i class="fas fa-percent"></i>
+                        <span class="ps-1"> Sales Commissions </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('financial-reports.index')
+                <li>
+                    <a class='tp-link' href="{{ route('financial-reports.index') }}">
+                        <i class="fas fa-balance-scale"></i>
+                        <span class="ps-1"> Financial Reports </span>
                     </a>
                 </li>
                 @endcanroute
@@ -341,7 +374,15 @@
                     </a>
                 </li>
                 @endcanroute
-                
+                @canroute('amc-services.index')
+                <li>
+                    <a class='tp-link' href="{{ route('amc-services.index') }}">
+                        <i class="fas fa-calendar-check"></i>
+                        <span class="ps-1"> AMC Visits </span>
+                    </a>
+                </li>
+                @endcanroute
+
                 @canroute('service-request.index')
                 <li>
                     <a class='tp-link' href="{{ route('service-request.index') }}">

@@ -129,7 +129,6 @@
                                                     'male' => 'Male',
                                                     'female' => 'Female',
                                                     'other' => 'Other',
-                                                    'readonly' => true,
                                                 ],
                                             ])
                                         </div>

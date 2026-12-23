@@ -47,11 +47,14 @@ class QuotationController extends Controller
 
     private function generateQuoteNumber(): string
     {
-        $year = date('Y');
-        $last = Quotation::whereYear('created_at', $year)->orderBy('id', 'desc')->first();
-        $next = $last ? ((int) substr((string) $last->id, -4) + 1) : 1;
+        // Quotations get their own series: "SRV-" is the service-request number format,
+        // so sharing it produced e.g. quotation SRV-2026-0001 next to service request SRV-2026-0001.
+        $prefix = 'QT-'.date('Y').'-';
+        $last = Quotation::where('quote_number', 'like', $prefix.'%')
+            ->orderByRaw('CAST(SUBSTRING(quote_number, ?) AS UNSIGNED) DESC', [strlen($prefix) + 1])
+            ->value('quote_number');
 
-        return 'SRV-' . $year . '-' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+        return $prefix.str_pad((string) ((int) substr((string) $last, strlen($prefix)) + 1), 4, '0', STR_PAD_LEFT);
     }
 
     private function syncProductsAndRecalculate(Quotation $quotation, array $products, ?Request $request = null): void

@@ -42,7 +42,9 @@ class Lead extends Model
 
     public function companyDetails()
     {
-        return $this->belongsTo(CustomerCompanyDetail::class, 'customer_id');
+        // The company row belongs to the lead's customer (customer_company_details.customer_id);
+        // the old belongsTo matched the company's own id against customer_id, i.e. the wrong company.
+        return $this->hasOne(CustomerCompanyDetail::class, 'customer_id', 'customer_id');
     }
 
     public function quotation()

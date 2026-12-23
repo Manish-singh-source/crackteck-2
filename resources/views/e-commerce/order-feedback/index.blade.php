@@ -297,7 +297,7 @@
 
                     try {
                         const response = await fetch(
-                            `/demo/e-commerce/order-feedback/${id}/toggle-status`, {
+                            `{{ url('/demo') }}/e-commerce/order-feedback/${id}/toggle-status`, {
                                 method: 'POST',
                                 headers: {
                                     'Content-Type': 'application/json',
@@ -329,7 +329,7 @@
                 btn.addEventListener('click', function() {
                     const id = this.dataset.id;
                     const deleteForm = document.getElementById('deleteForm');
-                    deleteForm.action = `/demo/e-commerce/order-feedback/${id}`;
+                    deleteForm.action = `{{ url('/demo') }}/e-commerce/order-feedback/${id}`;
 
                     const deleteModal = new bootstrap.Modal(document.getElementById('deleteModal'));
                     deleteModal.show();

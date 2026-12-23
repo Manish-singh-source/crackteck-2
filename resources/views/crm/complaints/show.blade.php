@@ -4,7 +4,7 @@
 @use('App\Models\CustomerComplaint', 'C')
 @php
     $name = fn ($s) => $s ? trim($s->first_name.' '.$s->last_name) : '—';
-    $icons = ['created' => 'la-flag text-primary', 'status_change' => 'la-exchange-alt text-warning', 'assignment' => 'la-user-tag text-info', 'note' => 'la-comment text-secondary', 'resolution' => 'la-check-circle text-success'];
+    $icons = ['created' => 'la-flag text-primary', 'status_change' => 'la-exchange-alt text-warning', 'assignment' => 'la-user-tag text-info', 'note' => 'la-comment text-secondary', 'resolution' => 'la-check-circle text-success', 'escalation' => 'la-level-up-alt text-danger'];
 @endphp
 <div class="content">
     <div class="container-fluid">
@@ -14,6 +14,9 @@
                     {{ $complaint->complaint_no }}
                     <span class="badge bg-{{ C::STATUS_COLORS[$complaint->status] ?? 'secondary' }} align-middle ms-1">{{ C::STATUSES[$complaint->status] ?? $complaint->status }}</span>
                     <span class="badge bg-{{ C::PRIORITY_COLORS[$complaint->priority] ?? 'secondary' }} align-middle">{{ C::PRIORITIES[$complaint->priority] }} priority</span>
+                    @if ($complaint->escalation_level > 0)
+                        <span class="badge bg-danger align-middle"><i class="las la-level-up-alt"></i> Escalated · L{{ $complaint->escalation_level }}</span>
+                    @endif
                 </h4>
                 <div class="text-muted small">Raised {{ $complaint->created_at->format('d M Y, h:i A') }} ({{ $complaint->created_at->diffForHumans() }}){{ $complaint->creator ? ' by '.$name($complaint->creator) : '' }}</div>
             </div>
@@ -94,6 +97,51 @@
                     </div>
                 </div>
 
+                {{-- Escalation --}}
+                <div class="card {{ $complaint->escalation_level > 0 ? 'border-danger' : '' }}" id="escalation">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="card-title mb-0"><i class="las la-level-up-alt text-danger"></i> Escalation</h5>
+                        @if ($complaint->isOpen())
+                            <span class="small {{ $complaint->escalationDueAt()->isPast() ? 'text-danger fw-semibold' : 'text-muted' }}">
+                                {{ $complaint->escalation_level < config('service_sla.complaint_max_escalation_level', 3) ? 'Auto-escalates' : 'Was due' }}
+                                {{ $complaint->escalationDueAt()->isPast() ? 'now (overdue since '.$complaint->escalationDueAt()->diffForHumans().')' : $complaint->escalationDueAt()->diffForHumans() }}
+                                · {{ $complaint->resolutionHours() }}h target for {{ C::PRIORITIES[$complaint->priority] }}
+                            </span>
+                        @endif
+                    </div>
+                    <div class="card-body">
+                        @if ($complaint->escalation_level > 0)
+                            <div class="mb-3 small">
+                                <div><strong>{{ C::ESCALATION_LEVELS[$complaint->escalation_level] ?? 'Level '.$complaint->escalation_level }}</strong> → {{ $name($complaint->escalatedTo) }} · {{ $complaint->escalated_at?->format('d M Y, h:i A') }}</div>
+                                <div class="text-muted">{{ $complaint->escalation_reason }}</div>
+                            </div>
+                        @else
+                            <p class="small text-muted">Not escalated.</p>
+                        @endif
+
+                        @if ($canEscalate)
+                            @error('escalation')<div class="alert alert-danger py-2">{{ $message }}</div>@enderror
+                            <form method="POST" action="{{ route('complaints.escalate', $complaint) }}" class="row g-2 align-items-end">
+                                @csrf
+                                <div class="col-md-4">
+                                    <label class="form-label">Escalate to ({{ C::ESCALATION_LEVELS[$complaint->escalation_level + 1] }})</label>
+                                    <select name="escalated_to" class="form-select">
+                                        <option value="">Automatic ({{ $escalationTarget ? $name($escalationTarget) : 'admin on duty' }})</option>
+                                        @foreach ($staff as $s)<option value="{{ $s->id }}" @selected(old('escalated_to') == $s->id)>{{ $name($s) }}</option>@endforeach
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Reason <span class="text-danger">*</span></label>
+                                    <input name="escalation_reason" class="form-control" maxlength="1000" value="{{ old('escalation_reason') }}" placeholder="e.g. Customer called 3 times, still not fixed">
+                                </div>
+                                <div class="col-md-2"><button class="btn btn-danger w-100" onclick="return confirm('Escalate this complaint to the next level?')">Escalate</button></div>
+                            </form>
+                        @elseif ($complaint->isOpen())
+                            <div class="small text-muted">Already at the highest escalation level.</div>
+                        @endif
+                    </div>
+                </div>
+
                 {{-- Timeline --}}
                 <div class="card">
                     <div class="card-header"><h5 class="card-title mb-0">Timeline</h5></div>
@@ -109,6 +157,7 @@
                                             @case('created') registered the complaint @break
                                             @case('assignment') updated the assignment @break
                                             @case('resolution') added resolution details @break
+                                            @case('escalation') <span class="text-danger">escalated the complaint</span> @break
                                             @default added a note
                                         @endswitch
                                         <span class="text-muted">· {{ $u->created_at->format('d M Y, h:i A') }}</span>
@@ -141,6 +190,7 @@
                             <tr><td class="text-muted">Category</td><td>{{ C::CATEGORIES[$complaint->category] ?? $complaint->category }}</td></tr>
                             <tr><td class="text-muted">Received via</td><td>{{ C::SOURCES[$complaint->source] ?? $complaint->source }}</td></tr>
                             <tr><td class="text-muted">Assigned to</td><td>{{ $name($complaint->assignee) }}</td></tr>
+                            <tr><td class="text-muted">Escalation</td><td>{{ $complaint->escalation_level ? 'L'.$complaint->escalation_level.' → '.$name($complaint->escalatedTo) : 'None' }}</td></tr>
                             <tr><td class="text-muted">Service request</td><td>{{ $complaint->serviceRequest ? '#'.$complaint->serviceRequest->request_id.' ('.ucwords(str_replace('_', ' ', (string) $complaint->serviceRequest->service_type)).')' : '—' }}</td></tr>
                             @if ($complaint->feedback)
                                 <tr><td class="text-muted">From feedback</td><td>{{ str_repeat('★', $complaint->feedback->rating) }}{{ str_repeat('☆', 5 - $complaint->feedback->rating) }} <a href="{{ route('customer-feedback.index', ['search' => $complaint->customer->phone ?? '']) }}">view</a></td></tr>

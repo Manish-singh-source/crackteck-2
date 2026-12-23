@@ -315,7 +315,7 @@
 
                 // Fetch child category data via AJAX using jQuery
                 $.ajax({
-                    url: `/demo/e-commerce/get-child-category-data/${childId}`,
+                    url: `{{ url('/demo') }}/e-commerce/get-child-category-data/${childId}`,
                     method: 'GET',
                     dataType: 'json',
                     success: function(response) {
@@ -325,7 +325,7 @@
                             console.log(response.success)
                             // Set the form action URL
                             document.getElementById('editChildCategoryForm').action =
-                                `/demo/e-commerce/update-child-categorie/${childId}`;
+                                `{{ url('/demo') }}/e-commerce/update-child-categorie/${childId}`;
 
                             // Populate form fields
                             document.getElementById('edit_name').value = data.name;

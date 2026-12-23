@@ -601,4 +601,10 @@ class ProductListController extends Controller
 
         return response()->json($subcategories);
     }
+
+    /** E-commerce "Scrap Items" link: scrap stock is managed in the warehouse list. */
+    public function ec_scrapItems()
+    {
+        return redirect()->route('scrap-items.index');
+    }
 }

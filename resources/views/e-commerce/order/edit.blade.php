@@ -310,7 +310,7 @@
                     '<i class="fas fa-spinner fa-spin me-1"></i> Assigning...');
 
                 $.ajax({
-                    url: `/demo/e-commerce/order/${orderId}/assign-delivery-man`,
+                    url: `{{ url('/demo') }}/e-commerce/order/${orderId}/assign-delivery-man`,
                     method: 'POST',
                     data: {
                         delivery_man_id: deliveryManId,
@@ -363,7 +363,7 @@
                     '<i class="fas fa-spinner fa-spin me-1"></i> Updating...');
 
                 $.ajax({
-                    url: `/demo/e-commerce/order/${orderId}/update-status`,
+                    url: `{{ url('/demo') }}/e-commerce/order/${orderId}/update-status`,
                     method: 'POST',
                     data: {
                         status: newDeliveryStatus,

@@ -577,7 +577,13 @@ class AmcController extends Controller
 
         $amcRequests = $query->with(['customer', 'amcPlan', 'amcProducts'])->get();
 
-        return view('/crm/active-amcs/index', compact('amcRequests'));
+        // Renewal tracking: ?renewal=renewal_due|expired|running (worked out from plan duration).
+        $renewal = $request->query('renewal');
+        if (in_array($renewal, ['renewal_due', 'expired', 'running'], true)) {
+            $amcRequests = $amcRequests->filter(fn (Amc $amc) => $amc->renewalState() === $renewal)->values();
+        }
+
+        return view('/crm/active-amcs/index', compact('amcRequests', 'renewal'));
     }
 
     // 2. Delete AMC request (if needed)
@@ -635,6 +641,9 @@ class AmcController extends Controller
             'amcProducts.productType',
             'amcScheduleMeetings.remoteSupportJob.engineer',
             'amcScheduleMeetings.activeAssignment.engineer',
+            'changeLogs.staff',
+            'renewedFrom',
+            'renewedTo',
         ])->findOrFail($id);
 
         $engineers = Staff::where('staff_role', 'engineer')->where('status', 'active')->get();
@@ -658,20 +667,27 @@ class AmcController extends Controller
     // 4. Reschedule AMC request
     public function rescheduleAmcRequest(Request $request)
     {
-        if ($request->filled('request_type') == 'amc') {
+        $request->validate(['new_date' => 'required|date']);
+
+        if ($request->input('request_type') === 'amc') {
+            $request->validate(['amc_schedule_meeting_id' => 'required|exists:amc_schedule_meetings,id']);
 
             $amcScheduleMeeting = AmcScheduleMeeting::with('serviceRequest')->findOrFail($request->amc_schedule_meeting_id);
 
-            if (! $amcScheduleMeeting) {
-                return redirect()->back()->with('error', 'AMC Schedule Meeting not found.');
+            if ($amcScheduleMeeting->status === 'completed') {
+                return redirect()->back()->with('error', 'A completed visit cannot be rescheduled.');
             }
 
             $amcScheduleMeeting->rescheduled_at = $amcScheduleMeeting->scheduled_at;
             $amcScheduleMeeting->scheduled_at = $request->new_date;
             $amcScheduleMeeting->save();
 
-            $amcScheduleMeeting->serviceRequest->reschedule_date = $request->new_date;
-            $amcScheduleMeeting->save();
+            // Keep the visit's service request (engineer app) on the same date.
+            if ($amcScheduleMeeting->serviceRequest) {
+                $amcScheduleMeeting->serviceRequest->reschedule_date = $request->new_date;
+                $amcScheduleMeeting->serviceRequest->visit_date = $request->new_date;
+                $amcScheduleMeeting->serviceRequest->save();
+            }
         } else {
             $serviceRequest = ServiceRequest::findOrFail($request->service_request_id);
 

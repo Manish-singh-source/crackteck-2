@@ -49,6 +49,11 @@ class AmcScheduleMeeting extends Model
         return $this->belongsTo(ServiceRequest::class, 'service_request_id');
     }
 
+    public function amc()
+    {
+        return $this->belongsTo(Amc::class, 'amc_id');
+    }
+
     public function activeAssignment()
     {
         return $this->hasOne(AssignedEngineer::class, 'amc_schedule_meeting_id')

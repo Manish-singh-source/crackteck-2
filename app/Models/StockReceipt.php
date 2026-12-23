@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+/** Goods received against a vendor purchase bill. */
+class StockReceipt extends Model
+{
+    protected $fillable = ['receipt_number', 'vendor_purchase_order_id', 'received_at', 'received_by', 'notes'];
+
+    protected $casts = ['received_at' => 'datetime'];
+
+    public function items()
+    {
+        return $this->hasMany(StockReceiptItem::class);
+    }
+
+    public function purchaseOrder()
+    {
+        return $this->belongsTo(VendorPurchaseOrder::class, 'vendor_purchase_order_id');
+    }
+
+    public function receiver()
+    {
+        return $this->belongsTo(Staff::class, 'received_by');
+    }
+
+    /** GRN-YYYYMM-0001 */
+    public static function nextNumber(): string
+    {
+        $prefix = 'GRN-'.now()->format('Ym').'-';
+        $last = static::where('receipt_number', 'like', $prefix.'%')->orderByDesc('receipt_number')->value('receipt_number');
+
+        return $prefix.str_pad((string) ($last ? (int) substr($last, strlen($prefix)) + 1 : 1), 4, '0', STR_PAD_LEFT);
+    }
+}

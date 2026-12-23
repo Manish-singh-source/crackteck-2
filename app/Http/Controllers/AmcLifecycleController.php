@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Amc;
+use App\Models\AmcPlan;
+use App\Services\AmcLifecycleService;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+/** Add device / upgrade / renew an AMC from the AMC page. */
+class AmcLifecycleController extends Controller
+{
+    public function __construct(private AmcLifecycleService $amcs) {}
+
+    public function addDevice(Request $request, $id)
+    {
+        $amc = Amc::findOrFail($id);
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'type' => 'nullable|string|max:255',
+            'brand' => 'nullable|string|max:255',
+            'model_no' => 'nullable|string|max:255',
+            'sku' => 'nullable|string|max:255',
+            'mac_address' => 'nullable|string|max:255',
+            'purchase_date' => 'nullable|date|before_or_equal:today',
+            'description' => 'nullable|string|max:255',
+            'charge' => 'nullable|numeric|min:0',
+        ]);
+        $charge = (float) ($data['charge'] ?? 0);
+        unset($data['charge']);
+
+        return $this->run($id, fn () => $this->amcs->addDevice($amc, $data + ['model_no' => null], $charge, auth('staff_web')->id()),
+            'Device added to the AMC'.($charge > 0 ? ' and ₹'.number_format($charge, 2).' billed.' : '.'));
+    }
+
+    public function upgrade(Request $request, $id)
+    {
+        $amc = Amc::with('amcPlan')->findOrFail($id);
+        $data = $request->validate(['amc_plan_id' => 'required|exists:amc_plans,id']);
+
+        return $this->run($id, function () use ($amc, $data) {
+            $diff = $this->amcs->upgrade($amc, AmcPlan::findOrFail($data['amc_plan_id']), auth('staff_web')->id());
+
+            return 'Plan upgraded. Difference billed: ₹'.number_format($diff, 2).'.';
+        });
+    }
+
+    public function renew(Request $request, $id)
+    {
+        $amc = Amc::with(['amcPlan', 'amcProducts'])->findOrFail($id);
+        $data = $request->validate([
+            'amc_plan_id' => 'required|exists:amc_plans,id',
+            'start_date' => 'nullable|date',
+        ]);
+
+        try {
+            $new = $this->amcs->renew($amc, AmcPlan::findOrFail($data['amc_plan_id']), $data['start_date'] ?? null, auth('staff_web')->id());
+        } catch (ValidationException $e) {
+            return redirect()->route('amcs-request.view', $id)->withErrors($e->errors());
+        }
+
+        return redirect()->route('amcs-request.view', $new->id)->with('success', "AMC renewed as {$new->request_id}.");
+    }
+
+    private function run($id, callable $action, ?string $message = null)
+    {
+        try {
+            $result = $action();
+        } catch (ValidationException $e) {
+            return redirect()->route('amcs-request.view', $id)->withErrors($e->errors());
+        }
+
+        return redirect()->route('amcs-request.view', $id)->with('success', is_string($result) ? $result : $message);
+    }
+}

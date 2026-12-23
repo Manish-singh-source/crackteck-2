@@ -1,0 +1,503 @@
+# Web Panel Checklist Verification Report
+
+**Date:** 22 Dec 2026
+**Source:** `Functionalities Checklist - Linked.xlsx`, sheet **Web Panel**. Rows checked: 19, 20, 24, 52, 53, 79, 80, 81, 83, 85, 93, 108, 145–154 (except 155), 156, 157, 165, 166, 167, 181, 183, 188.
+**Round 3 rows:** 2, 7, 13, 32, 33, 34, 38, 39, 51, 68, 69, 73, 74, 124, 131, 168, 170, 171, 176, 184, 185, 209, 212, 218, 230, 231. See the **Round 3** section at the end.
+**Environment:** `php artisan serve` → http://127.0.0.1:8000, logged in as Super Admin. Tested in Chrome.
+
+## Summary
+
+| Result | Rows |
+|---|---|
+| ✅ Working when checked, no change needed | 19, 20, 24, 52, 145, 146, 147, 167, 181, 183 |
+| 🔧 Was broken or incomplete, **fixed and tested** | 53, 79, 93, 108, 148, 149, 150, 151, 152, 153, 154, 156, 157, 165, 166, 188 |
+| 🆕 Was missing, **built and tested** (round 2) | 80, 81, 85 |
+| ⚠️ Exists, but checked by reading the code only (no test data) | 83 |
+
+The sheet marks all 30 rows **Final Status = Made**. Nineteen of them were **not** working as described until these fixes. Round 2 built the missing in-house repair flow (rows 80, 81, 85) and tested it end to end in Chrome. It also re-checked the round 1 changes step by step.
+
+---
+
+## Row-by-row results
+
+### User, Staff & Permissions
+
+| Row | Feature | Result | What was checked |
+|---|---|---|---|
+| 19 | Create permissions | ✅ | Created permission `qa-test-permission` from *Create Permission*; it appears in the Permission list (303 permissions total). |
+| 20 | Permissions for modules/actions | ✅ | *Edit Role* shows the module × action matrix (386 checkboxes). Checked enforcement: a staff user without a panel role is denied `AMCs List`, `Activity Logs List`, `Creditors Report List` and others; Super Admin is allowed. |
+| 24 | Activity logs | ✅ | My test actions appeared with user, event, module, a field-by-field old/new diff, and IP. Filters work (search, user, event, module, date). |
+
+### Service Request / Case Management
+
+| Row | Feature | Result | Details |
+|---|---|---|---|
+| 52 | Customer service history linked | ✅ | Customer profile shows *Service History*, *AMC History*, *Order History* and *Call History*, each linking to its records. Verified on the test customer: 2 service cases and 2 AMCs, all linked. |
+| 53 | Engineer history linked | 🔧 Fixed | **Before:** the staff profile only showed task *counts*; you could not see which cases an engineer worked on. **Now:** a new **Service History** tab on *Staff → View* lists every case the person worked on: onsite assignments (including transferred ones and group/supervisor roles), remote support jobs, pickups and returns. Each row has the date, a case link, customer, role, assignment status and case status. Tested: the engineer shows 3 cases. |
+
+### Pickup & In-House Repair
+
+| Row | Feature | Result | Details |
+|---|---|---|---|
+| 79 | In-house diagnosis | 🔧 Fixed | Tested end to end (round 2). **Bug:** whether the *Submit Diagnosis* form appeared was decided by querying **every product in the table** (`$product->where('status','picked')`) instead of the device itself, so one device's state could hide or show the form for another. Now it checks the device. The diagnosis no longer jumps straight to *Diagnosis Completed*: the device waits for the repair decision (row 80). |
+| 80 | Repair quotation (estimate) | 🆕 Built | New **repair estimate** for each device in the workshop: part lines picked from stock (price filled in automatically, stock shown), labour lines, tax %, validity date and notes for the customer, with a live total. **Save draft** or **Save & send to customer**. Revised estimates are kept as history, and each has a printable version (*Print / PDF*). Number format `RE-YYYYMMDD-NNNN`. *(The sales quotation module at `/crm/quotation` is unchanged.)* |
+| 81 | Customer quotation approval | 🆕 Built | The customer approves or rejects the estimate **in the app** through new API endpoints (below). A rejection needs a reason. For approvals by phone or in person, staff use **Record customer decision** on the case page, with a required note of who confirmed. Approval starts the repair. After a rejection, staff can send a revised estimate or release the device without repair. Staff are notified of the decision and the customer is notified when an estimate is sent. |
+| 83 | Spare parts used | ⚠️ Code exists | The case page has **Record used** (quantity used per requested part). This needed migration `add_used_quantity_to_service_request_product_request_parts_table`, which was **pending** in the local database. I ran it. Not tested end to end (no part requests in the database). |
+| 85 | Repair completed | 🆕 Built | **Mark repair completed** on an approved estimate records the work performed. It **checks and deducts the estimate's parts from stock**: it is blocked, with a message, if any part is short, and nothing is deducted until all parts are available. It fills the case invoice (parts, labour, tax; a paid invoice is never changed) and moves the device to the existing **Assign Return** step. **Release without repair** covers "no fault found" and "customer declined". |
+
+#### New in-house repair flow (rows 79–85)
+
+```
+Pickup received ─► Diagnosis ─► Estimate (draft) ─► Sent to customer ─┬─► Approved (app or staff) ─► Repairing ─► Repair completed ─┐
+                                    ▲                                  └─► Rejected ─► revised estimate                          ├─► Assign Return (existing)
+                                    └──────────────────────────────────────────────── or Release without repair ────────────────┘
+```
+
+Device status: `picked` → diagnosis → **`on_hold`** (awaiting estimate/approval) → approved → **`in_progress`** → repair completed / released → `diagnosis_completed` → `completed` once every device of the case is done (existing rule), which opens *Assign Return*.
+
+**Customer app API** (inside the existing `jwt.verify` group, same parameters as the other customer APIs: `role_id=4`, `user_id`):
+
+| Method | Endpoint | Notes |
+|---|---|---|
+| GET | `/api/v1/repair-estimates` | The customer's estimates (drafts are never shown), with `awaiting_approval` count. Optional `status`, `service_request_id`. |
+| GET | `/api/v1/repair-estimates/{id}` | One estimate: device, lines, totals, validity, `can_respond`. |
+| POST | `/api/v1/repair-estimates/{id}/approve` | Optional `message`. Refused if the estimate isn't awaiting approval or has expired. |
+| POST | `/api/v1/repair-estimates/{id}/reject` | `reason` required. |
+
+**Tested step by step (round 2)**, admin steps in Chrome, customer steps through the real API with the customer's token:
+
+| # | Step | Result |
+|---|---|---|
+| 1 | Case `SR-QA-REPAIR-01` (laptop). Onsite engineer flagged it for pickup. Admin **Assign Pickup** → pickup request raised | ✅ |
+| 2 | Admin approves the pickup → customer approves via `customer-approve-reject-pickup` API → admin assigns Engineer Tech | ✅ |
+| 3 | Engineer app: accept → send OTP → verify OTP → *picked*; admin **Confirm Received** | ✅ |
+| 4 | Admin **Submit Diagnosis** → device *On Hold*, panel shows "Diagnosed – estimate needed" | ✅ |
+| 5 | Estimate: 2 × part @ ₹950 (price auto-filled) + labour ₹500, 18 % → **₹2,832**, *Save & send* → `RE-20261222-0001` | ✅ |
+| 6 | API list/show OK. Token of customer 4 with `user_id=3` → *Unauthorized*. No token → refused. Reject without reason → 422 | ✅ |
+| 7 | Customer **rejects** in app ("Labour too high") → shown on the case; approving it afterwards is refused | ✅ |
+| 8 | Revised estimate (labour ₹300 → **₹2,596**) saved as **draft**, then **Send** | ✅ |
+| 9 | Staff **Record customer decision → Approved** ("approved on phone call") → device *In Progress* | ✅ |
+| 10 | **Complete repair** → part stock 10 → **8**, invoice `SRQ/2026/12/000006` = ₹1,900 + ₹300 + ₹396 tax = **₹2,596** (unpaid), device *Completed* | ✅ |
+| 11 | **Assign Return** to Engineer Tech | ✅ |
+| 12 | Case `SR-QA-REPAIR-02` with 2 devices: printer → **Release without repair** ("no fault found") | ✅ |
+| 13 | Router estimate with 7 × part (6 in stock) → customer **approves in app** → **Complete repair blocked**: "Not enough stock … 6 available, 7 needed"; nothing deducted | ✅ |
+| 14 | After restocking: complete → stock 10 → 3, invoice ₹215,232 = (₹182,000 + ₹400) × 1.18; both devices show *Assign Return* | ✅ |
+| 15 | Print view renders; a logged-out request is redirected to login. New actions need *Service Requests* Create / Edit / Approve permissions | ✅ |
+
+### Spare Parts / Inventory
+
+| Row | Feature | Result | Details |
+|---|---|---|---|
+| 93 | Stock availability check | 🔧 Fixed | **Before:** spare-part requests could be approved with no stock check, and the request page did not show available stock. **Now:** the request page (CRM and Warehouse) shows **Stock Available**, with a red warning when stock is short. Admin and warehouse approval are **blocked** when stock < requested quantity; parts the engineer already holds (`stock_in_hand`) are not checked. Tested: request for 20 routers with 6 in stock → blocked with message "Not enough stock … 6 available, 20 requested". 2 units → approved. |
+| 108 | Serial number tracking | 🔧 Fixed | Serial search worked. **Bug:** the box says "SKU or Serial Number", but SKU search was commented out, so SKUs returned nothing. **Now** both work. Tested: `DEL-INSP15` (SKU) and `PRO-DEL-INSP15-JHTV` (serial) both find the product; an unknown value shows "No product found". |
+
+### AMC Management
+
+The page linked for rows 151–154 (`/crm/amc-services`) **crashed with a 500 error**. Its controller dated from the original project setup and used models that no longer exist (`AmcService`, `AmcBranch`, `AmcServiceVisit` …). The AMC detail page also had no contract dates, no onsite visit assignment and no maintenance report.
+
+| Row | Feature | Result | Details |
+|---|---|---|---|
+| 145 | Create AMC plan | ✅ | Form loads; 5 plans exist (onsite and remote). |
+| 146 | Create AMC contract | ✅ | Created 2 test AMCs from *AMCs → Create AMC*. |
+| 147 | AMC customer linking | ✅ | The AMC is linked to the customer and appears in the customer's AMC History. |
+| 148 | Devices linked to AMC | 🔧 Fixed | Devices were linked, but **Brand showed the ID ("1")** instead of the name. New AMCs now store the brand name; older records are shown by name too. |
+| 149 | AMC contract dates | 🔧 Fixed | **Before:** no start or end date anywhere. **Now:** an *AMC Contract Details* card shows plan, type, duration, **Contract Start**, **Contract End**, visits completed (x of y) and payment. The AMC list has a *Plan / Contract Period* column. |
+| 150 | AMC renewal date | 🔧 Fixed | **Now:** **Renewal Date** plus a badge (*N days to renewal* / *Renewal due* within 30 days / *Expired*) on the AMC page and list. The list has filters **Renewal due (30 days)** and **Expired**. |
+| 151 | Quarterly service schedule | 🔧 Fixed | `/crm/amc-services` is rebuilt as the **AMC Visit Schedule** board (new sidebar item **AMC Visits**). It shows every visit of every AMC with date, plan, visit x of y, engineer, status and report. There are summary tiles (This Quarter / Scheduled / In Progress / Completed / Overdue) and filters (search, status, engineer, date range). **Schedule bug fixed:** visits started one interval *after* the start date, so the last visit of a 12-month/4-visit plan fell **after** the contract ended. The first visit is now on the start date (tested: 28 Dec, 28 Mar, 28 Jun, 28 Sep, all inside the contract). |
+| 152 | Quarterly visit assignment | 🔧 Fixed | **Before:** the AMC page's onsite assignment form was missing (only its JavaScript was left), and the back-end never linked the engineer's case to the visit, so the engineer never showed on the visit. **Now:** each visit has **Assign Engineer / Re-assign**. It creates the visit's service case with all covered devices, links it to the visit, and assigns the engineer, so the visit appears in the engineer app's job list. Tested: visit 1 → Engineer Tech, linked correctly in the database. |
+| 153 | Quarterly visit completion | 🔧 Fixed | **Now:** **Complete** on each visit records completion date, maintenance report and remarks, and closes the visit's case (so it leaves the engineer's open list). The engineer-app path also works now, because the visit is linked to its case. Tested. |
+| 154 | Maintenance report | 🔧 Fixed | The report is captured when a visit is completed. It is shown on the AMC page and on the Visit Schedule board, with a link to the engineer's full case report. |
+| 156 | AMC breakdown request | 🔧 Fixed | **Before:** only the customer could raise a ticket (website or app); staff could only change its status, and only if tickets already existed. **Now:** **Raise Breakdown Request** on the AMC page (covered device, subject, description, priority); the section always shows. Tested: `AMC-TICKET-00001` created, shown in *Support Tickets*, status changed to In Progress. |
+| 157 | AMC service history | 🔧 Fixed | The visit history was **hidden** whenever the AMC was not *active*, so expired AMCs lost their history. It is now always shown, with engineer, onsite/remote, rescheduled-from date, completion date and report. **Re-Schedule** previously only worked after an engineer was assigned; now it works for any open visit, and it also updates the visit's case date. |
+
+### Remote Support
+
+| Row | Feature | Result | Details |
+|---|---|---|---|
+| 165 | Create remote support case | 🔧 Fixed | Assigning a remote engineer creates the remote support job. **Bug for AMCs:** only the **last** covered device was copied to the case (a loop overwrote itself), and it crashed when no visit was left. **Now** all devices are copied, the next visit without a case is used, and the work runs in a database transaction. Tested: an AMC with 2 devices → case with both devices plus a remote job linked to visit 1. |
+| 166 | Assign remote support engineer | 🔧 Fixed | Added validation: an engineer is required, with clear messages for "request not pending" and "every visit already assigned". |
+| 167 | Troubleshooting record | ✅ | *Assigned Jobs → View → product* shows the full record: connection method and tool, diagnosis types and notes, fix description, before/after screenshots, logs, time spent, result and client feedback. |
+
+### Customer Care / Finance
+
+| Row | Feature | Result | Details |
+|---|---|---|---|
+| 181 | Feedback / rating | ✅ | Recorded a 4★ rating linked to service request `6ad311189600a`; average, sentiment and rating breakdown updated; review workflow present. |
+| 183 | Purchase entry | ✅ | Created vendor bill `QA-INV-001` (₹1,500, paid ₹500) under *Accounts → Payments to Vendors*; pending (₹1,000) worked out automatically. |
+| 188 | Creditors | 🔧 Fixed | **Before:** the page was **static HTML with made-up vendors** ("GreenTech Ltd.", "Nova Media") and `#` buttons; the controller loaded no data. **Now** it is built from real vendor bills (unpaid, not rejected or cancelled): totals for Payable, Overdue, Unpaid Bills and Creditors; **aging buckets** (not due / 1–30 / 31–60 / 61–90 / 90+ days); a **vendor-wise outstanding** table; and the bill list with View and Edit (record payment). Filters: vendor, age, bill date. Tested: ₹1,900 payable = ₹300 + ₹600 + ₹1,000; ₹900 overdue. |
+
+---
+
+## Round 2: re-check of the round 1 changes
+
+Re-checked in Chrome: **all still working.**
+
+| Flow | Checked |
+|---|---|
+| AMC Visit Schedule | Board, tiles, reschedule note "was 23 Jun 2027", maintenance report, **Status = Completed** filter |
+| AMC list | Contract period, renewal date with days left, **Renewal** and **Expired** filters (Expired correctly empty) |
+| Creditors | ₹1,900 payable / ₹900 overdue, aging buckets, vendor-wise table |
+| Staff → Service History | Engineer Tech now lists 9 cases, including the new pickup, return and onsite jobs |
+| Track Product | SKU search (`NET-AX12`) with serial list and the corrected stock badge |
+| Smoke test | Every changed page (case pages 1, 4, 5, 6, 7; estimate print; AMC, creditors, staff, track pages) returns 200 as Super Admin |
+
+## Other bugs found and fixed along the way
+
+1. **`amc_schedule_meetings.rescheduled_at` default was frozen.** The original migration used `->default(now())`, which stores the date the migration ran, so every new visit looked "rescheduled on 16 Oct 2026". New migration `2026_12_22_120000_make_rescheduled_at_nullable_on_amc_schedule_meetings` makes the column nullable and clears the frozen values.
+2. **AMC visit reschedule** saved the visit twice and never updated the linked case's date. Fixed.
+3. **Staff profile crashed (500)** for staff without work-skill details (e.g. *Manish Singh*). Fixed with null-safe reads.
+4. **"Service Type" on AMC visits** showed *Remote* for every unassigned onsite visit. It now follows the actual assignment, or the AMC type.
+5. *(round 2)* **Case page listed every accepted return in the system** (`ServiceRequestProductReturn::where('status','accepted')` had no case filter). It is now limited to the case.
+6. *(round 2)* **Track Product showed "Out of Stock" for low-stock items** (anything not `in_stock`). It now shows *In Stock (n)* / *Low Stock (n)* / *Out of Stock* / *Scrap*, based on the quantity.
+7. *(round 2)* PHP 8.5 deprecation in `CaseHistory` (null used as an array key) when a history entry has no staff member.
+8. **Three migrations from the last merge were pending** locally (`used_quantity`, `work_performed`, `call_logs`). The merged code needs them. I ran them on the local database, and they must be run on every other environment: `php artisan migrate`.
+
+## Known gaps not fixed in this round
+
+- **Customer app screens** for repair estimates must be added in the mobile app (list, view, approve, reject). The API is ready and documented above. Until then, staff record the decision with *Record customer decision*.
+- **Serial numbers are not marked used** when a repair deducts a serial-tracked part. Quantity goes down, but the serials stay *Active*.
+- **Stock is not deducted** when a spare part is dispatched to an engineer for an onsite job; only sales, scrap and (now) in-house repairs reduce `stock_quantity`.
+- With several devices in one case, a released or repaired device waits for the others before *Assign Return* opens (existing "all devices completed" rule).
+- **Delivery staff #2** has status *pending*, so it does not appear in pickup/return lists (data, not a bug). I used Engineer Tech for pickup and return.
+- **Security, pre-existing:** the engineer API `pickup-request/{id}/send-otp` returns the customer's OTP in its response, so the OTP doesn't prove the customer handed over the device. It should be sent only by SMS to the customer.
+- The app's global notification middleware also sends generic "X updated Repair Estimate Controller …" notifications next to the specific ones. This is existing behaviour for every action.
+- The Submit Diagnosis / Assign Return blocks in `view-amc-service-request` and `active-amcs/view` never render: their controllers don't pass `$pickups`. AMC visit cases open in the quick-service case page, where the full flow works.
+- **Product type on AMC devices:** the create form posts *product category* IDs (1 = Laptop), but the AMC page reads them as *device diagnosis* IDs (1 = "computers"). Labels can mismatch; the two lists need to be unified.
+- **Ticket status buttons** on the AMC page use a browser `confirm()` popup. They work, but they are inconsistent with the other modals.
+- Legacy views `crm/engineers/view` and `crm/sales-person/view` still link to `amc-services.view` with old field names. That route now redirects to the AMC page, so they no longer error, but the pages themselves are legacy.
+- No automated tests were added; everything above was tested manually in the browser and checked in the database.
+
+## Files changed
+
+- Controllers: `AmcServicesController` (rewritten), `AmcController`, `CreditorsReportController` (rewritten), `ServiceRequestController`, `SparePartController`, `StaffController`, `TrackProductController`
+- Models: `Amc` (contract start/end, renewal state, tickets relation), `AmcScheduleMeeting` (`amc` relation)
+- Views: `crm/amc-services/index` (rewritten), `crm/active-amcs/index`, `crm/active-amcs/view`, `crm/accounts/creditors-report/index` (rewritten), `crm/access-control/staff/view`, `crm/spare-parts-requests/view`, `warehouse/spare-parts-requests/view`, `crm/layouts/sidebar` (new **AMC Visits** link), new `crm/partials/flash`
+- Removed dead views: `crm/amc-services/view`, `crm/amc-services/edit` (they used models that don't exist)
+- Routes: dead `amc-services.*` routes replaced with `amc-services.assign-visit-engineer`, `amc-services.complete-visit` and `amcs-request.store-breakdown`
+- Migration: `2026_12_22_120000_make_rescheduled_at_nullable_on_amc_schedule_meetings`
+- **Round 2 (in-house repair):**
+  - new migration `2026_12_22_130000_create_repair_estimates_table`
+  - new model `RepairEstimate`
+  - new `App\Services\RepairEstimateService` (all workflow rules)
+  - new `RepairEstimateController` (web) and `Api\RepairEstimateApiController` (customer app)
+  - new views `crm/service-request/partials/repair-estimate`, `crm/service-request/repair-estimate-print`
+  - routes `service-request.repair-estimate-store|send|approval|cancel|complete|print`, `service-request.repair-release`, plus 4 API routes
+  - `ServiceRequestController` (`submitDiagnosis`, `viewQuickServiceRequest`)
+  - `view-quick-service-request` (panel, diagnosis fix, wording)
+  - `ServiceRequest` / `ServiceRequestProduct` (`repairEstimates` relation)
+  - `warehouse/track-product/index`, `Services/CaseHistory`
+
+## Test data created during verification (local database)
+
+| What | Value |
+|---|---|
+| Test customer | QA AmcCustomer, `amc.qa1@example.test`, portal password `QaTest@2026` |
+| AMC #1 (onsite, Standard) | `SR-6b2a211cbe153`: visit 1 assigned to Engineer Tech and completed with a report; visit 2 rescheduled to 01 Jul 2027; ticket `AMC-TICKET-00001` |
+| AMC #2 (remote, Standard) | `SR-6b2a255dcdabf`: 2 devices; remote engineer assigned to visit 1 |
+| Permission | `qa-test-permission` |
+| Vendor bill | `QA-INV-001` / PO `QA-PO-001` (₹1,500, paid ₹500) |
+| Feedback | 4★ for service request `6ad311189600a` |
+| Repair case 1 | `SR-QA-REPAIR-01` (laptop): estimates `RE-20261222-0001` (rejected), `-0002` (approved, repaired), return assigned, invoice ₹2,596 |
+| Repair case 2 | `SR-QA-REPAIR-02` (router repaired with `RE-20261222-0003`, printer released without repair); invoice ₹215,232 |
+| Stock changes | Hikvision dome camera 10 → 8, Netgear AX12 6 → 10 (manual restock for the test) → 3 |
+
+A temporary spare-part request used for the stock test was deleted afterwards. Delete the records above if you don't want them in the local database.
+
+---
+
+## Round 3: rows 2, 7, 13, 32–34, 38, 39, 51, 68, 69, 73, 74, 124, 131, 168, 170, 171, 176, 184, 185, 209, 212, 218, 230, 231
+
+Every row was run in Chrome as Super Admin. Customer App and Engineer App steps were run against the real API with a customer token and an engineer token. Each result was then checked in the database.
+
+### Summary
+
+| Result | Rows |
+|---|---|
+| ✅ Working when checked, no change needed | 33, 38, 51 (now also shows repair estimates), 68, 124, 131, 171, 176, 230, 231 |
+| 🔧 Was broken or incomplete, **fixed and tested** | 2, 13, 7, 32, 34, 39, 69, 73, 74, 168, 170, 184, 185, 209, 212, 218 |
+
+### Row-by-row
+
+| Row | Item | Result | What was tested / fixed |
+|---|---|---|---|
+| 2, 13 | Dashboard data matches records | 🔧 Fixed | All counts match the DB (customers, staff, AMCs, cases, pickups, case status). The period label showed **"30.999999999988425 days"** because Carbon 3 returns float day counts. Fixed on the CRM, Warehouse and E-commerce dashboards, and in the warranty-expiry alert command. |
+| 7, 124 | Stock / low-stock alerts | 🔧 Fixed | The list and tile both show 6, matching the DB. But nobody was told when stock **dropped** below the minimum. New: when a product's stock crosses the low-stock threshold (10) or hits 0, every active staff member gets a bell + push alert that links to the low-stock list. Restocking stays silent. |
+| 32 | Customer order history | 🔧 Fixed | The customer had no orders. Creating one from the admin panel showed several bugs: customer search by full name failed; the order saved the **e-commerce listing id**, so it showed the wrong product (Dell laptop instead of the Samsung SSD); stock was **never deducted** (the relation was broken and the inventory log table was missing); order numbers came from `count()+1`; the bulk delete button was missing and validated against the wrong table. All fixed. The order now shows correctly under the customer's Order History (1), and SSD stock went 40 → 38 with a log row. The Customer App order API got the same stock check, deduction and log. |
+| 33 | Customer service history | ✅ | Service History (4) lists the customer's cases. |
+| 34 | Customer AMC history | 🔧 Fixed | The AMC period on the customer page differed from the AMC page. It now uses the same contract start/end. |
+| 38 | Create service request manually | ✅ | `/crm/create-request` → SRV-2026-0001 created for the existing customer. A stray `readonly` key in the gender options (it rendered an option "1") was removed. |
+| 39 | Service request from Customer App | 🔧 Fixed | The app request reaches the CRM Quick Services list. The staff notification read "QA AmcCustomer updated All Services Controller Submit Quick Service Request." Staff now get **"New service request (Customer App): QA AmcCustomer raised Quick Service request #… for …"**, linked to the case, plus a push. The duplicate generic notice is suppressed. Generic bell texts now read naturally too, e.g. "recorded Part Usage on Service Request" and "started Diagnose on Assigned Jobs". |
+| 51 | Complete case history | ✅ (+) | Case SR-QA-REPAIR-01 shows the full timeline (16 events). Repair estimate events (created / sent / approved / rejected / parts taken / repair completed) are now included as well. |
+| 68 | Work performed recorded | ✅ | Recorded work shows on the case and in the history. |
+| 69 | Parts used recorded | 🔧 Tested | No part request existed, so a delivered request (2 × SSD) was seeded. "Record used" worked twice (1 + 1): the status became **used** (2/2), the form disappeared, and "Part used" appears in the history. |
+| 73 | Customer pickup approval | 🔧 Tested end to end | SR 9: remote engineer → escalated → field engineer assigned → engineer diagnosis "picking" (API) → **admin approved** on Pickup Requests → **customer approved** (app API) → pickup person assigned. |
+| 74 | Pickup OTP verification | 🔧 Tested end to end | Engineer accepted → send OTP → a **wrong OTP was rejected** → the correct OTP moved the pickup to *picked* and cleared the OTP → **Mark received** in the CRM. The OTP is returned in the API response only in the `local` environment (the SMS sender is not configured here). |
+| 131 | Stock reports | ✅ | Products 10, units 165 and value ₹43,85,646.80 all match the DB. The Low filter returns exactly the 6 low-stock items. The export downloads a real .xlsx. |
+| 168 | Remote support notes | 🔧 Fixed | Follow-up note added and shown as "Latest Note" in Assigned Jobs. Fixed alongside it: the remote **Diagnosis Type** list was always **empty** for cases created from the CRM form, because it read free-text types such as "Desktop" as checklist ids. It now matches text to the right device checklist (with a general fallback). The page marked it required but the server didn't enforce it; it does now. |
+| 170 | Resolution status | 🔧 Fixed | The remote job could **never reach "Complete Job"** unless a *before screenshot* was uploaded, even though screenshots are optional. The step now completes on the required fix description. Tested: Start → Diagnosis → Action → Complete (Resolved). Job, product and case all updated, and each step now shows its own message. |
+| 171 | Pending issue tracking | ✅ | Pending Issues went 2 → 1 and Resolved 1 → 2 after the job above. The Escalated flow was also run (SR 9). |
+| 176 | Customer call logs | ✅ | Logged an outgoing follow-up call linked to a case. The case dropdown filters to the chosen customer, and "Follow-ups due today or overdue" went to 1. |
+| 184 | Revenue tracking | 🔧 Tested | Transactions and Revenue both reflect recorded payments: Orders ₹21,216.40 + Quotation Invoices ₹1,00,000 = **₹1,21,216.40**, broken down by mode and month. |
+| 185 | Customer payment entry | 🔧 Fixed | The checklist link `/crm/create-client-receipts` opened a **static mock-up** (sample rows such as "Sarah Wilson", and a form that saved nothing). The old URLs now open the real **Record Customer Payment** page. Recorded the full UPI payment for the order: the order became paid and the stale "Pending" COD row is retired. **Sales invoices** can now be paid here too; before this, quotation invoices could never be marked paid. |
+| 209 | Lead status tracking | 🔧 Improved | Created LEAD001 for an existing customer, then New → Contacted → Qualified from the list. The tabs filter correctly. The lead page now shows a **Status History** (who changed it and when). The list's Company Name always showed N/A (wrong relation); fixed. |
+| 212 | Quotation management | 🔧 Fixed | Created QT-2026-0001 (5 × laptop, totals correct), sent it, accepted it, and generated and sent the invoice. Fixed: (1) quotations were numbered **SRV-YYYY-NNNN, the same format as service requests**, and now use **QT-YYYY-NNNN**; (2) staff couldn't record a customer's offline acceptance, so an **"Accepted by Customer"** status was added (lead → Won); (3) accepting a **product** quotation **created a bogus active AMC** worth the quote total, which now happens only for AMC deals; (4) the invoice for a product quotation computed **₹0 subtotal (grand total = tax only)** and now uses the quotation's subtotal and discount; (5) hidden mock tabs with sample rows were removed from the list page. |
+| 218, 230 | Sales report | 🔧 Fixed via 185/212 | Leads 1, won 1, quotes 1, conversion 100%, invoice value ₹2,95,000. **Revenue received ₹1,00,000** after the part payment; it could only ever be ₹0 before. |
+| 231 | Lead conversion report | ✅ | Funnel, conversion rate and salesperson conversion match the data (1 lead, won, 100%). |
+
+### Bugs found and fixed in round 3
+
+1. Dashboards and the warranty alert command: float day counts from Carbon 3 shown as "30.999… days".
+2. No alert when stock fell below the minimum. Added `StockAlertService` and a Product `updated` hook.
+3. Admin order creation: full-name customer search; wrong product id saved; no stock check or deduction; missing inventory log table and model; unreliable order numbers; missing bulk-delete button and wrong validation table. Same stock fixes in the Customer App order API and website checkout.
+4. Hard-coded `/demo/…` URLs in 8 views' JavaScript (broke under `localhost/crackteck-2/public`).
+5. AMC period mismatch between the customer page and the AMC page.
+6. Generic and confusing notification texts. Added a specific Customer App service-request notification and suppression of the duplicate generic one.
+7. Remote support: empty diagnosis checklist for CRM-created cases; job stuck before "Complete Job" without a screenshot; misleading step messages; required fields not enforced.
+8. Payment entry: mock page on the checklist URL; stale pending COD row after full payment; sales invoices couldn't be paid.
+9. Leads: no status history; wrong company relation.
+10. Quotations: number collided with the service-request format; no offline "accepted" status; bogus AMC on product deals; ₹0-subtotal invoices; hidden mock rows.
+
+### Noted, not changed (round 3)
+
+- Admin create-order form: "Coupon Code" is a number field that is subtracted as an amount; tax is the sum of per-unit tax (not × qty); product search shows no "no results" message.
+- The Customer App order API marks payment *Completed* immediately.
+- `AssignedJobController` still has unused legacy methods (`edit`, `update`, `delete`, `startJob`, …) that reference models that don't exist. Nothing links to them; the live workflow uses `startDiagnose` only. They should be removed in a clean-up.
+- For a quotation **with** an AMC plan, the AMC detail total already includes the products; the invoice keeps the old behaviour (AMC total as subtotal). It was not tested in this round.
+- The SMS (Fast2SMS) sender is not configured locally, so OTPs are only visible in local API responses.
+- Product "Apple MacBook Air M2" has brand **Epson** in the data (data entry, not code).
+
+### Files changed in round 3
+
+- **Dashboards / alerts:** `CrmDashboardController`, `WarehouseDashboardController`, `EcDashboardController`, `Console/Commands/WarrantyExpiryAlertCommand`, `Models/Product`, new `Services/StockAlertService`
+- **Orders / stock:** `OrderController`, `CheckoutController`, `Api/OrderController`, `Models/OrderItem`, new `Models/InventoryUpdateLog`, new migration `2026_12_22_140000_create_inventory_update_logs_table`, `e-commerce/order/index.blade.php`
+- **URL fixes:** `crm/follow-up/create`, `crm/meets/create`, `e-commerce/categories/view`, `e-commerce/order/{edit,index,view}`, `e-commerce/order-feedback/{edit,index}`
+- **Customers / requests:** `Models/Amc`, `crm/service-request/create-quick.blade.php`, `Api/AllServicesController`, `Middleware/RecordCrmNotification`, `Services/CrmNotificationService`, `Api/RepairEstimateApiController`, `Services/CaseHistory`
+- **Remote support:** `AssignedJobController`, `Models/ServiceRequestProduct`, `crm/assigned-jobs/diagnose.blade.php`
+- **Payments:** `ClientReceiptController`, `Services/CustomerPaymentService`, `CustomerPaymentController`, `crm/accounts/payment-entry.blade.php`
+- **Leads / quotations:** `LeadController`, `Models/Lead`, `crm/leads/view.blade.php`, `QuotationController`, `Api/QuotationController`, `Services/QuotationWorkflowService`, `crm/quotation/{index,view,generate_invoice}.blade.php`
+
+### Test data created in round 3 (local database)
+
+| Record | Details |
+|---|---|
+| Order | ORD-20261222-0001 (customer 4, 2 × Samsung SSD, ₹21,216.40, paid by UPI, ref UPI-QA-778812). SSD stock now 38. The earlier broken order #3 was deleted with bulk delete. |
+| Service requests | SR 8 SRV-2026-0001 (manual); SR 9 6b2a31400c931 (app: escalated, pickup received); SR 10 6b2a3196af772 (app: resolved remotely) |
+| Part request | #2 on SR-QA-REPAIR-02: 2 × SSD, used 2/2 |
+| Pickup | #14 for SR 9 (received at service centre) |
+| Call log | Outgoing follow-up call for QA AmcCustomer / SR 9 |
+| Lead / quotation / invoice | LEAD001 (Won); QT-2026-0001 (accepted, ₹2,95,000); invoice INV-1797928299 (sent, ₹1,00,000 paid by bank transfer, ref UTR-QA-50021) |
+
+After all changes: every changed PHP file passes `php -l`, `php artisan view:cache` compiles, and 38 touched pages load with HTTP 200 and no error output.
+
+---
+
+## Round 4: partly-made rows 3, 5, 6, 12, 22, 36, 37, 48, 50, 67, 77, 84, 86, 87, 92, 94, 96–100, 102, 103, 113, 117, 125, 126, 129, 132–134, 138–140, 144, 158–160, 162, 164, 169, 174, 175, 177–180, 182, 186, 187, 189, 192, 194, 195, 200, 201, 204, 205, 214, 216, 219–225, 236, 237, 240
+
+Each row was checked in Chrome as superadmin. App-side steps were checked through the engineer and customer APIs. Where a function was missing or only half there, it was built and then tested end to end.
+
+### Summary
+
+- **Already worked (checked, no change):** 3, 6, 12, 22, 36, 48, 94, 129, 174, 175, 179, 180, 214, 216
+- **Fixed:** 5, 37, 50, 67, 126, 169, 195
+- **Built (missing or partial before):** 77, 84, 86, 87, 92, 96–100, 102, 103, 113, 117, 125, 132–134, 138–140, 144, 158–160, 162, 164, 177, 178, 182, 186, 187, 189, 192, 194, 200, 201, 204, 205, 219–225, 236, 237, 240
+
+### Row-by-row
+
+| Row(s) | Function | Result | What was done / tested |
+|---|---|---|---|
+| 3, 6, 12 | Staff / role pages | PASS | The role filter on the Staff list lists the real roles. The old Engineers, Sales Person and Delivery Man menus open the Staff list filtered to that role. |
+| 5 | Overdue service alert | FIXED | The alert link now opens the case itself. |
+| 22 | Attendance | PASS | Single and bulk marking, monthly report (P/HD), and the app attendance API (it does not overwrite web entries; another user_id is refused). |
+| 36, 174, 175, 179, 180 | Complaints | PASS | CMP-202612-0001 was registered, assigned, worked and resolved. |
+| 178 | Complaint escalation | BUILT | Manual escalation (L1–L3) and automatic escalation when the resolution time for the priority passes (`complaints:escalate`, every 30 min). Escalation raises the priority one step, notifies the escalation target, and appears in the timeline and the "Escalated only" filter. |
+| 37, 169 | Feedback | FIXED | AMC feedback from the app is accepted for active or completed AMCs and recorded as source *app*. Low ratings on the web offer "raise complaint". |
+| 177, 182 | Customer 360 / interaction history | BUILT | A single timeline on the customer page (CRM and e-commerce) covers calls, complaints, feedback, services, leads, follow-ups, quotations and notifications. It has type filters and "Log a call" / "Register complaint" buttons. |
+| 48 | Pickup board | PASS | |
+| 50 | Case closure | PASS | Self-approval is blocked, a second person approves, and the case can be reopened. |
+| 67 | Job sheet | FIXED | Device type and brand show names instead of IDs. |
+| 77, 84, 86, 87 | In-house repair | BUILT | A 5-step tracker covers diagnosis → estimate → repair → QC → return. Added: a repair engineer can be assigned; a QC checklist with pass or fail (fail sends the job back to repair and notifies the engineer); parts are deducted only once; the invoice is created when QC passes. Previous repairs of the same device (MAC, serial or model) show on the case and the job sheet. |
+| 92, 96–100, 102 | Spare-part request flow | BUILT | Quote to customer (price + GST), then customer decision (recorded by staff), then payment confirmation (cannot be less than the quote), then warehouse issue with serial check (same product, in stock; marked *sold*; stock deducted), then pick and assign, then OTP hand-over and usage. "Picked" is blocked until the part is issued. |
+| 94 | Low-stock alert | PASS | Built in round 3. |
+| 113, 117 | Goods receipt / rack | BUILT | A "Receive stock" (GRN) form on the vendor bill adds stock, creates serials, puts the stock in a rack (capacity checked) and logs it. The rack shows on the product and in the rack list. |
+| 126 | Scrap | FIXED | Scrapping failed: the foreign key pointed to `users` instead of `staff`. It now works and records the serial and product name. |
+| 125, 237, 103, 236, 222–225, 240 | Operations reports | BUILT | New *Operations Reports* page with tabs: completed, pending, delayed (SLA), engineer and employee performance, spare-part usage, stock ageing, damaged stock. It has a date range and CSV export. |
+| 129 | Stock deduction | PASS | Repairs and part issues deduct stock once. |
+| 132, 133, 134, 144 | Delivery assignment, staff, tracking, status update | BUILT | See below. |
+| 138, 139, 140, 194 | COD collection, tracking, settlement | BUILT | See below. |
+| 158, 159, 160 | AMC add device, upgrade, renewal | BUILT | See below. |
+| 162, 164, 186, 187, 189, 192, 200, 201, 204, 205 | Finance | BUILT | New *Financial Reports* page: P&L, debtors with ageing, AMC billing, stock value (daily `stock:snapshot`) and company expenses (add/delete). CSV export on every tab. |
+| 195 | Engineer payouts | FIXED | The flow already existed (request → approve/reject → paid with UTR). Fixed `processed_by`, which was always empty because it read the wrong login guard. Added totals (awaiting approval, approved but unpaid, paid this month, paid to date), a per-staff summary with history, "by whom / when", and a notification to the staff member at each step. |
+| 214 | Quotation tracking | PASS | Status, sent/accepted times, invoice and payment status, customer messages. |
+| 216 | Sales closure | PASS | Lead *won*, then quotation accepted, then invoice. |
+| 219 | Salesperson performance | BUILT (extended) | The sales report table now also shows win rate, closed value (before tax) and commission, with a link to the commission page. |
+| 220, 221 | Commission calculation and payout tracking | BUILT | See below. |
+
+### Delivery Board (rows 132–134, 144, 138–140, 194)
+
+The *Delivery Board* in the CRM sidebar replaces the three static "delivery-order" pages, which showed dummy content. The old URLs now open the board.
+
+- **Tabs:**
+  - In progress, Late (past the expected date), New, To assign, Assigned, Accepted, Out for delivery, Delivered, Cancelled, COD & cash.
+  - Search by order, customer or phone, and filter by delivery person.
+- **Status update:** available from the board and from a new *Delivery Status* card on the order page.
+  - It offers only the moves that fit the flow: approve, cancel, "accepted" on behalf of the delivery person, unassign, and "delivered".
+  - A note is required to cancel, to unassign, or to mark delivered without the customer's OTP.
+  - The expected delivery date can be set. The customer gets a notification for each change.
+  - Assignment and warehouse pickup keep their existing forms on the order page.
+- **Tracking:**
+  - Every status change is logged in a new `order_status_logs` table, whether it comes from the web panel, the delivery app or the system.
+  - The order page shows the log as a timeline with source, person and note.
+- **COD:**
+  - Each COD order shows *To collect*, *With staff* or *Settled*.
+  - "Cash collected" records the cash when it was not entered from the app. The amount must equal the COD due, and only delivered orders qualify.
+  - A *Cash with staff* table shows each person's unsettled cash, the number of collections and the oldest date, with a one-click **Settle** (accounts received the cash).
+  - Settling marks the COD payment completed. The existing *Accounts → Cash Received* page still works per entry.
+
+Tested on order ORD-20261222-F05A09:
+- New → approved with an expected date (web).
+- Assigned to Engineer Tech (web).
+- Accepted (engineer app API; logged as "App · Engineer Tech").
+- Warehouse pickup with a serial.
+- "Delivered" without a note was refused; it was then delivered with a note.
+- A wrong cash amount was refused; ₹21,216.40 was then recorded and settled.
+- Order items are *delivered*, the payment is completed, and the cash entry is *received*.
+
+### AMC changes (rows 158–160)
+
+A *Contract* card on the AMC page shows the plan, the term, the billed amount and the renewal state. It offers three actions:
+
+- **Add device:**
+  - Adds the device to the contract, with an optional extra charge added to the bill.
+  - Tested: QA Printer added, bill ₹590 → ₹840.
+- **Upgrade plan:**
+  - Only to plans with at least the same price and visits.
+  - Bills the price difference and schedules the extra visits in the remaining term.
+  - Tested: Standard → Standard Plus (QA), +₹400, 2 extra visits, bill ₹1,240.
+- **Renew:**
+  - Creates a new AMC that starts the day after the current term ends, on the chosen plan.
+  - Devices are copied, visits are scheduled, the payment is *pending*, and both AMCs link to each other.
+  - Tested: SR-6b2a255dcdabf renewed as SR-6b2a629d1c005 for 22 Dec 2027 → 21 Dec 2028, ₹990, 3 devices, 6 visits.
+
+Every change is listed under "Contract changes" with amount, date and person. Changes are refused on expired or inactive AMCs, and a second renewal is refused.
+
+### Sales commission (rows 220, 221)
+
+New *Sales Commissions* page in the sidebar under Reports & Analytics.
+
+- **Calculation:**
+  - A closed sale is an accepted or converted quotation.
+  - Commission = salesperson rate × deal value before tax (subtotal − discount). The default rate is 2% (`config/sales_commission.php` or `SALES_COMMISSION_PERCENT`), and each salesperson can have their own rate.
+  - A rate change applies to new deals only.
+- **Earning:** commission is earned in proportion to how much of the quotation invoice the customer has paid. If the sale falls through, unpaid commission is cancelled.
+- **Payout:**
+  - Pays all or part of the earned commission, oldest deals first, with mode and UTR (required except for cash and salary).
+  - Overpaying is refused.
+  - There is a payout history, and the salesperson is notified.
+
+Tested:
+- QT-2026-0001 (₹2,50,000 before tax, 2%) gives ₹5,000 commission. The invoice is 33.9% paid, so ₹1,695 is earned.
+- Paying ₹2,000 was refused.
+- ₹1,000 was paid as COM-202612-0001 (UTR-QA-COM-1), leaving ₹695 due.
+- Sales Tach's rate was changed to 3%; the existing deal stayed at 2%.
+
+### Bugs found and fixed in round 4
+
+- E-commerce "scrap items" menu gave a 500 error (missing method).
+- Scrapping a serial failed (wrong foreign key).
+- The overdue-alert link did not open the case.
+- AMC feedback from the app was refused.
+- The job sheet showed type and brand IDs.
+- Payout `processed_by` was always empty.
+- The order page had a status-update script, but no button and the wrong field name, so admins could not change delivery status from the web. The new Delivery Status card replaces it.
+- Smaller crashes found during the build were fixed: spare-part date format, and an AMC upgrade variable.
+
+### Noted, not changed (round 4)
+
+- Success messages appear as toast pop-ups (PHP-Flasher), not inline alerts.
+- In test data, a MacBook was used as a repair part, which reduced MacBook stock by 1.
+
+### Files changed in round 4 (new files marked *new*)
+
+- **Delivery / COD:**
+  - Controller: *new* `DeliveryBoardController`
+  - Service: *new* `Services/OrderDeliveryService`
+  - Models: *new* `Models/OrderStatusLog`, `Models/Order` (status log hooks, `assignedPerson`, `cashReceived`)
+  - Migration: *new* `2026_12_22_230000_create_order_status_logs`
+  - Views: *new* `crm/delivery-man/board.blade.php`, *new* `e-commerce/order/partials/delivery-status.blade.php`, `e-commerce/order/view.blade.php`
+  - `routes/web.php`
+- **AMC:**
+  - Controller: *new* `AmcLifecycleController`
+  - Service: *new* `Services/AmcLifecycleService`
+  - Models: *new* `Models/AmcChangeLog`, `Models/Amc`
+  - Migration: *new* `2026_12_22_220000_add_amc_lifecycle`
+  - Views: *new* `crm/active-amcs/partials/lifecycle.blade.php`, `crm/active-amcs/view.blade.php`
+  - `AmcController`
+- **Commission / sales:**
+  - Controllers: *new* `SalesCommissionController`, `SaleReportController`
+  - Service: *new* `Services/SalesCommissionService`
+  - Models: *new* `Models/SalesCommission`, *new* `Models/SalesCommissionPayout`, `Models/Staff`, `Models/Quotation`
+  - Migration: *new* `2026_12_22_240000_create_sales_commissions`
+  - Config: *new* `config/sales_commission.php`
+  - Views: *new* `crm/sales-reports/commissions.blade.php`, `crm/sales-reports/index.blade.php`
+- **Payouts:** `WithdrawController`, `Models/WithdrawalRequest`, `crm/accounts/withdraw.blade.php`
+- **Complaints:**
+  - Service: *new* `Services/ComplaintEscalationService`
+  - Command: *new* `Console/Commands/ComplaintEscalationCommand`
+  - Migration: *new* `2026_12_22_160000`
+  - `CustomerComplaintController`, `Models/CustomerComplaint`, `config/service_sla.php`, complaint views
+- **Customer timeline:** *new* `Services/CustomerTimelineService`, *new* `crm/customer/partials/timeline.blade.php`, `CustomerController`
+- **In-house repair:**
+  - Migration: *new* `2026_12_22_170000`
+  - `RepairEstimateService`, `RepairEstimateController`, `Models/RepairEstimate`, `Models/ServiceRequestProduct`
+  - Views: `partials/repair-estimate.blade.php`, *new* `partials/device-history.blade.php`, job sheet
+- **Spare parts:**
+  - Service: *new* `Services/SparePartWorkflowService`
+  - Migration: *new* `2026_12_22_180000`
+  - `SparePartController`, `ServiceRequestController`, `Models/ServiceRequestProductRequestPart`, `Services/CaseHistory`
+  - View: *new* `spare-parts-requests/partials/workflow.blade.php`
+- **Inventory:**
+  - Controller: *new* `StockReceiptController`
+  - Models: *new* `Models/StockReceipt`, *new* `Models/StockReceiptItem`, `Models/Product`, `Models/WarehouseRack`
+  - Migrations: *new* `2026_12_22_190000`, *new* `2026_12_22_200000`
+  - `VendorPurchaseBillController`, `WarehouseRackController`, `Warehouse/ScrapItemController`, `routes/warehouse.php`
+- **Reports / finance:**
+  - Controllers: *new* `OperationsReportController`, *new* `FinanceReportController`
+  - Models: *new* `Models/CompanyExpense`
+  - Command: *new* `Console/Commands/StockSnapshotCommand`
+  - Migration: *new* `2026_12_22_210000`
+  - Views: *new* `crm/reports/operations.blade.php`, *new* `crm/reports/financial.blade.php`
+  - `Services/CustomerPaymentService`
+- **Permissions and menu:**
+  - `config/panel_permissions.php` adds the Operations Reports, Financial Reports and Sales Commissions modules, plus route permissions for the new actions.
+  - `crm/layouts/sidebar.blade.php`.
+  - `routes/console.php` schedules `complaints:escalate` and `stock:snapshot`.
+  - After deploying, run `php artisan migrate` and `php artisan db:seed --class=PermissionSeeder`.
+
+### Test data created in round 4 (local database)
+
+| Record | Details |
+|---|---|
+| Complaint | CMP-202612-0001 (customer 4): escalated L1 by hand, L2 automatically, then resolved |
+| Repair | SR 9 product 9: estimate RE-20261222-0004, failed QC once, passed, invoice SRQ/2026/12/000009 (₹1,534); return assigned to Engineer Tech. Repeat case SR 11 (SR-QA-REPEAT-01) |
+| Part request | #3 on SR 11: SSD quote ₹12,517.68, paid by UPI (UPI-QA-778812), serial PRO-SAM-970EVO1TB-UBDZ issued and used |
+| Stock | Rack A (Spares Zone A1); GRN-202612-0001 on vendor bill 3 (5 × SSD); PRO-SAM-970EVO1TB-1MDO scrapped |
+| Expense | Rent ₹25,000 (QA Landlord, NEFT-QA-1) |
+| AMC | AMC 2: device "QA Printer" added, upgraded to the new plan **Standard Plus (QA)** (plan id 7, ₹990, 6 visits), renewed as AMC 4 (SR-6b2a629d1c005) |
+| Order | ORD-20261222-F05A09 (order 5): COD copy of order 4, delivered, cash ₹21,216.40 collected by Engineer Tech and settled; serial PRO-SAM-970EVO1TB-KM7Y used |
+| Payout | WDR-20261222-7FLTLV: ₹1,500 to Engineer Tech by UPI, paid (UTR-QA-55120) |
+| Commission | Sales Tach: rate 3% for new deals; payout COM-202612-0001 ₹1,000 (UTR-QA-COM-1) |
+
+After all changes: every changed PHP file passes `php -l`, `php artisan view:cache` compiles, `route:list` loads, and all touched pages return HTTP 200 with no new errors in the log. Nothing was committed.
+
+### Round 4 follow-up: open items closed
+
+| Item | Done |
+|---|---|
+| Delivery man path | Delivery Tech (staff 2) set to **active**. Tested on order ORD-20261223-CF76EF (order 6, COD, qty 2): approve → Delivery Tech appears in the assign list and is assigned → accepted → pickup → delivered → cash ₹21,216.40 recorded → settled. |
+| One serial per unit at pickup | The pickup modal now has one serial box per unit, with a count per line ("1 / 2 assigned") and a block on picking the same serial twice. The server refuses a wrong count, duplicates, serials of another product and serials not in stock (all three refusals tested), and locks the serials while marking them *sold*. All serials are stored on the order line (`order_items.product_serial_ids`, new migration `2026_12_23_100000`, old lines backfilled), shown on the order page and returned to the delivery app (`product_serial_codes`). Warranties now get **each unit's own serial**: order 6 has two warranties, PRO-SAM-970EVO1TB-CAQO and PRO-SAM-970EVO1TB-XL4F. Before, only the first unit had one. |
+| P&L | Expenses now include **Engineer / staff payouts (paid)** and **Sales commission (paid)**, counted when paid, the same cash basis as income. Staff expense claims are reimbursed through the staff wallet, separately from payout requests, so nothing is counted twice. |
+| `APP_URL` | `.env` set to `http://127.0.0.1:8000` for this machine (config cleared). On each server, set it to that server's real address. `.env` is not part of the commit. |
+| Order page crash | Found while testing: the order page gave a 500 error when an order had no assigned person type, or an unexpected COD / installation / item status / source value (`match` without a default). Defaults were added. |
+| Deploy | Run `php artisan migrate` and `php artisan db:seed --class=PermissionSeeder` on each server. Both were run on this machine. |
+
+Files: `OrderController` (`productPickup`), `Models/OrderItem` (`serialIds`, `pickedSerials`), `Services/WarrantyService`, `Api/DeliveryOrderController`, `e-commerce/order/view.blade.php`, `FinanceReportController`, `crm/reports/financial.blade.php`, migration `2026_12_23_100000_add_product_serial_ids_to_order_items`.

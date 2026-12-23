@@ -205,6 +205,10 @@
                                                     <option value="sent"
                                                         {{ $quotation->status === 'sent' ? 'selected' : '' }}>Sent
                                                     </option>
+                                                    {{-- Customer accepted offline (phone/visit): same workflow as accepting in the app (lead becomes Won) --}}
+                                                    <option value="accepted"
+                                                        {{ $quotation->status === 'accepted' ? 'selected' : '' }}>Accepted by Customer
+                                                    </option>
                                                     <option value="converted"
                                                         {{ $quotation->status === 'converted' ? 'selected' : '' }}>
                                                         Converted

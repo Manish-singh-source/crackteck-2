@@ -138,6 +138,7 @@ class DeliveryOrderController extends Controller
             $orders->transform(function ($order) {
                 $order->orderItems->transform(function ($item) {
                     $item->product_serial_code = $item->productSerial->auto_generated_serial ?? null;
+                    $item->product_serial_codes = $item->pickedSerials()->map(fn ($s) => $s->manual_serial ?: $s->auto_generated_serial)->values();
                     $item->product_details = $item->product;
                     $item->warehouse_details = $item->product->warehouse ?? null;
                     unset($item->product, $item->productSerial);
@@ -179,6 +180,7 @@ class DeliveryOrderController extends Controller
 
             $order->orderItems->transform(function ($item) {
                 $item->product_serial_code = $item->productSerial->auto_generated_serial ?? null;
+                    $item->product_serial_codes = $item->pickedSerials()->map(fn ($s) => $s->manual_serial ?: $s->auto_generated_serial)->values();
                 $item->product_details = $item->product;
                 $item->warehouse_details = $item->product->warehouse ?? null;
                 unset($item->product, $item->productSerial);

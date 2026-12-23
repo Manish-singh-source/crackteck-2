@@ -241,7 +241,7 @@
                     this.innerHTML = '<i class="bx bx-loader-alt bx-spin"></i>';
 
                     try {
-                        const response = await fetch(`/demo/e-commerce/order-feedback/${feedbackId}/media/${mediaIndex}`, {
+                        const response = await fetch(`{{ url('/demo') }}/e-commerce/order-feedback/${feedbackId}/media/${mediaIndex}`, {
                             method: 'DELETE',
                             headers: {
                                 'Content-Type': 'application/json',

@@ -77,9 +77,9 @@
                                     <div class="col-md-3">
                                         <label class="form-label">Subtotal</label>
                                         <input type="text" readonly class="form-control" id="subtotal"
-                                            value="₹{{ number_format($invoice->subtotal ?? ($quotation->amcData->total_amount ?? 0), 2) }}">
+                                            value="₹{{ number_format($invoice->subtotal ?? ($quotation->amcData->total_amount ?? $quotation->subtotal ?? 0), 2) }}">
                                         <input type="hidden" id="subtotal_value"
-                                            value="{{ $invoice->subtotal ?? ($quotation->amcData->total_amount ?? 0) }}">
+                                            value="{{ $invoice->subtotal ?? ($quotation->amcData->total_amount ?? $quotation->subtotal ?? 0) }}">
                                     </div>
                                     <div class="col-md-3">
                                         <label class="form-label">Tax</label>
@@ -92,7 +92,7 @@
                                         <label class="form-label">Total Discount</label>
                                         <input type="number" step="0.01" name="total_discount" class="form-control"
                                             id="total_discount"
-                                            value="{{ old('total_discount', $invoice->total_discount ?? 0) }}"
+                                            value="{{ old('total_discount', $invoice->total_discount ?? ($quotation->amcData ? 0 : ($quotation->discount_amount ?? 0))) }}"
                                             placeholder="0.00">
                                     </div>
                                     <div class="col-md-3">

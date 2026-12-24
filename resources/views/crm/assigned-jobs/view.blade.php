@@ -31,6 +31,9 @@
                                         <h5 class="card-title flex-grow-1 mb-0">
                                             Service Request Details
                                         </h5>
+                                        @canroute('assigned-jobs.quotation-create')
+                                            <a href="{{ route('assigned-jobs.quotation-create', $id) }}" class="btn btn-sm btn-outline-primary"><i class="mdi mdi-file-document-edit-outline"></i> Quote products</a>
+                                        @endcanroute
                                     </div>
                                 </div>
 

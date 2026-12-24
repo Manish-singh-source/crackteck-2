@@ -144,6 +144,8 @@ Route::prefix('demo/warehouse')->group(function () {
     // ------------------------------------------------------------ Warranty Master -------------------------------------------------------------
     Route::controller(WarrantyController::class)->prefix('/warranty-master')->group(function () {
         Route::get('/', 'index')->name('warranty-master.index');
+        // Row 127: all claims with turnaround / overdue tracking
+        Route::get('/claims', 'claims')->name('warranty-master.claims');
         Route::get('/{id}', 'show')->whereNumber('id')->name('warranty-master.show');
         // Printable barcode label of the unit's current serial
         Route::get('/{id}/barcode', 'barcodeLabel')->whereNumber('id')->name('warranty-master.barcode');
@@ -217,5 +219,35 @@ Route::prefix('demo/warehouse')->group(function () {
         // Delete Warehouse Rack Page
         Route::delete('/delete-rack/{id}', 'delete')->name('rack.delete');
     });
+// ------------------------------------------------------------ Round 5: branches, branch stock, transfers, barcodes, purchase -----------
+    Route::controller(\App\Http\Controllers\Warehouse\BranchStockController::class)->group(function () {
+        Route::get('/branches', 'branches')->name('branches.index');
+        Route::post('/branches', 'storeBranch')->name('branches.store');
+        Route::put('/branches/{branch}', 'updateBranch')->name('branches.update');
+        Route::post('/branches/assign-warehouse', 'assignWarehouse')->name('branches.assign-warehouse');
+        Route::get('/branch-stock', 'stock')->name('branch-stock.index');
+        Route::get('/branch-report', 'report')->name('branch-report.index');
+    });
+    Route::controller(\App\Http\Controllers\Warehouse\StockTransferController::class)->prefix('/stock-transfers')->group(function () {
+        Route::get('/', 'index')->name('stock-transfers.index');
+        Route::get('/create', 'create')->name('stock-transfers.create');
+        Route::post('/', 'store')->name('stock-transfers.store');
+        Route::get('/{transfer}', 'show')->whereNumber('transfer')->name('stock-transfers.show');
+        Route::post('/{transfer}/approve', 'approve')->whereNumber('transfer')->name('stock-transfers.approve');
+        Route::post('/{transfer}/dispatch', 'send')->whereNumber('transfer')->name('stock-transfers.dispatch');
+        Route::post('/{transfer}/receive', 'receive')->whereNumber('transfer')->name('stock-transfers.receive');
+        Route::post('/{transfer}/cancel', 'cancel')->whereNumber('transfer')->name('stock-transfers.cancel');
+    });
+    Route::controller(\App\Http\Controllers\Warehouse\BarcodeController::class)->prefix('/barcode')->group(function () {
+        Route::get('/scan', 'scan')->name('barcode.scan');
+        Route::get('/lookup', 'lookup')->name('barcode.lookup');
+        Route::get('/report', 'report')->name('barcode.report');
+        Route::post('/generate', 'generateMissing')->name('barcode.generate');
+        Route::get('/labels', 'labels')->name('barcode.labels');
+    });
+    Route::controller(\App\Http\Controllers\Warehouse\PurchaseRequestController::class)->prefix('/purchase-requests')->group(function () {
+        Route::get('/', 'index')->name('purchase-requests.index');
+        Route::post('/', 'store')->name('purchase-requests.store');
+        Route::put('/{purchaseRequest}', 'update')->whereNumber('purchaseRequest')->name('purchase-requests.update');
+    });
 });
-

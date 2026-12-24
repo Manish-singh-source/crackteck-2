@@ -757,6 +757,7 @@
                                                             </select>
                                                         </div>
                                                         <a href="{{ route('quick-service-requests.create') }}" class="btn btn-primary">Create Quick</a>
+                                                        @canroute('service-request.walk-in-create')<a href="{{ route('service-request.walk-in-create') }}" class="btn btn-outline-primary ms-1"><i class="mdi mdi-store"></i> Walk-in repair</a>@endcanroute
                                                     </div>
                                                     <table
                                                         class="table table-striped table-borderless dt-responsive nowrap service-datatable w-100">

@@ -29,6 +29,12 @@ class ServiceRequestProductPickup extends Model
         'received_at',
         'cancelled_at',
         'returned_at',
+        // Round 5: intake record (rows 75, 76, 78)
+        'pickup_photos',
+        'condition_notes',
+        'accessories',
+        'walk_in',
+        'slip_number',
     ];
 
     /** The OTP goes to the customer by SMS only; never serialise it. */
@@ -45,6 +51,8 @@ class ServiceRequestProductPickup extends Model
         'admin_approved_at' => 'datetime',
         'customer_approved_at' => 'datetime',
         'customer_rejected_at' => 'datetime',
+        'pickup_photos' => 'array',
+        'walk_in' => 'boolean',
     ];
 
     /**

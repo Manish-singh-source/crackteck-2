@@ -115,6 +115,74 @@
                 </li>
                 @endcanroute
 
+                @canroute('branches.index', 'branch-stock.index', 'stock-transfers.index', 'purchase-requests.index', 'barcode.scan', 'barcode.report', 'branch-report.index', 'warranty-master.claims')
+                <li class="menu-title mt-2">Branches &amp; Stock Control</li>
+                @endcanroute
+                @canroute('branches.index')
+                <li>
+                    <a class='tp-link' href="{{ route('branches.index') }}">
+                        <i class="fas fa-code-branch"></i>
+                        <span class="ps-1"> Branches </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('branch-stock.index')
+                <li>
+                    <a class='tp-link' href="{{ route('branch-stock.index') }}">
+                        <i class="fas fa-warehouse"></i>
+                        <span class="ps-1"> Branch-wise Stock </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('stock-transfers.index')
+                <li>
+                    <a class='tp-link' href="{{ route('stock-transfers.index') }}">
+                        <i class="fas fa-exchange-alt"></i>
+                        <span class="ps-1"> Stock Transfers </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('purchase-requests.index')
+                <li>
+                    <a class='tp-link' href="{{ route('purchase-requests.index') }}">
+                        <i class="fas fa-cart-arrow-down"></i>
+                        <span class="ps-1"> Purchase Requests </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('barcode.scan')
+                <li>
+                    <a class='tp-link' href="{{ route('barcode.scan') }}">
+                        <i class="fas fa-barcode"></i>
+                        <span class="ps-1"> Barcode Scan </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('barcode.report')
+                <li>
+                    <a class='tp-link' href="{{ route('barcode.report') }}">
+                        <i class="fas fa-list-ol"></i>
+                        <span class="ps-1"> Barcode Report </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('branch-report.index')
+                <li>
+                    <a class='tp-link' href="{{ route('branch-report.index') }}">
+                        <i class="fas fa-chart-pie"></i>
+                        <span class="ps-1"> Branch-wise Report </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('warranty-master.claims')
+                <li>
+                    <a class='tp-link' href="{{ route('warranty-master.claims') }}">
+                        <i class="fas fa-shield-alt"></i>
+                        <span class="ps-1"> Warranty Claims </span>
+                    </a>
+                </li>
+                @endcanroute
+
                 @canroute('warehouse.stock-report.index', 'warehouse.low-stock.index')
                 <li class="menu-title mt-2">Manage Stock Alerts</li>
                 @endcanroute

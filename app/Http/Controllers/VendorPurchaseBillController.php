@@ -53,6 +53,7 @@ class VendorPurchaseBillController extends Controller
 
             // Calculate pending amount
             $data['po_amount_pending'] = $data['po_amount'] - $data['po_amount_paid'];
+            $data['vendor_gstin'] = isset($data['vendor_gstin']) ? strtoupper($data['vendor_gstin']) : null;
 
             VendorPurchaseOrder::create($data);
 
@@ -124,6 +125,7 @@ class VendorPurchaseBillController extends Controller
 
             // Recalculate pending amount
             $data['po_amount_pending'] = $data['po_amount'] - $data['po_amount_paid'];
+            $data['vendor_gstin'] = isset($data['vendor_gstin']) ? strtoupper($data['vendor_gstin']) : null;
 
             $purchaseOrder->update($data);
 

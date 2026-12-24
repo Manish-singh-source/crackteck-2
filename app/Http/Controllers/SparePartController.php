@@ -282,11 +282,11 @@ class SparePartController extends Controller
 
     public function issue(Request $request, $id)
     {
-        $data = $request->validate(['serials' => 'nullable|string|max:5000']);
+        $data = $request->validate(['serials' => 'nullable|string|max:5000', 'warehouse_id' => 'nullable|integer|exists:warehouses,id']);
         $part = ServiceRequestProductRequestPart::findOrFail($id);
         $serials = preg_split('/[\s,]+/', (string) ($data['serials'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
 
-        return $this->workflow($id, fn (SparePartWorkflowService $s) => $s->issue($part, $serials, auth('staff_web')->id()),
+        return $this->workflow($id, fn (SparePartWorkflowService $s) => $s->issue($part, $serials, auth('staff_web')->id(), isset($data['warehouse_id']) ? (int) $data['warehouse_id'] : null),
             'Part issued from the warehouse. Serials verified and stock deducted.');
     }
 

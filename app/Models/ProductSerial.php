@@ -13,6 +13,7 @@ class ProductSerial extends Model
     //
     protected $fillable = [
         'product_id',
+        'warehouse_id',
         'auto_generated_serial',
         'manual_serial',
         'cost_price',
@@ -32,9 +33,26 @@ class ProductSerial extends Model
         'variations' => 'array',
     ];
 
+    protected static function booted(): void
+    {
+        // A new unit sits where the stock is being received (or the product's home warehouse).
+        static::creating(function (ProductSerial $serial) {
+            if (! $serial->warehouse_id) {
+                $serial->warehouse_id = \App\Services\BranchStockService::contextWarehouse()
+                    ?? Product::whereKey($serial->product_id)->value('warehouse_id')
+                    ?? \App\Services\BranchStockService::defaultWarehouseId();
+            }
+        });
+    }
+
     public function product()
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function warehouse()
+    {
+        return $this->belongsTo(Warehouse::class);
     }
 
     public function ecommerceProduct()

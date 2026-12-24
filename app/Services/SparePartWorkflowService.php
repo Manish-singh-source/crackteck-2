@@ -103,7 +103,7 @@ class SparePartWorkflowService
      *
      * @param  array<int,string>  $serials
      */
-    public function issue(Part $part, array $serials, int $staffId): Part
+    public function issue(Part $part, array $serials, int $staffId, ?int $warehouseId = null): Part
     {
         if (! $part->needsIssuance()) {
             throw ValidationException::withMessages(['issue' => 'The engineer already holds this part (stock in hand); nothing to issue.']);
@@ -121,7 +121,7 @@ class SparePartWorkflowService
         $qty = max(1, (int) $part->requested_quantity);
         $serials = array_values(array_unique(array_filter(array_map('trim', $serials))));
 
-        DB::transaction(function () use ($part, $serials, $qty, $staffId) {
+        DB::transaction(function () use ($part, $serials, $qty, $staffId, $warehouseId) {
             $product = Product::whereKey($part->part_id)->lockForUpdate()->first();
             if (! $product) {
                 throw ValidationException::withMessages(['issue' => 'The requested part no longer exists in the catalogue.']);
@@ -148,16 +148,27 @@ class SparePartWorkflowService
                     if ($serial->status !== 'active') {
                         throw ValidationException::withMessages(['serials' => "Serial {$sn} is not available (status: {$serial->status})."]);
                     }
+                    if ($warehouseId && $serial->warehouse_id && (int) $serial->warehouse_id !== $warehouseId) {
+                        throw ValidationException::withMessages(['serials' => "Serial {$sn} is in ".($serial->warehouse?->name ?? 'another warehouse').', not in the warehouse issuing the part.']);
+                    }
                     $serial->update(['status' => 'sold']);
                     $issued[] = ['id' => $serial->id, 'serial' => $sn];
                 }
             }
 
+            // Deduct from the right branch: the chosen warehouse, else the one the issued serials sit in.
+            $warehouseId = $warehouseId ?: BranchStockService::warehouseOfSerials(array_column($issued, 'id'));
+            if ($warehouseId && ! $tracked && BranchStockService::quantity($product->id, $warehouseId) < $qty) {
+                throw ValidationException::withMessages(['issue' => "Not enough stock of {$product->product_name} in the selected warehouse: ".BranchStockService::quantity($product->id, $warehouseId)." available, {$qty} needed."]);
+            }
+
             $left = (int) $product->stock_quantity - $qty;
-            // update() (not a raw query) so the restock alert hook on Product fires.
-            $product->update(['stock_quantity' => $left, 'stock_status' => Product::stockStatusFor($left)]);
+            // update() (not a raw query) so the restock alert and branch-stock hooks on Product fire.
+            BranchStockService::using($warehouseId, fn () => $product->update(['stock_quantity' => $left, 'stock_status' => Product::stockStatusFor($left)]),
+                'Issued to service case for part request #'.$part->id);
 
             $part->update([
+                'warehouse_id' => $warehouseId,
                 'issued_serials' => $issued ?: null,
                 'issued_at' => now(),
                 'issued_by' => $staffId,

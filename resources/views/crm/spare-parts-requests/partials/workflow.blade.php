@@ -125,6 +125,14 @@
                 <form method="POST" action="{{ route('spare-parts.issue', $part->id) }}" class="small">
                     @csrf
                     <div class="mb-1">In stock: <strong>{{ (int) ($catalog->stock_quantity ?? 0) }}</strong> · issuing {{ $qty }}</div>
+                    @php $whStock = $catalog ? \App\Models\WarehouseStock::with('warehouse.branch')->where('product_id', $catalog->id)->get() : collect(); @endphp
+                    <label class="form-label mb-0">Issue from warehouse / branch</label>
+                    <select name="warehouse_id" class="form-select form-select-sm mb-1">
+                        <option value="">Where the serials are (automatic)</option>
+                        @foreach ($whStock as $ws)
+                            <option value="{{ $ws->warehouse_id }}" @selected(old('warehouse_id') == $ws->warehouse_id) @disabled($ws->quantity < $qty)>{{ $ws->warehouse?->name }}{{ $ws->warehouse?->branch ? ' · '.$ws->warehouse->branch->name : '' }} ({{ $ws->quantity }} in stock)</option>
+                        @endforeach
+                    </select>
                     @if ($serialTracked)
                         <label class="form-label mb-0">Scan / enter {{ $qty }} serial number(s) <span class="text-danger">*</span></label>
                         <textarea name="serials" class="form-control form-control-sm" rows="2" required placeholder="One per line or comma separated">{{ old('serials') }}</textarea>

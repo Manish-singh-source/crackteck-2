@@ -596,6 +596,11 @@ class PickupRequestController extends Controller
             'role_id' => 'required|in:1,2',
             'user_id' => 'required',
             'otp' => 'required|digits:4',
+            // Row 75: photos of the device as collected, its condition and accessories taken
+            'pickup_photos' => 'nullable|array|max:6',
+            'pickup_photos.*' => 'image|max:8192',
+            'condition_notes' => 'nullable|string|max:2000',
+            'accessories' => 'nullable|string|max:1000',
         ]);
 
         if ($validator->fails()) {
@@ -675,6 +680,18 @@ class PickupRequestController extends Controller
                 'status' => 'picked',
                 'picked_at' => now(),
             ]);
+
+            $photos = [];
+            foreach ((array) $request->file('pickup_photos', []) as $k => $photo) {
+                $photos[] = $photo->storeAs('service-request-images/pickups', "pickup_{$pickupRequest->request_id}_".time()."_{$k}.".$photo->getClientOriginalExtension(), 'public');
+            }
+            if ($photos || $request->filled('condition_notes') || $request->filled('accessories')) {
+                $pickupRequest->update([
+                    'pickup_photos' => array_merge($pickupRequest->pickup_photos ?? [], $photos) ?: null,
+                    'condition_notes' => $request->input('condition_notes', $pickupRequest->condition_notes),
+                    'accessories' => $request->input('accessories', $pickupRequest->accessories),
+                ]);
+            }
 
             // Check and update service request status based on return/pickup/product conditions
             StatusUpdateHelper::checkAllStatusConditions($pickupRequest->request_id);

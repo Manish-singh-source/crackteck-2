@@ -15,6 +15,7 @@ class RevenueService
         'amc' => 'AMC Payments',
         'sales_invoice' => 'Manual Sales Invoices',
         'quotation_invoice' => 'Quotation Invoices',
+        'spare_part' => 'Spare Parts (service cases)',
         'cash' => 'Cash (no payment record)',
     ];
 
@@ -47,6 +48,12 @@ class RevenueService
             ->selectRaw("'cash' as source, 'cod' as method, cr.amount, cr.created_at as received_at")
             ->get();
 
-        return $payments->concat($salesInvoices)->concat($quotationInvoices)->concat($cash)->values();
+        // Round 5 (row 232): spare parts the customer paid for on a service case are recorded on the part request.
+        $spareParts = DB::table('service_request_product_request_parts')->whereNull('deleted_at')->where('paid_amount', '>', 0)
+            ->whereBetween('paid_at', [$from, $to])
+            ->selectRaw("'spare_part' as source, payment_mode as method, paid_amount as amount, paid_at as received_at")
+            ->get();
+
+        return $payments->concat($salesInvoices)->concat($quotationInvoices)->concat($cash)->concat($spareParts)->values();
     }
 }

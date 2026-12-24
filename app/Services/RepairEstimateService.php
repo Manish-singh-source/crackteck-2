@@ -295,7 +295,7 @@ class RepairEstimateService
     }
 
     /** One invoice per case, totalling every completed repair estimate of the case. */
-    private function syncInvoice(int $serviceRequestId): void
+    public function syncInvoice(int $serviceRequestId): void
     {
         $done = RepairEstimate::where('service_request_id', $serviceRequestId)
             ->where('status', 'approved')

@@ -59,6 +59,28 @@
         <tr><th>Reported Issue</th><td colspan="3" class="text">{{ $product->description ?: 'N/A' }}</td></tr>
     </table>
 
+    @php $intake = $pickups->get($product->id)?->first(); $est = $estimates->get($product->id)?->first(); @endphp
+    @if ($intake || $est)
+        <h3>Workshop repair</h3>
+        <table>
+            @if ($intake)
+                <tr><th>Received in workshop</th><td>{{ $intake->received_at?->format('d M Y, h:i A') ?? 'In transit' }}{{ $intake->walk_in ? ' (walk-in)' : '' }}</td><th>Slip no.</th><td>{{ $intake->slip_number ?: '—' }}</td></tr>
+                <tr><th>Condition at receipt</th><td>{{ $intake->condition_notes ?: 'Not recorded' }}</td><th>Accessories</th><td>{{ $intake->accessories ?: 'None' }}</td></tr>
+            @endif
+            <tr><th>Workshop engineer</th><td colspan="3">{{ $staff[$product->workshop_engineer_id] ?? 'Not assigned' }}</td></tr>
+            @if ($est)
+                <tr><th>Estimate</th><td>{{ $est->estimate_number }} · ₹{{ number_format($est->grand_total, 2) }}</td><th>Customer decision</th><td>{{ $label($est->status) }}{{ $est->responded_at ? ' · '.\Carbon\Carbon::parse($est->responded_at)->format('d M Y') : '' }}</td></tr>
+                <tr><th>Repair</th><td>{{ $label($est->repair_status) }}{{ $est->repair_completed_at ? ' · done '.\Carbon\Carbon::parse($est->repair_completed_at)->format('d M Y').' by '.($staff[$est->repair_completed_by] ?? '—') : '' }}</td>
+                    <th>Quality check</th><td>{{ $label($est->qc_status) }}{{ $est->qc_at ? ' · '.\Carbon\Carbon::parse($est->qc_at)->format('d M Y').' by '.($staff[$est->qc_by] ?? '—') : '' }}{{ $est->qc_failed_count ? ' (failed '.$est->qc_failed_count.'×)' : '' }}</td></tr>
+                @if ($est->repair_notes || $est->qc_notes)<tr><th>Repair / QC notes</th><td colspan="3" class="text">{{ trim($est->repair_notes."\n".$est->qc_notes) }}</td></tr>@endif
+                @foreach (json_decode((string) $est->items, true) ?: [] as $it)
+                    @if ($loop->first)<tr><th colspan="4">Estimate lines</th></tr>@endif
+                    <tr><td colspan="2">{{ $it['description'] ?? ($it['name'] ?? 'Item') }}</td><td>{{ $it['quantity'] ?? ($it['qty'] ?? 1) }} × ₹{{ number_format((float) ($it['unit_price'] ?? ($it['price'] ?? 0)), 2) }}</td><td>{{ $label($it['type'] ?? null) }}</td></tr>
+                @endforeach
+            @endif
+        </table>
+    @endif
+
     @php $deviceHistory = $product->repairHistory(); @endphp
     @if ($deviceHistory->isNotEmpty())
         <h3>Previous repairs of this device</h3>

@@ -67,6 +67,11 @@ class Order extends Model
         'otp',
         'otp_expiry',
         'otp_verified_at',
+        // Round 5 delivery proof (rows 135-137)
+        'delivery_photos',
+        'delivery_signature',
+        'received_by_name',
+        'delivery_confirmation',
         'customer_notes',
         'admin_notes',
         'source_platform',
@@ -97,6 +102,7 @@ class Order extends Model
         'cancelled_at' => 'datetime',
         'otp_expiry' => 'datetime',
         'otp_verified_at' => 'datetime',
+        'delivery_photos' => 'array',
     ];
 
     protected static function boot()

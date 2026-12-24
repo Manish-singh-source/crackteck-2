@@ -1076,5 +1076,54 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         // Assign Engineer to Quick Service Request
         Route::post('crm/quick-service-requests/assign-engineer', 'assignEngineer')->name('quick-service-requests.assign-engineer');
     });
+// *******************************************************************************************************************************************************
+    // Round 5 (checklist): field staff tracking, alerts, access restrictions, finance, AMC, reports ...
+    // *******************************************************************************************************************************************************
+    Route::get('crm/staff-tracking', [\App\Http\Controllers\StaffTrackingController::class, 'index'])->name('staff-tracking.index');
+    Route::get('crm/staff-tracking/data', [\App\Http\Controllers\StaffTrackingController::class, 'data'])->name('staff-tracking.data');
+    Route::get('crm/alerts', [\App\Http\Controllers\AlertCenterController::class, 'index'])->name('alerts.index');
+    Route::post('crm/alerts/run', [\App\Http\Controllers\AlertCenterController::class, 'run'])->name('alerts.run');
+    Route::get('crm/access-restrictions', [\App\Http\Controllers\AccessRestrictionController::class, 'index'])->name('access-restrictions.index');
+    Route::get('crm/customer-credit', [\App\Http\Controllers\CustomerCreditController::class, 'index'])->name('customer-credit.index');
+    Route::post('crm/customer-credit', [\App\Http\Controllers\CustomerCreditController::class, 'store'])->name('customer-credit.store');
+    Route::post('crm/customer-credit/{creditRequest}/decide', [\App\Http\Controllers\CustomerCreditController::class, 'decide'])->whereNumber('creditRequest')->name('customer-credit.decide');
+    Route::get('/crm/tax-report', [\App\Http\Controllers\TaxReportController::class, 'index'])->name('tax-report.index');
+    Route::controller(\App\Http\Controllers\ServiceCaseDocsController::class)->group(function () {
+        Route::get('/crm/walk-in-repair', 'walkInCreate')->name('service-request.walk-in-create');
+        Route::post('/crm/walk-in-repair', 'walkInStore')->name('service-request.walk-in-store');
+        Route::post('/crm/service-request/pickups/{pickup}/intake', 'pickupPhotos')->name('service-request.pickup-photos');
+        Route::get('/crm/service-request/pickups/{pickup}/slip', 'pickupSlip')->name('service-request.pickup-slip');
+        Route::post('/crm/service-request/diagnosis/{diagnosis}/media', 'diagnosisMedia')->name('service-request.diagnosis-media');
+        Route::get('/crm/service-request/{id}/otr-report', 'otrReport')->name('service-request.otr-report');
+    });
+    Route::controller(\App\Http\Controllers\DeliveryAttemptController::class)->group(function () {
+        Route::post('/crm/delivery-order/{id}/failed-attempt', 'attempt')->name('delivery.attempt');
+        Route::post('/crm/delivery-attempts/{attempt}/review', 'review')->name('delivery.attempt-review');
+        Route::get('/crm/delivery-order/{id}/proof', 'proof')->name('delivery.proof');
+        Route::get('/crm/failed-deliveries', 'failedReport')->name('delivery.failed-report');
+    });
+    Route::controller(\App\Http\Controllers\AmcBillingController::class)->group(function () {
+        Route::get('/crm/amc-invoices', 'index')->name('amc-invoices.index');
+        Route::post('/crm/amc-invoices/generate/{amc}', 'generate')->name('amc-invoices.generate');
+        Route::get('/crm/amc-invoices/{id}', 'show')->name('amc-invoices.show');
+        Route::get('/crm/amc-reports', 'reports')->name('amc-reports.index');
+        Route::post('/crm/amc-devices/{amc}/barcodes', 'deviceBarcode')->name('amcs-request.device-barcode');
+        Route::get('/crm/amc-devices/{amc}/labels', 'barcodeLabels')->name('amcs-request.barcode-labels');
+    });
+    Route::get('/crm/assigned-jobs/{id}/quotation', [\App\Http\Controllers\RemoteQuotationController::class, 'create'])->name('assigned-jobs.quotation-create');
+    Route::post('/crm/assigned-jobs/{id}/quotation', [\App\Http\Controllers\RemoteQuotationController::class, 'store'])->name('assigned-jobs.quotation-store');
+    Route::get('/crm/assets', [\App\Http\Controllers\AssetController::class, 'index'])->name('assets.index');
+    Route::post('/crm/assets', [\App\Http\Controllers\AssetController::class, 'store'])->name('assets.store');
+    Route::put('/crm/assets/{id}', [\App\Http\Controllers\AssetController::class, 'update'])->name('assets.update');
+    Route::delete('/crm/assets/{id}', [\App\Http\Controllers\AssetController::class, 'destroy'])->name('assets.destroy');
+    Route::controller(\App\Http\Controllers\OpsReportController::class)->group(function () {
+        Route::get('/crm/handovers', 'handovers')->name('handovers.index');
+        Route::post('/crm/handovers', 'storeHandover')->name('handovers.store');
+        Route::put('/crm/handovers/{id}', 'updateHandover')->name('handovers.update');
+        Route::get('/crm/rating-report', 'ratingReport')->name('rating-report.index');
+        Route::get('/crm/penalties', 'penalties')->name('penalties.index');
+        Route::post('/crm/penalties', 'storePenalty')->name('penalties.store');
+        Route::post('/crm/penalties/{id}/waive', 'waivePenalty')->name('penalties.waive');
+    });
+    // ROUND5-ROUTES
 });
-

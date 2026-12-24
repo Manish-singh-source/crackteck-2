@@ -232,6 +232,80 @@
                 </li>
                 @endcanroute
 
+                {{-- Round 5: field & control --}}
+                @canroute('delivery.failed-report')
+                <li>
+                    <a class='tp-link' href="{{ route('delivery.failed-report') }}">
+                        <i class="fas fa-truck-loading"></i>
+                        <span class="ps-1"> Failed Deliveries </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('staff-tracking.index')
+                <li>
+                    <a class='tp-link' href="{{ route('staff-tracking.index') }}">
+                        <i class="fas fa-map-marked-alt"></i>
+                        <span class="ps-1"> Field Staff Tracking </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('alerts.index')
+                <li>
+                    <a class='tp-link' href="{{ route('alerts.index') }}">
+                        <i class="fas fa-bell"></i>
+                        <span class="ps-1"> Alerts Center </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('handovers.index')
+                <li>
+                    <a class='tp-link' href="{{ route('handovers.index') }}">
+                        <i class="fas fa-handshake"></i>
+                        <span class="ps-1"> Sales Handovers </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('customer-credit.index')
+                <li>
+                    <a class='tp-link' href="{{ route('customer-credit.index') }}">
+                        <i class="fas fa-hand-holding-usd"></i>
+                        <span class="ps-1"> Credit Control </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('amc-invoices.index')
+                <li>
+                    <a class='tp-link' href="{{ route('amc-invoices.index') }}">
+                        <i class="fas fa-file-invoice"></i>
+                        <span class="ps-1"> AMC Invoices </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('assets.index')
+                <li>
+                    <a class='tp-link' href="{{ route('assets.index') }}">
+                        <i class="fas fa-laptop-house"></i>
+                        <span class="ps-1"> Asset Register </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('penalties.index')
+                <li>
+                    <a class='tp-link' href="{{ route('penalties.index') }}">
+                        <i class="fas fa-gavel"></i>
+                        <span class="ps-1"> Penalties </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('access-restrictions.index')
+                <li>
+                    <a class='tp-link' href="{{ route('access-restrictions.index') }}">
+                        <i class="fas fa-user-shield"></i>
+                        <span class="ps-1"> Access Restrictions </span>
+                    </a>
+                </li>
+                @endcanroute
+
                 {{-- <li>
                     <a class='tp-link' href="{{ route('sales-person.index') }}">
                         <i class="fas fa-user-tie"></i>
@@ -239,7 +313,7 @@
                     </a>
                 </li> --}}
 
-                @canroute('sales-reports.index', 'lead-conversion-report.index', 'operations-reports.index', 'financial-reports.index', 'sales-commissions.index')
+                @canroute('sales-reports.index', 'lead-conversion-report.index', 'operations-reports.index', 'financial-reports.index', 'sales-commissions.index', 'tax-report.index', 'amc-reports.index', 'rating-report.index')
                 <li class="menu-title mt-2">Reports &amp; Analytics</li>
                 @endcanroute
 
@@ -280,6 +354,30 @@
                     <a class='tp-link' href="{{ route('financial-reports.index') }}">
                         <i class="fas fa-balance-scale"></i>
                         <span class="ps-1"> Financial Reports </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('tax-report.index')
+                <li>
+                    <a class='tp-link' href="{{ route('tax-report.index') }}">
+                        <i class="fas fa-percentage"></i>
+                        <span class="ps-1"> Tax Report (GST) </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('amc-reports.index')
+                <li>
+                    <a class='tp-link' href="{{ route('amc-reports.index') }}">
+                        <i class="fas fa-file-contract"></i>
+                        <span class="ps-1"> AMC Reports </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('rating-report.index')
+                <li>
+                    <a class='tp-link' href="{{ route('rating-report.index') }}">
+                        <i class="fas fa-star-half-alt"></i>
+                        <span class="ps-1"> Customer Rating Report </span>
                     </a>
                 </li>
                 @endcanroute

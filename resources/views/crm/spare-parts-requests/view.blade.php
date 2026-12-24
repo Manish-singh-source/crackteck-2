@@ -291,6 +291,7 @@
                                             <span class="fw-semibold">Reason:</span>
                                             <span>{{ $stockRequests->reason ?? 'N/A' }}</span>
                                         </li>
+                                        @include('crm.spare-parts-requests.partials.justification', ['part' => $stockRequests])
                                     </ul>
                                 </div>
                             </div>
@@ -353,6 +354,7 @@
                         </div>
                     </div>
 
+                    @include('crm.spare-parts-requests.partials.escalation', ['part' => $stockRequests])
                     @include('crm.spare-parts-requests.partials.workflow')
 
                     <!-- Warehouse Approval/Rejection Section -->

@@ -291,6 +291,7 @@
                                             <span class="fw-semibold">Reason:</span>
                                             <span>{{ $stockRequests->reason ?? 'N/A' }}</span>
                                         </li>
+                                        @include('crm.spare-parts-requests.partials.justification', ['part' => $stockRequests])
                                     </ul>
                                 </div>
                             </div>

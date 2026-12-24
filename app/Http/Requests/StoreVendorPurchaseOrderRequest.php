@@ -35,6 +35,10 @@ class StoreVendorPurchaseOrderRequest extends FormRequest
             'po_amount_due_date' => 'required|date',
             'po_amount' => 'required|numeric|min:0',
             'po_amount_paid' => 'nullable|numeric|min:0',
+            // GST on the bill (input tax credit, rows 198 / 234)
+            'taxable_amount' => 'nullable|numeric|min:0|lte:po_amount',
+            'tax_amount' => 'nullable|numeric|min:0|lte:po_amount',
+            'vendor_gstin' => ['nullable', 'string', 'regex:/^[0-9]{2}[A-Z0-9]{13}$/i'],
             'po_status' => 'required|in:pending,approved,rejected,cancelled',
         ];
     }

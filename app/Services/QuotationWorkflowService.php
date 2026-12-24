@@ -54,7 +54,8 @@ class QuotationWorkflowService
 
     public function acceptByCustomer(Quotation $quotation, ?Customer $customer = null, ?string $message = null): Quotation
     {
-        DB::transaction(function () use ($quotation, $customer, $message) {
+        $amc = null;
+        DB::transaction(function () use ($quotation, $customer, $message, &$amc) {
             $quotation->loadMissing('products.auditDevice', 'amcDetail.amcPlan', 'leadDetails.customer', 'leadDetails.staff');
 
             $quotation->update([
@@ -90,6 +91,13 @@ class QuotationWorkflowService
             "Customer approved quotation {$quotation->quote_number}.",
             'quotation_accepted'
         );
+
+        // Row 217: hand the won deal over to operations (never blocks the acceptance).
+        try {
+            app(SalesHandoverService::class)->fromQuotation($quotation->fresh(), $amc?->id);
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return $quotation->fresh(['products.auditDevice', 'leadDetails.amcs', 'messages']);
     }

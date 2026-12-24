@@ -28,11 +28,14 @@ class StockReceiptController extends Controller
             'items.*.quantity' => 'required|integer|min:1|max:10000',
             'items.*.unit_cost' => 'nullable|numeric|min:0',
             'items.*.warehouse_rack_id' => 'nullable|exists:warehouse_racks,id',
+            'warehouse_id' => 'nullable|exists:warehouses,id',
             'notes' => 'nullable|string|max:1000',
         ], ['items.required' => 'Add at least one product line.']);
 
         try {
-            $receipt = DB::transaction(function () use ($bill, $data) {
+            $warehouseId = isset($data['warehouse_id']) ? (int) $data['warehouse_id'] : \App\Services\BranchStockService::defaultWarehouseId();
+            // Stock and new serials are booked into the receiving warehouse (branch-wise stock).
+            $receipt = \App\Services\BranchStockService::using($warehouseId, fn () => DB::transaction(function () use ($bill, $data, $warehouseId) {
                 $receipt = StockReceipt::create([
                     'receipt_number' => StockReceipt::nextNumber(),
                     'vendor_purchase_order_id' => $bill->id,
@@ -49,6 +52,9 @@ class StockReceiptController extends Controller
                     $rack = null;
                     if (! empty($line['warehouse_rack_id'])) {
                         $rack = WarehouseRack::whereKey($line['warehouse_rack_id'])->lockForUpdate()->first();
+                        if ($rack->warehouse_id && $warehouseId && (int) $rack->warehouse_id !== $warehouseId) {
+                            throw ValidationException::withMessages(['items' => "Rack {$rack->label()} is not in the warehouse receiving the stock."]);
+                        }
                         if ((int) $rack->quantity > 0 && $rack->freeSpace() < $qty) {
                             throw ValidationException::withMessages(['items' => "Rack {$rack->label()} has space for {$rack->freeSpace()} more unit(s); {$qty} received for {$product->product_name}."]);
                         }
@@ -100,12 +106,12 @@ class StockReceiptController extends Controller
                         'ordered_quantity' => $qty,
                         'new_quantity' => $new,
                         'update_type' => 'purchase_receipt',
-                        'notes' => "Received against bill {$bill->invoice_number}".($rack ? ' into '.$rack->label() : ''),
+                        'notes' => "Received against bill {$bill->invoice_number} into ".(\App\Models\Warehouse::whereKey($warehouseId)->value('name') ?? 'warehouse').($rack ? ', '.$rack->label() : ''),
                     ]);
                 }
 
                 return $receipt;
-            });
+            }), 'GRN against vendor bill '.$bill->invoice_number);
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors())->withInput();
         }

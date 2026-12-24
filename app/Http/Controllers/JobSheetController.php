@@ -40,7 +40,15 @@ class JobSheetController extends Controller
             ->get()
             ->mapWithKeys(fn ($s) => [$s->id => trim("{$s->first_name} {$s->last_name}")]);
 
-        return view('crm.service-request.job-sheet', compact('case', 'remoteFixes', 'parts', 'staff'));
+        // Row 82: workshop (in-house repair) details per device: intake, estimate, repair, QC
+        $pickups = \App\Models\ServiceRequestProductPickup::where('request_id', $case->id)->whereIn('status', ['picked', 'received', 'completed', 'returned'])
+            ->orderByDesc('id')->get()->groupBy('product_id');
+        $estimates = DB::table('repair_estimates')->where('service_request_id', $case->id)->orderByDesc('id')->get()->groupBy('service_request_product_id');
+        $staffIds = $case->products->pluck('work_performed_by')->merge($case->products->pluck('workshop_engineer_id'))
+            ->merge($estimates->flatten()->pluck('repair_completed_by'))->merge($estimates->flatten()->pluck('qc_by'))->filter()->unique();
+        $staff = DB::table('staff')->whereIn('id', $staffIds)->get()->mapWithKeys(fn ($s) => [$s->id => trim("{$s->first_name} {$s->last_name}")]);
+
+        return view('crm.service-request.job-sheet', compact('case', 'remoteFixes', 'parts', 'staff', 'pickups', 'estimates'));
     }
 
     public function saveWorkPerformed(Request $request, $id, $productId)

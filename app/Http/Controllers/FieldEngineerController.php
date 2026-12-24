@@ -778,6 +778,9 @@ class FieldEngineerController extends Controller
             'before_photos.*' => 'nullable|file|mimes:jpeg,jpg,png|max:10240',
             'after_photos' => 'nullable|array',
             'after_photos.*' => 'nullable|file|mimes:jpeg,jpg,png|max:10240',
+            // Row 61: diagnosis videos (max 3 clips, 35 MB each)
+            'diagnosis_videos' => 'nullable|array|max:3',
+            'diagnosis_videos.*' => 'file|mimetypes:video/mp4,video/quicktime,video/webm,video/3gpp,video/x-matroska|max:35840',
             'diagnosis_list' => 'required|array|min:1|max:10',
             'diagnosis_list.*.name' => 'required|string|max:255',
             'diagnosis_list.*.report' => 'nullable|string|max:5000',
@@ -785,6 +788,7 @@ class FieldEngineerController extends Controller
             'diagnosis_list.*.part_id' => 'required_if:diagnosis_list.*.status,stock_in_hand,request_part|required_if:diagnosis_list.*.part_status,used',
             'diagnosis_list.*.quantity' => 'required_if:diagnosis_list.*.status,stock_in_hand,request_part|required_if:diagnosis_list.*.part_status,used|integer|min:1',
             'diagnosis_list.*.part_status' => 'nullable|in:pending,admin_approved,admin_rejected,customer_approved,customer_rejected,used,picked,delivered',
+            'diagnosis_list.*.justification' => 'nullable|string|max:2000',
             'diagnosis_list.*.images' => 'nullable|array',
             'diagnosis_list.*.images.*' => 'nullable|file|mimes:jpeg,jpg,png|max:10240',
         ]);
@@ -845,6 +849,15 @@ class FieldEngineerController extends Controller
                 }
             }
 
+            $diagnosisVideos = [];
+            foreach ((array) $request->file('diagnosis_videos', []) as $k => $video) {
+                $diagnosisVideos[] = $video->storeAs(
+                    'diagnosis_photos/videos',
+                    'video_' . time() . "_$k." . $video->getClientOriginalExtension(),
+                    'public'
+                );
+            }
+
             /** ---------------- Process Diagnosis List ---------------- */
             $diagnosisList = $request->diagnosis_list;
             $allWorking = true;
@@ -884,6 +897,8 @@ class FieldEngineerController extends Controller
                                 'requested_quantity' => $diagnosis['quantity'] ?? 1,
                                 'request_type' => 'request_part',
                                 'status' => 'pending',
+                                'justification' => $diagnosis['justification'] ?? ($diagnosis['report'] ?? null),
+                                'request_photos' => $this->storePartRequestPhotos($request->file("diagnosis_list.{$i}.images", []), $service_request_id) ?: null,
                             ]);
                         }
                     }
@@ -952,6 +967,12 @@ class FieldEngineerController extends Controller
                 'diagnosis_status' => $request->diagnosis_status ?? 'submitted',
                 'completed_at' => now(),
             ];
+
+            if ($diagnosisVideos) {
+                // New clips are added to the ones already uploaded for this diagnosis
+                $previous = $existingDiagnosis ? (json_decode((string) $existingDiagnosis->diagnosis_videos, true) ?: []) : [];
+                $payload['diagnosis_videos'] = json_encode(array_values(array_merge($previous, $diagnosisVideos)));
+            }
 
             /** ---------------- CREATE OR UPDATE ---------------- */
             if ($existingDiagnosis) {
@@ -1036,58 +1057,17 @@ class FieldEngineerController extends Controller
                     $invoiceDate = now();
                     $dueDate = $invoiceDate->copy()->addDays(7);
 
-                    // Check if quotation already exists
-                    $existingQuotation = ServiceRequestQuotation::where('request_id', $service_request_id)->first();
-
-                    // Get service request with products and customer
-                    $serviceRequestWithRelations = ServiceRequest::with(['customer', 'products', 'products.requestParts' => function ($query) {
-                        $query->where('status', 'used');
-                    }])->find($service_request_id);
-
-                    // Calculate totals
-                    $serviceChargeTotal = $serviceRequestWithRelations->products->sum('service_charge');
-                    $productPriceTotal = 0;
-                    $partCount = 0;
-
-                    foreach ($serviceRequestWithRelations->products as $product) {
-                        if ($product->requestParts) {
-                            foreach ($product->requestParts as $part) {
-                                $productPriceTotal += ($part->product->selling_price ?? 0) * $part->requested_quantity;
-                                $partCount += $part->requested_quantity;
-                            }
-                        }
-                    }
-
-                    $subtotal = $serviceChargeTotal + $productPriceTotal;
-                    $grandTotal = $subtotal; // Add tax, discount etc. as needed
-
-                    // Generate invoice number
-                    $invoiceNumber = 'SRQ-' . date('Ymd') . '-' . str_pad($service_request_id, 4, '0', STR_PAD_LEFT);
-
-                    // Create or update quotation first
-                    $quotationData = [
-                        'invoice_number' => $invoiceNumber,
-                        'invoice_date' => $invoiceDate,
-                        'due_date' => $dueDate,
-                        'service_charge_total' => $serviceChargeTotal,
-                        'product_price_total' => $productPriceTotal,
-                        'part_count' => $partCount,
-                        'subtotal' => $subtotal,
-                        'grand_total' => $grandTotal,
-                        'payment_status' => 'unpaid',
-                    ];
-
-                    if ($existingQuotation) {
-                        $existingQuotation->update([
-                            'invoice_number' => $invoiceNumber,
+                    // Bring the bill up to date (same rules as everywhere else: repair estimates,
+                    // parts billed separately, quantities), then turn it into an invoice.
+                    $quotation = app(\App\Services\ServiceBillService::class)->sync((int) $service_request_id);
+                    if ($quotation && ! $quotation->invoice_date) {
+                        $quotation->update([
+                            'invoice_number' => 'SRQ-'.date('Ymd').'-'.str_pad((string) $service_request_id, 4, '0', STR_PAD_LEFT),
                             'invoice_date' => $invoiceDate,
                             'due_date' => $dueDate,
                         ]);
-                        $quotation = $existingQuotation;
-                    } else {
-                        $quotationData['request_id'] = $service_request_id;
-                        $quotation = ServiceRequestQuotation::create($quotationData);
                     }
+                    $invoiceNumber = $quotation?->invoice_number;
 
                     // Generate PDF
                     // $pdf = PDF::loadView('crm.invoice.service-request-invoice-pdf', compact('quotation'));
@@ -1206,13 +1186,75 @@ class FieldEngineerController extends Controller
 
         $validated = $validated->validated();
 
-        // TODO: Request part logic
-        // 1. Check if part is in stock
-        // 2. If part is in stock then reduce quantity from stock in hand
-        // 3. If part is not in stock then request from warehouse
-        // 4. Create request part entry
+        // Rows 90 / 91: a part request must say why the part is needed; photos of the fault are optional.
+        $extra = Validator::make($request->all(), [
+            'justification' => 'required|string|min:10|max:2000',
+            'photos' => 'nullable|array|max:5',
+            'photos.*' => 'image|max:8192',
+        ]);
+        if ($extra->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $extra->errors()], 422);
+        }
 
-        return response()->json(['message' => 'Request part API is working.'], 200);
+        $case = ServiceRequest::find($id);
+        $device = ServiceRequestProduct::where('service_requests_id', $id)->find($product_id);
+        if (! $case || ! $device) {
+            return response()->json(['success' => false, 'message' => 'Service request or product not found.'], 404);
+        }
+        $assigned = AssignedEngineer::where('service_request_id', $id)->where('engineer_id', $validated['user_id'])->where('status', 'active')->exists();
+        if (! $assigned) {
+            return response()->json(['success' => false, 'message' => 'You are not the engineer assigned to this service request.'], 403);
+        }
+        if (in_array($case->status, ['completed', 'closed', 'cancelled'], true)) {
+            return response()->json(['success' => false, 'message' => 'Parts cannot be requested on a '.$case->status.' case.'], 422);
+        }
+        $open = ServiceRequestProductRequestPart::where('request_id', $id)->where('product_id', $product_id)->where('part_id', $validated['part_id'])
+            ->whereNotIn('status', ['admin_rejected', 'customer_rejected', 'warehouse_rejected', 'cancelled', 'used', 'delivered'])->first();
+        if ($open) {
+            return response()->json(['success' => false, 'message' => 'This part is already requested for this device (request #'.$open->id.', status '.$open->status.').'], 409);
+        }
+
+        $part = ServiceRequestProductRequestPart::create([
+            'request_id' => $id,
+            'product_id' => $product_id,
+            'engineer_id' => $validated['user_id'],
+            'part_id' => $validated['part_id'],
+            'requested_quantity' => $validated['quantity'],
+            'request_type' => 'request_part',
+            'status' => 'pending',
+            'justification' => $request->input('justification'),
+            'request_photos' => $this->storePartRequestPhotos($request->file('photos', []), $id) ?: null,
+        ]);
+
+        $partName = \App\Models\Product::whereKey($validated['part_id'])->value('product_name');
+        \App\Services\StaffAlert::send(
+            'Part requested',
+            "{$validated['quantity']} × {$partName} requested for {$case->request_id}: ".\Illuminate\Support\Str::limit($part->justification, 80),
+            'spare_parts', 'spare-parts-requests.view', [$part->id]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Part request sent for approval.',
+            'data' => [
+                'id' => $part->id,
+                'status' => $part->status,
+                'justification' => $part->justification,
+                'request_photos' => collect($part->request_photos ?? [])->map(fn ($p) => \App\Support\ApiMediaUrl::make($p))->values(),
+            ],
+        ], 201);
+    }
+
+    private function storePartRequestPhotos(array $files, $caseId): array
+    {
+        $paths = [];
+        foreach ($files as $k => $file) {
+            if ($file instanceof \Illuminate\Http\UploadedFile) {
+                $paths[] = $file->storeAs('diagnosis_photos/part-requests', "part_{$caseId}_".time()."_{$k}.".$file->getClientOriginalExtension(), 'public');
+            }
+        }
+
+        return $paths;
     }
 
 

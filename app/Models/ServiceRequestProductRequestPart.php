@@ -62,6 +62,10 @@ class ServiceRequestProductRequestPart extends Model
         'issued_serials',
         'issued_at',
         'issued_by',
+        // Round 5: rows 90, 91, 130
+        'justification',
+        'request_photos',
+        'warehouse_id',
     ];
 
     protected $casts = [
@@ -73,6 +77,7 @@ class ServiceRequestProductRequestPart extends Model
         'paid_amount' => 'decimal:2',
         'quote_sent_at' => 'datetime',
         'paid_at' => 'datetime',
+        'request_photos' => 'array',
         'issued_at' => 'datetime',
         'issued_serials' => 'array',
         'customer_approved_at' => 'datetime',
@@ -82,6 +87,15 @@ class ServiceRequestProductRequestPart extends Model
     public const PAYMENT_MODES = ['cash' => 'Cash', 'upi' => 'UPI', 'card' => 'Card', 'bank_transfer' => 'Bank transfer', 'cheque' => 'Cheque'];
 
     /** Parts taken from warehouse stock (not ones the engineer already holds) are issued with stock deduction. */
+    /**
+     * A part quoted to the customer on its own (quote -> approval -> payment) is billed
+     * and paid through that quote, so it must not be charged again on the case invoice.
+     */
+    public function isBilledSeparately(): bool
+    {
+        return (float) $this->quoted_amount > 0;
+    }
+
     public function needsIssuance(): bool
     {
         return $this->request_type !== 'stock_in_hand';

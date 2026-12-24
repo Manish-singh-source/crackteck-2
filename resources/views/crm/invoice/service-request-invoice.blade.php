@@ -99,8 +99,8 @@
                                             @foreach($quotation->serviceRequest->products as $product)
                                                 @if($product->requestParts && $product->requestParts->count() > 0)
                                                     @foreach($product->requestParts as $partIndex => $part)
-                                                        @if($part->status == 'used')
-                                                            @php $hasItems = true; @endphp
+                                                        @if(in_array($part->status, \App\Services\ServiceBillService::BILLABLE_PART_STATUSES, true))
+                                                            @php $hasItems = true; $separate = $part->isBilledSeparately(); $unit = $separate ? 0 : (float) ($part->product->final_price ?? 0); @endphp
                                                             <tr>
                                                                 <td class="text-center">
                                                                     {{ $quotation->serviceRequest->products->count() + $partIndex + 1 }}
@@ -108,12 +108,13 @@
                                                                 <td>
                                                                     <strong>{{ $part->product->product_name ?? $part->requestedPart->serial_number ?? 'N/A' }}</strong><br>
                                                                     <small class="text-muted">SKU: {{ $part->product->sku ?? '-' }}</small>
+                                                                    @if($separate)<br><small class="text-info">Billed separately (spare part quote #{{ $part->id }}, ₹{{ number_format($part->quoted_amount, 2) }})</small>@endif
                                                                 </td>
                                                                 <td class="text-center">Part</td>
                                                                 <td class="text-center">{{ $part->requested_quantity ?? 1 }}</td>
-                                                                <td class="text-end">₹{{ number_format($part->product->final_price ?? 0, 2) }}</td>
+                                                                <td class="text-end">₹{{ number_format($unit, 2) }}</td>
                                                                 <td class="text-end">₹0.00</td>
-                                                                <td class="text-end">₹{{ number_format(($part->product->final_price ?? 0) * ($part->requested_quantity ?? 1), 2) }}</td>
+                                                                <td class="text-end">₹{{ number_format($unit * max(1, (int) $part->requested_quantity), 2) }}</td>
                                                             </tr>
                                                         @endif
                                                     @endforeach

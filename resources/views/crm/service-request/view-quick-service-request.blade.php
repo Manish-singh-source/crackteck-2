@@ -59,6 +59,11 @@
                 <a href="{{ route('service-request.job-sheet', $request->id) }}" class="btn btn-primary btn-sm">
                     <i class="mdi mdi-file-document-outline"></i> Job Sheet
                 </a>
+                @canroute('service-request.otr-report')
+                    <a href="{{ route('service-request.otr-report', $request->id) }}" target="_blank" class="btn btn-outline-primary btn-sm ms-2">
+                        <i class="mdi mdi-file-certificate-outline"></i> OTR Report
+                    </a>
+                @endcanroute
             </div>
             <div class="row py-3">
                 <div class="py-3 d-flex align-items-sm-center flex-sm-row flex-column">
@@ -988,6 +993,8 @@ $isProcessed = in_array($currentStatus, [
                                                         </div>
                                                     @endif
 
+                                                    @include('crm.service-request.partials.diagnosis-media', ['diagnosis' => $diagnosis])
+
                                                     {{-- Diagnosis Notes --}}
                                                     @if ($diagnosis->diagnosis_notes)
                                                         <div class="mb-2">
@@ -1603,6 +1610,8 @@ $isProcessed = in_array($currentStatus, [
                                                     </div>
                                                 @endforeach
                                             @endif
+
+                                            @include('crm.service-request.partials.intake')
 
                                             {{-- Received Status Form - Show when pickup status is picked --}}
                                             @if (isset($pickups) && $pickups->where('status', 'picked')->count() > 0)

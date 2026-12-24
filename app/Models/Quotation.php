@@ -13,6 +13,7 @@ class Quotation extends Model
     protected $fillable = [
         'lead_id',
         'audit_assignment_id',
+        'service_request_id', // row 172: quotation raised from a service / remote-support case
         'staff_id',
         'quote_id',
         'quote_number',

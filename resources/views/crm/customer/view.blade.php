@@ -136,6 +136,7 @@
                 </div>
 
                 <div class="col-12">
+                    @include('crm.customer.partials.account')
                     @include('crm.customer.partials.history')
                 </div>
 

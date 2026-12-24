@@ -138,6 +138,8 @@
                             <form method="POST" action="{{ route('vendor.receive-stock', $vendorPurchaseBill->id) }}" class="border rounded p-2 mt-3 bg-light" id="grnForm">
                                 @csrf
                                 <h6 class="fw-semibold">Receive stock</h6>
+                                <div class="d-flex align-items-center gap-2 mb-2 small"><label class="mb-0 text-nowrap">Receive into warehouse</label>
+                                    <select name="warehouse_id" class="form-select form-select-sm" style="max-width:320px">@foreach (\App\Models\Warehouse::with('branch')->orderBy('name')->get() as $grnWh)<option value="{{ $grnWh->id }}" @selected($grnWh->default_warehouse === 'yes')>{{ $grnWh->name }}{{ $grnWh->branch ? ' · '.$grnWh->branch->name : '' }}</option>@endforeach</select></div>
                                 <table class="table table-sm align-middle mb-2">
                                     <thead><tr><th>Product</th><th style="width:100px">Qty</th><th style="width:130px">Unit cost (₹)</th><th style="width:220px">Put away in rack</th><th style="width:40px"></th></tr></thead>
                                     <tbody id="grnLines"></tbody>

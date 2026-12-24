@@ -703,8 +703,18 @@
 
                     {{-- Product Details Card --}}
                     <div class="card mt-3">
-                        <div class="card-header border-bottom-dashed">
+                        <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <h5 class="card-title mb-0">Product Information</h5>
+                            <div class="d-flex gap-1">
+                                @php $amcInvoice = \Illuminate\Support\Facades\DB::table('invoices')->where('amc_id', $amcRequest->id)->whereNull('deleted_at')->where('status', '!=', 'cancelled')->first(); @endphp
+                                @if ($amcInvoice)
+                                    @canroute('amc-invoices.show')<a href="{{ route('amc-invoices.show', $amcInvoice->id) }}" target="_blank" class="btn btn-sm btn-outline-success"><i class="mdi mdi-file-document"></i> Invoice {{ $amcInvoice->invoice_number }}</a>@endcanroute
+                                @else
+                                    @canroute('amc-invoices.generate')<form method="POST" action="{{ route('amc-invoices.generate', $amcRequest->id) }}">@csrf<button class="btn btn-sm btn-outline-success"><i class="mdi mdi-file-document-plus"></i> Raise invoice</button></form>@endcanroute
+                                @endif
+                                @canroute('amcs-request.device-barcode')<form method="POST" action="{{ route('amcs-request.device-barcode', $amcRequest->id) }}">@csrf<button class="btn btn-sm btn-outline-primary"><i class="mdi mdi-barcode"></i> Generate device barcodes</button></form>@endcanroute
+                                @canroute('amcs-request.barcode-labels')<a href="{{ route('amcs-request.barcode-labels', $amcRequest->id) }}" target="_blank" class="btn btn-sm btn-outline-dark"><i class="mdi mdi-printer"></i> Labels</a>@endcanroute
+                            </div>
                         </div>
                         <div class="card-body">
                             <div class="table-responsive">
@@ -719,6 +729,7 @@
                                             <th>Model No</th>
                                             <th>Purchase Date</th>
                                             <th>Brand</th>
+                                            <th>Barcode</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -742,6 +753,7 @@
                                                 <td>{{ $product->model_no ?? '-' }}</td>
                                                 <td>{{ $product->purchase_date ?? '-' }}</td>
                                                 <td>{{ is_numeric($product->brand) ? (\App\Models\Brand::whereKey($product->brand)->value('name') ?? $product->brand) : ($product->brand ?? '-') }}</td>
+                                                <td class="font-monospace small">{{ $product->barcode ?: '—' }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>

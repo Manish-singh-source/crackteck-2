@@ -56,6 +56,8 @@
             </div>
         </div>
 
+        @include('crm.partials.alerts-strip')
+
         @include('crm.partials.dashboard-filters')
 
         <div class="section-shell mb-4" id="caseStatusPanel">

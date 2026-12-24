@@ -34,7 +34,7 @@ class InvoiceController extends Controller
             'serviceRequest.customer',
             'serviceRequest.products',
             'serviceRequest.products.requestParts' => function($query) {
-                $query->where('status', 'used');
+                $query->whereIn('status', \App\Services\ServiceBillService::BILLABLE_PART_STATUSES);
             },
             'serviceRequest.products.requestParts.product',
             'billingAddress',

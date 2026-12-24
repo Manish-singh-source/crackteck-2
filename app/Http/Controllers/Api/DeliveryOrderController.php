@@ -191,145 +191,287 @@ class DeliveryOrderController extends Controller
         }
     }
 
+    /**
+     * Rows 136 / 137: proof of delivery. Delivery photos (photos[] or the legacy single "profile" file),
+     * the customer's signature (an image file, or a data:image/png;base64 string from a signature pad)
+     * and the name of the person who received the package. Can be sent before or with OTP verification.
+     */
     public function updateOrderProfile(Request $request, $order_id)
     {
-        $roleValidated = Validator::make($request->all(), ([
+        $v = Validator::make($request->all(), [
             'role_id' => 'required|in:1,2',
             'user_id' => 'required',
-            'profile' => 'required|image|mimes:jpeg,png,jpg,gif|max:2048',
-        ]));
-
-        if ($roleValidated->fails()) {
-            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $roleValidated->errors()], 422);
+            'profile' => 'nullable|image|mimes:jpeg,png,jpg|max:8192',
+            'photos' => 'nullable|array|max:5',
+            'photos.*' => 'image|mimes:jpeg,png,jpg|max:8192',
+            'signature' => 'nullable',
+            'received_by_name' => 'nullable|string|max:120',
+        ]);
+        if ($v->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $v->errors()], 422);
         }
 
-        $staffRole = $this->getRoleId($request->role_id);
-
-        if (! $staffRole) {
-            return response()->json(['success' => false, 'message' => 'Invalid role_id provided.'], 400);
+        [$order, $error] = $this->assignedOrder($request, $order_id);
+        if ($error) {
+            return $error;
+        }
+        if (! in_array($order->status, ['product_taken', 'delivered'], true)) {
+            return response()->json(['success' => false, 'message' => 'Delivery proof can be added once the package is out for delivery.'], 400);
         }
 
-        if ($staffRole == 'delivery_man' || $staffRole == 'engineer') {
-            if ($request->hasFile('profile')) {
-                $file = $request->file('profile');
-                $filename = time() . '.' . $file->getClientOriginalExtension();
-                $file->move(public_path('uploads/e-commerce/orders/profile'), $filename);
-                $request->merge(['profile' => 'uploads/e-commerce/orders/profile/' . $filename]);
-            }
-
-            $order = Order::where('id', $order_id)->first();
-
-            if (! $order) {
-                return response()->json(['message' => 'Order not found'], 404);
-            }
-            $order->profile = $filename;
-            $order->save();
-
-            return response()->json(['message' => 'Order updated successfully'], 200);
+        $files = array_values(array_filter(array_merge([$request->file('profile')], (array) $request->file('photos', []))));
+        $photos = $order->delivery_photos ?? [];
+        foreach ($files as $k => $file) {
+            $photos[] = $file->storeAs('ecommerce/orders/delivery', "order_{$order->id}_".time()."_{$k}.".$file->getClientOriginalExtension(), 'public');
         }
+        if (count($photos) > 10) {
+            return response()->json(['success' => false, 'message' => 'An order can have at most 10 delivery photos.'], 422);
+        }
+
+        $signature = $this->storeSignature($request, $order);
+        if ($signature === false) {
+            return response()->json(['success' => false, 'message' => 'The signature must be a PNG/JPG image or a data:image base64 string.'], 422);
+        }
+        if (! $files && ! $signature && ! $request->filled('received_by_name')) {
+            return response()->json(['success' => false, 'message' => 'Send at least one photo, the signature or the receiver name.'], 422);
+        }
+
+        $order->delivery_photos = $photos ?: null;
+        if ($signature) {
+            $order->delivery_signature = $signature;
+        }
+        if ($request->filled('received_by_name')) {
+            $order->received_by_name = $request->input('received_by_name');
+        }
+        $order->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Delivery proof saved.',
+            'data' => $this->proof($order),
+        ], 200);
     }
 
+    /** Row 135: one-time code to the customer, required to mark the order delivered. */
     public function updateOrderOtp(Request $request, $order_id)
     {
-        $roleValidated = Validator::make($request->all(), ([
-            'role_id' => 'required|in:1,2',
-            'user_id' => 'required',
-        ]));
-
-        if ($roleValidated->fails()) {
-            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $roleValidated->errors()], 422);
+        $v = Validator::make($request->all(), ['role_id' => 'required|in:1,2', 'user_id' => 'required']);
+        if ($v->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $v->errors()], 422);
         }
 
-        $staffRole = $this->getRoleId($request->role_id);
-
-        if (! $staffRole) {
-            return response()->json(['success' => false, 'message' => 'Invalid role_id provided.'], 400);
+        [$order, $error] = $this->assignedOrder($request, $order_id);
+        if ($error) {
+            return $error;
+        }
+        if ($order->status != 'product_taken') {
+            return response()->json(['success' => false, 'message' => 'Please first pick the product from warehouse'], 400);
+        }
+        $customer = $order->customer;
+        if (! $customer || ! $customer->phone) {
+            return response()->json(['success' => false, 'message' => 'Customer phone number not found'], 404);
         }
 
-        if ($staffRole == 'delivery_man' || $staffRole == 'engineer') {
-            $order = Order::with('customer')->where('id', $order_id)->first();
-
-            if (! $order) {
-                return response()->json(['message' => 'Order not found'], 404);
-            }
-
-            if ($order->status != 'product_taken') {
-                return response()->json(['success' => false, 'message' => 'Please first pick the product from warehouse'], 400);
-            }
-
-            $customer = $order->customer;
-            if (!$customer || !$customer->phone) {
-                return response()->json(['message' => 'Customer phone number not found'], 404);
-            }
-
-            $otp = rand(1000, 9999);
-            $order->otp = $otp;
-            $order->otp_expiry = now()->addMinutes(5);
-            $order->save();
-
-            $templateId = env('FAST2SMS_TEMPLATE_ID');
-
-            $success = $this->sendDltSms(
-                $customer->phone,
-                $templateId,
-                $otp
-            );
-
-            if (! $success) {
-                return response()->json(['message' => 'Failed to send OTP'], 500);
-            }
-
-            return response()->json(['message' => 'OTP sent successfully'], 200);
+        $otp = random_int(1000, 9999);
+        $sent = false;
+        try {
+            $sent = (bool) $this->sendDltSms($customer->phone, env('FAST2SMS_TEMPLATE_ID'), $otp);
+        } catch (\Throwable $e) {
+            Log::error('Delivery OTP SMS failed', ['order_id' => $order->id, 'error' => $e->getMessage()]);
         }
+        // Developers can read the code locally; elsewhere a code the customer never got is useless.
+        $expose = app()->environment('local', 'testing');
+        if (! $sent && ! $expose) {
+            return response()->json(['success' => false, 'message' => 'Could not send the OTP to the customer. Please try again.'], 502);
+        }
+
+        $order->otp = $otp;
+        $order->otp_expiry = now()->addMinutes(5);
+        $order->save();
+        \Illuminate\Support\Facades\Cache::forget("order-otp-attempts:{$order->id}");
+
+        return response()->json(array_merge($expose ? ['otp' => $otp] : [], [
+            'success' => true,
+            'message' => 'OTP sent successfully',
+            'sms_sent' => $sent,
+            'otp_expires_in_seconds' => 300,
+        ]), 200);
     }
 
+    /** Rows 135-137: verify the customer's OTP and close the delivery, with the proof captured. */
     public function verifyOrderOtp(Request $request, $order_id)
     {
-        $roleValidated = Validator::make($request->all(), ([
+        $v = Validator::make($request->all(), [
             'role_id' => 'required|in:1,2',
             'user_id' => 'required',
-            'otp' => 'required',
-        ]));
-
-        if ($roleValidated->fails()) {
-            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $roleValidated->errors()], 422);
+            'otp' => 'required|digits:4',
+            'photos' => 'nullable|array|max:5',
+            'photos.*' => 'image|mimes:jpeg,png,jpg|max:8192',
+            'signature' => 'nullable',
+            'received_by_name' => 'nullable|string|max:120',
+        ]);
+        if ($v->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $v->errors()], 422);
         }
 
-        $staffRole = $this->getRoleId($request->role_id);
-
-        if (! $staffRole) {
-            return response()->json(['success' => false, 'message' => 'Invalid role_id provided.'], 400);
+        [$order, $error] = $this->assignedOrder($request, $order_id);
+        if ($error) {
+            return $error;
+        }
+        if ($order->status !== 'product_taken') {
+            return response()->json(['success' => false, 'message' => 'This order is not out for delivery (status: '.$order->status.').'], 400);
         }
 
-        if ($staffRole == 'delivery_man' || $staffRole == 'engineer') {
-            $order = Order::where('id', $order_id)->first();
+        $key = "order-otp-attempts:{$order->id}";
+        if (! $order->otp || ! hash_equals((string) $order->otp, (string) $request->otp)) {
+            \Illuminate\Support\Facades\Cache::add($key, 0, now()->addMinutes(10));
+            if ($order->otp && \Illuminate\Support\Facades\Cache::increment($key) >= 5) {
+                $order->update(['otp' => null, 'otp_expiry' => null]);
+                \Illuminate\Support\Facades\Cache::forget($key);
 
-            if (! $order) {
-                return response()->json(['message' => 'Order not found'], 404);
+                return response()->json(['success' => false, 'message' => 'Too many wrong attempts. Please request a new OTP.'], 429);
             }
 
-            if ($order->otp != $request->otp) {
-                return response()->json(['message' => 'Invalid OTP'], 400);
-            }
+            return response()->json(['success' => false, 'message' => 'Invalid OTP'], 400);
+        }
+        if (! $order->otp_expiry || now()->gt($order->otp_expiry)) {
+            return response()->json(['success' => false, 'message' => 'OTP expired'], 400);
+        }
 
-            if (now()->gt($order->otp_expiry)) {
-                return response()->json(['message' => 'OTP expired'], 400);
-            }
+        // Proof sent together with the OTP
+        foreach ((array) $request->file('photos', []) as $k => $file) {
+            $photos = $order->delivery_photos ?? [];
+            $photos[] = $file->storeAs('ecommerce/orders/delivery', "order_{$order->id}_".time()."_{$k}.".$file->getClientOriginalExtension(), 'public');
+            $order->delivery_photos = $photos;
+        }
+        $signature = $this->storeSignature($request, $order);
+        if ($signature === false) {
+            return response()->json(['success' => false, 'message' => 'The signature must be a PNG/JPG image or a data:image base64 string.'], 422);
+        }
+        if ($signature) {
+            $order->delivery_signature = $signature;
+        }
+        if ($request->filled('received_by_name')) {
+            $order->received_by_name = $request->input('received_by_name');
+        }
+        if ($order->requires_signature && ! $order->delivery_signature) {
+            return response()->json(['success' => false, 'message' => 'This order needs the customer\'s signature before it can be closed.'], 422);
+        }
 
+        \Illuminate\Support\Facades\DB::transaction(function () use ($order) {
             $order->otp = null;
             $order->otp_expiry = null;
+            $order->otp_verified_at = now();
+            $order->delivery_confirmation = 'otp';
             $order->status = 'delivered';
             $order->delivered_at = now();
             $order->save();
+            $order->orderItems()->update(['item_status' => 'delivered']);
+            \Illuminate\Support\Facades\DB::table('order_delivery_attempts')->where('order_id', $order->id)->where('status', 'open')->update(['status' => 'rescheduled', 'updated_at' => now()]);
+        });
+        \Illuminate\Support\Facades\Cache::forget($key);
 
-            // Update all order items status to delivered
-            foreach ($order->orderItems as $orderItem) {
-                $orderItem->item_status = 'delivered';
-                $orderItem->save();
+        return response()->json(['success' => true, 'message' => 'OTP verified successfully', 'data' => $this->proof($order)], 200);
+    }
+
+    /** Rows 141-143: reasons a delivery can fail (for the app's picker). */
+    public function deliveryFailureReasons()
+    {
+        return response()->json(['success' => true, 'reasons' => \App\Services\DeliveryAttemptService::REASONS], 200);
+    }
+
+    /** Rows 141-143: record a failed attempt; reschedule or ask the office to approve a return. */
+    public function deliveryFailed(Request $request, $order_id)
+    {
+        $v = Validator::make($request->all(), [
+            'role_id' => 'required|in:1,2',
+            'user_id' => 'required',
+            'reason' => 'required|in:'.implode(',', array_keys(\App\Services\DeliveryAttemptService::REASONS)),
+            'notes' => 'required_if:reason,other|nullable|string|max:1000',
+            'action' => 'required|in:reschedule,return',
+            'rescheduled_to' => 'required_if:action,reschedule|nullable|date|after:today|before:+31 days',
+            'photos' => 'nullable|array|max:4',
+            'photos.*' => 'image|mimes:jpeg,png,jpg|max:8192',
+        ]);
+        if ($v->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $v->errors()], 422);
+        }
+        [$order, $error] = $this->assignedOrder($request, $order_id);
+        if ($error) {
+            return $error;
+        }
+
+        $photos = [];
+        foreach ((array) $request->file('photos', []) as $k => $file) {
+            $photos[] = $file->storeAs('ecommerce/orders/attempts', "order_{$order->id}_".time()."_{$k}.".$file->getClientOriginalExtension(), 'public');
+        }
+
+        try {
+            $attempt = app(\App\Services\DeliveryAttemptService::class)->recordFailure($order, (int) $request->user_id, 'app', $v->validated(), $photos);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first(), 'errors' => $e->errors()], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $attempt->status === 'rescheduled' ? 'Delivery rescheduled.' : 'Return request sent to the office for approval. Keep the package until it is approved.',
+            'attempt' => $attempt,
+        ], 201);
+    }
+
+    /** The order, if it is assigned to the calling delivery person / engineer. */
+    private function assignedOrder(Request $request, $orderId): array
+    {
+        $role = $this->getRoleId($request->role_id);
+        if (! in_array($role, ['delivery_man', 'engineer'], true)) {
+            return [null, response()->json(['success' => false, 'message' => 'Invalid role_id provided.'], 400)];
+        }
+        $order = Order::with('customer')->find($orderId);
+        if (! $order) {
+            return [null, response()->json(['success' => false, 'message' => 'Order not found'], 404)];
+        }
+        $tokenUser = auth('staff_api')->id();
+        if ((int) $order->assigned_person_id !== (int) $request->user_id || ($tokenUser && (int) $tokenUser !== (int) $request->user_id)) {
+            return [null, response()->json(['success' => false, 'message' => 'This order is not assigned to you.'], 403)];
+        }
+
+        return [$order, null];
+    }
+
+    /** Stores the signature; null when none was sent, false when it is not an image. */
+    private function storeSignature(Request $request, Order $order): string|false|null
+    {
+        $path = "ecommerce/orders/signatures/order_{$order->id}_".time();
+        if ($request->hasFile('signature')) {
+            $file = $request->file('signature');
+            if (! in_array(strtolower($file->getClientOriginalExtension()), ['png', 'jpg', 'jpeg'], true) || ! str_starts_with((string) $file->getMimeType(), 'image/')) {
+                return false;
             }
 
-            return response()->json(['message' => 'OTP verified successfully'], 200);
+            return $file->storeAs('ecommerce/orders/signatures', basename($path).'.'.strtolower($file->getClientOriginalExtension()), 'public');
         }
+        $data = (string) $request->input('signature');
+        if ($data === '') {
+            return null;
+        }
+        if (! preg_match('#^data:image/(png|jpe?g);base64,(.+)$#', $data, $m) || ! ($bin = base64_decode($m[2], true)) || strlen($bin) > 2 * 1024 * 1024 || ! @getimagesizefromstring($bin)) {
+            return false;
+        }
+        \Illuminate\Support\Facades\Storage::disk('public')->put($path.'.'.($m[1] === 'png' ? 'png' : 'jpg'), $bin);
+
+        return $path.'.'.($m[1] === 'png' ? 'png' : 'jpg');
+    }
+
+    private function proof(Order $order): array
+    {
+        return [
+            'status' => $order->status,
+            'delivered_at' => $order->delivered_at,
+            'otp_verified_at' => $order->otp_verified_at,
+            'received_by_name' => $order->received_by_name,
+            'delivery_photos' => collect($order->delivery_photos ?? [])->map(fn ($p) => \App\Support\ApiMediaUrl::make($p))->values(),
+            'delivery_signature' => \App\Support\ApiMediaUrl::make($order->delivery_signature),
+        ];
     }
 
     public function deliveredOrderDetails(Request $request, $order_id)

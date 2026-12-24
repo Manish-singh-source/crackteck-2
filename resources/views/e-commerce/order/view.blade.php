@@ -819,6 +819,7 @@
                     @endif
 
                     @include('e-commerce.order.partials.delivery-status')
+                    @include('e-commerce.order.partials.delivery-proof')
 
                     <!-- Assign Delivery Man Card - Show only when status is admin_approved -->
                     @if ($order->status === 'admin_approved')

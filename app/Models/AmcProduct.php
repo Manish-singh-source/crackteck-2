@@ -18,6 +18,7 @@ class AmcProduct extends Model
         'model_no',
         'mac_address',
         'sku',
+        'barcode',
         'hsn',
         'purchase_date',
         'brand',

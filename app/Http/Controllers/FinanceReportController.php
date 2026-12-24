@@ -78,10 +78,8 @@ class FinanceReportController extends Controller
 
     private function profitAndLoss(Carbon $from, Carbon $to): array
     {
-        $receipts = $this->revenue->receipts($from, $to)
-            // spare parts paid for by customers on service cases
-            ->concat(DB::table('service_request_product_request_parts')->whereNull('deleted_at')->where('payment_status', 'paid')
-                ->whereBetween('paid_at', [$from, $to])->selectRaw("'spare_part' as source, paid_amount as amount")->get());
+        // Includes spare parts paid on service cases (RevenueService source 'spare_part').
+        $receipts = $this->revenue->receipts($from, $to);
         $income = $receipts->groupBy(fn ($r) => $this->streamLabel($r->source))->map(fn ($g) => round((float) $g->sum('amount'), 2))->sortDesc();
 
         // Cost of goods: products sold, spare parts issued to cases, parts used in workshop repairs.

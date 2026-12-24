@@ -49,6 +49,47 @@ class WarrantyController extends Controller
         return view('warehouse.warranty-master.index', compact('warranties', 'counts', 'status', 'search'));
     }
 
+    /** Row 127: every warranty claim in one list, with turnaround and overdue tracking. */
+    public function claims(Request $request)
+    {
+        $status = $request->get('status');
+        $search = trim((string) $request->get('q'));
+        $all = WarrantyClaim::with(['warranty.product'])->latest('id')->get();
+
+        $claims = $all
+            ->when($status === 'open', fn ($c) => $c->whereIn('status', ['received', 'in_repair']))
+            ->when($status === 'overdue', fn ($c) => $c->filter(fn ($x) => $x->remaining_days !== null && $x->remaining_days < 0))
+            ->when($status && ! in_array($status, ['open', 'overdue'], true), fn ($c) => $c->where('status', $status))
+            ->when($search !== '', fn ($c) => $c->filter(fn ($x) => str_contains(strtolower($x->claim_number.' '.$x->old_serial_number.' '.$x->new_serial_number.' '.$x->warranty?->customer_name.' '.$x->warranty?->warranty_number.' '.$x->service_center_name), strtolower($search))))
+            ->values();
+
+        $closed = $all->filter(fn ($x) => $x->successful_turnaround_days !== null);
+        $stats = [
+            'total' => $all->count(),
+            'open' => $all->whereIn('status', ['received', 'in_repair'])->count(),
+            'overdue' => $all->filter(fn ($x) => $x->remaining_days !== null && $x->remaining_days < 0)->count(),
+            'repaired' => $all->where('status', 'repaired')->count(),
+            'replaced' => $all->where('status', 'replaced')->count(),
+            'rejected' => $all->where('status', 'rejected')->count(),
+            'avg_tat' => $closed->isNotEmpty() ? round($closed->avg('successful_turnaround_days'), 1) : null,
+        ];
+
+        if ($request->get('export') === 'csv') {
+            return response()->streamDownload(function () use ($claims) {
+                $out = fopen('php://output', 'w');
+                fputcsv($out, ['Claim', 'Warranty', 'Product', 'Customer', 'Old serial', 'New serial', 'In warranty', 'Service center', 'Received', 'Sent for repair', 'Expected back', 'Closed', 'Status', 'Turnaround days']);
+                foreach ($claims as $c) {
+                    fputcsv($out, [$c->claim_number, $c->warranty?->warranty_number, $c->warranty?->product?->product_name, $c->warranty?->customer_name, $c->old_serial_number, $c->new_serial_number,
+                        $c->within_warranty ? 'yes' : 'no', $c->service_center_name, optional($c->received_date)->toDateString(), optional($c->sent_for_repair_date)->toDateString(),
+                        optional($c->effective_expected_return_date)->toDateString(), optional($c->repaired_date)->toDateString(), $c->status_label, $c->successful_turnaround_days]);
+                }
+                fclose($out);
+            }, 'warranty-claims.csv', ['Content-Type' => 'text/csv']);
+        }
+
+        return view('warehouse.warranty-master.claims', compact('claims', 'stats', 'status', 'search'));
+    }
+
     public function show($id)
     {
         $warranty = Warranty::with(['product', 'customer', 'order', 'claims.scrapItem'])->findOrFail($id);

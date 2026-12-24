@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Product;
+use App\Models\ProductSerial;
+use App\Models\StockMovement;
+use App\Models\Warehouse;
+use App\Models\WarehouseStock;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Stock per warehouse (and so per branch).
+ *
+ * products.stock_quantity stays the company-wide total that every existing screen reads. Each
+ * change to it is mirrored here by Product model hooks, so sales, repairs, scrap, GRN and manual
+ * edits keep the per-warehouse figures right without each of them knowing about warehouses.
+ *
+ * Which warehouse a change hits:
+ *   1. the warehouse set with using() (e.g. the warehouse the issued serials sit in), else
+ *   2. for stock in: the product's home warehouse; for stock out: the home warehouse while it has
+ *      enough, then the warehouses holding the most stock.
+ */
+class BranchStockService
+{
+    private static ?int $context = null;
+
+    private static ?string $note = null;
+
+    /** Run $callback with stock changes booked against $warehouseId. */
+    public static function using(?int $warehouseId, callable $callback, ?string $note = null)
+    {
+        [$prevWh, $prevNote] = [self::$context, self::$note];
+        self::$context = $warehouseId;
+        self::$note = $note;
+        try {
+            return $callback();
+        } finally {
+            self::$context = $prevWh;
+            self::$note = $prevNote;
+        }
+    }
+
+    /** True while a transfer moves stock itself (the product total does not change). */
+    private static bool $silent = false;
+
+    public static function defaultWarehouseId(): ?int
+    {
+        return Warehouse::where('default_warehouse', 'yes')->value('id') ?? Warehouse::min('id');
+    }
+
+    /** Called from the Product created / updated hooks. */
+    public static function productStockChanged(Product $product, int $before, int $after): void
+    {
+        if (self::$silent || $before === $after) {
+            return;
+        }
+        $delta = $after - $before;
+
+        if ($delta > 0) {
+            $wh = self::$context ?: (self::warehouseExists($product->warehouse_id) ? $product->warehouse_id : self::defaultWarehouseId());
+            if ($wh) {
+                self::adjust($product->id, $wh, $delta, 'in');
+            }
+
+            return;
+        }
+
+        $need = -$delta;
+        $rows = WarehouseStock::where('product_id', $product->id)->where('quantity', '>', 0)->lockForUpdate()->get()->keyBy('warehouse_id');
+        $order = collect([self::$context, $product->warehouse_id])->filter()
+            ->concat($rows->sortByDesc('quantity')->keys())->unique()->values();
+
+        foreach ($order as $wh) {
+            if ($need <= 0) {
+                break;
+            }
+            $take = min($need, (int) ($rows[$wh]->quantity ?? 0));
+            if ($take > 0) {
+                self::adjust($product->id, $wh, -$take, 'out');
+                $need -= $take;
+            }
+        }
+        // The total went below what the warehouses held (data drift): book the rest on the first choice.
+        if ($need > 0 && ($wh = $order->first() ?: self::defaultWarehouseId())) {
+            self::adjust($product->id, $wh, -$need, 'out');
+        }
+    }
+
+    /** Move stock between warehouses. The company total does not change. */
+    public static function move(int $productId, int $fromWh, int $toWh, int $qty, string $refType, int $refId, string $note): void
+    {
+        self::$silent = true;
+        try {
+            self::adjust($productId, $fromWh, -$qty, 'transfer_out', $refType, $refId, $note);
+            self::adjust($productId, $toWh, $qty, 'transfer_in', $refType, $refId, $note);
+        } finally {
+            self::$silent = false;
+        }
+    }
+
+    public static function quantity(int $productId, int $warehouseId): int
+    {
+        return (int) WarehouseStock::where('product_id', $productId)->where('warehouse_id', $warehouseId)->value('quantity');
+    }
+
+    /** Warehouse a serial-tracked unit sits in (used to deduct from the right branch). */
+    public static function warehouseOfSerials(array $serialIds): ?int
+    {
+        return ProductSerial::whereIn('id', $serialIds)->whereNotNull('warehouse_id')
+            ->selectRaw('warehouse_id, COUNT(*) n')->groupBy('warehouse_id')->orderByDesc('n')->value('warehouse_id');
+    }
+
+    public static function contextWarehouse(): ?int
+    {
+        return self::$context;
+    }
+
+    private static function adjust(int $productId, int $warehouseId, int $delta, string $type, ?string $refType = null, ?int $refId = null, ?string $note = null): void
+    {
+        DB::transaction(function () use ($productId, $warehouseId, $delta, $type, $refType, $refId, $note) {
+            $row = WarehouseStock::lockForUpdate()->firstOrCreate(['warehouse_id' => $warehouseId, 'product_id' => $productId], ['quantity' => 0]);
+            $before = (int) $row->quantity;
+            $row->update(['quantity' => $before + $delta]);
+
+            StockMovement::create([
+                'product_id' => $productId,
+                'warehouse_id' => $warehouseId,
+                'movement_type' => $type,
+                'quantity' => abs($delta),
+                'stock_before' => $before,
+                'stock_after' => $before + $delta,
+                'reference_type' => $refType,
+                'reference_id' => $refId,
+                'created_by' => Auth::guard('staff_web')->id() ?? null,
+                'notes' => $note ?? self::$note ?? self::describeRequest(),
+            ]);
+        });
+    }
+
+    private static function warehouseExists($id): bool
+    {
+        return $id && Warehouse::whereKey($id)->exists();
+    }
+
+    /** "POST crm/service-request/…" so a warehouse movement can be traced to the screen that caused it. */
+    private static function describeRequest(): ?string
+    {
+        if (app()->runningInConsole() || ! request()) {
+            return 'System';
+        }
+        $route = request()->route()?->getName() ?? request()->path();
+
+        return 'Stock change from '.$route;
+    }
+}

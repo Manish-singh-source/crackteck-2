@@ -131,7 +131,7 @@ class AmcLifecycleService
     }
 
     /** What the contract is billed at: the stored amount, or the plan price when none was stored. */
-    private function billed(Amc $amc): float
+    public function billed(Amc $amc): float
     {
         return (float) $amc->payment_amount ?: (float) ($amc->amcPlan?->total_cost ?? 0);
     }

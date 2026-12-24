@@ -64,6 +64,16 @@ class Product extends Model
      */
     protected static function booted(): void
     {
+        // Mirror every change of the company-wide total into the per-warehouse stock (branch-wise stock).
+        static::created(function (Product $product) {
+            \App\Services\BranchStockService::productStockChanged($product, 0, (int) $product->stock_quantity);
+        });
+        static::updated(function (Product $product) {
+            if ($product->wasChanged('stock_quantity')) {
+                \App\Services\BranchStockService::productStockChanged($product, (int) $product->getOriginal('stock_quantity'), (int) $product->stock_quantity);
+            }
+        });
+
         static::updated(function (Product $product) {
             if (! $product->wasChanged('stock_quantity') || $product->status !== 'active' || $product->stock_status === 'scrap') {
                 return;
@@ -190,6 +200,11 @@ class Product extends Model
     public function subCategorie()
     {
         return $this->belongsTo(SubCategory::class, 'sub_category_id');
+    }
+
+    public function warehouseStocks()
+    {
+        return $this->hasMany(WarehouseStock::class);
     }
 
     public function warehouse()

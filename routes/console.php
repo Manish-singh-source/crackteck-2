@@ -12,6 +12,8 @@ Schedule::command('razorpay:reconcile-payments')->everyTenMinutes();
 
 // Send warranty expiry notifications daily at 9 AM
 Schedule::command('warranty:alert')->dailyAt('09:00');
+// Stock ageing, warranty expiry, creditor due and AMC renewal alerts for staff (each alert sent once).
+Schedule::command('alerts:daily')->dailyAt('09:05')->withoutOverlapping();
 
 // Alert CRM staff about service cases that exceeded their expected timeline (config/service_sla.php)
 Schedule::command('service:overdue-alert')->hourly()->withoutOverlapping();

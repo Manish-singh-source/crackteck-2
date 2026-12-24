@@ -373,6 +373,9 @@ Route::prefix('v1')->group(function () {
             // Route::post('/create-amc-request', 'store');
         });
 
+        // Row 4: engineer / delivery / sales app sends its GPS position (one point or points[])
+        Route::post('/staff-location', [\App\Http\Controllers\Api\StaffLocationController::class, 'store']);
+
         // Delivery Man APIs
         Route::controller(DeliveryOrderController::class)->group(function () {
             Route::get('/orders', 'allOrders');
@@ -383,6 +386,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/order/profile/{order_id}', 'updateOrderProfile');
             Route::post('/order/{order_id}/otp', 'updateOrderOtp');
             Route::post('/order/{order_id}/verify-otp', 'verifyOrderOtp');
+            // Round 5 rows 136, 137, 141-143
+            Route::post('/order/{order_id}/delivery-proof', 'updateOrderProfile');
+            Route::get('/delivery-failure-reasons', 'deliveryFailureReasons');
+            Route::post('/order/{order_id}/delivery-failed', 'deliveryFailed');
 
             Route::get('/delivered-order/{order_id}', 'deliveredOrderDetails');
 

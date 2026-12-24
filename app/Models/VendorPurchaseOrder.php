@@ -18,6 +18,9 @@ class VendorPurchaseOrder extends Model
         'po_amount',
         'po_amount_paid',
         'po_amount_pending',
+        'taxable_amount',
+        'tax_amount',
+        'vendor_gstin',
         'po_status',
     ];
 

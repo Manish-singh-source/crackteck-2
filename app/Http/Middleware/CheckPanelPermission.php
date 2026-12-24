@@ -35,6 +35,11 @@ class CheckPanelPermission
             return $next($request);
         }
 
+        // Row 21: keep a record of every refused request (who, what, which role) for review.
+        if (! ($request->isMethod('GET') && isset(self::DASHBOARDS[$routeName]))) {
+            $this->recordDenial($user, $routeName, $permission, $request);
+        }
+
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
                 'success' => false,
@@ -58,5 +63,24 @@ class CheckPanelPermission
         }
 
         return response()->view('errors.403', ['permission' => $permission], 403);
+    }
+
+    private function recordDenial($user, string $routeName, ?string $permission, Request $request): void
+    {
+        try {
+            \Illuminate\Support\Facades\DB::table('access_denials')->insert([
+                'staff_id' => $user->id,
+                'roles' => method_exists($user, 'getRoleNames') ? $user->getRoleNames()->implode(', ') : null,
+                'route_name' => $routeName,
+                'permission' => $permission,
+                'method' => $request->method(),
+                'url' => mb_substr($request->fullUrl(), 0, 500),
+                'ip' => $request->ip(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 }

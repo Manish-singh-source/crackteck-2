@@ -3,6 +3,7 @@
 **Date:** 22 Dec 2026
 **Source:** `Functionalities Checklist - Linked.xlsx`, sheet **Web Panel**. Rows checked: 19, 20, 24, 52, 53, 79, 80, 81, 83, 85, 93, 108, 145–154 (except 155), 156, 157, 165, 166, 167, 181, 183, 188.
 **Round 3 rows:** 2, 7, 13, 32, 33, 34, 38, 39, 51, 68, 69, 73, 74, 124, 131, 168, 170, 171, 176, 184, 185, 209, 212, 218, 230, 231. See the **Round 3** section at the end.
+**Round 4 and 5 rows:** see the **Round 4** and **Round 5** sections at the end.
 **Environment:** `php artisan serve` → http://127.0.0.1:8000, logged in as Super Admin. Tested in Chrome.
 
 ## Summary
@@ -501,3 +502,166 @@ After all changes: every changed PHP file passes `php -l`, `php artisan view:cac
 | Deploy | Run `php artisan migrate` and `php artisan db:seed --class=PermissionSeeder` on each server. Both were run on this machine. |
 
 Files: `OrderController` (`productPickup`), `Models/OrderItem` (`serialIds`, `pickedSerials`), `Services/WarrantyService`, `Api/DeliveryOrderController`, `e-commerce/order/view.blade.php`, `FinanceReportController`, `crm/reports/financial.blade.php`, migration `2026_12_23_100000_add_product_serial_ids_to_order_items`.
+
+---
+
+## Round 5: rows 4, 8–11, 21, 35, 56, 61, 75, 76, 78, 82, 90, 91, 95, 101, 110, 112, 115, 118–120, 127, 130, 135–137, 141–143, 155, 161, 163, 172, 193, 196–199, 202, 203, 217, 226–229, 232–234, 238, 239
+
+**Date:** 24 Dec 2026. The sheet marks every row in this round **Not Made**. Each row was checked first. Some were already partly there and were completed; the rest were built. Everything was tested in Chrome as Super Admin. App-side steps were tested through the engineer (staff 4) and delivery (staff 2) APIs.
+
+### Summary
+
+- **Partly there, completed:** 21, 35, 90, 101, 112, 127, 130, 135, 232, 233
+- **Missing, built:** 4, 8, 9, 10, 11, 56, 61, 75, 76, 78, 82, 91, 95, 110, 115, 118, 119, 120, 136, 137, 141, 142, 143, 155, 161, 163, 172, 193, 196, 197, 198, 199, 202, 203, 217, 226, 227, 228, 229, 234, 238, 239
+- **Bugs found and fixed on the way:** 6 (see *Bugs fixed in round 5*)
+
+### Row-by-row
+
+| Row(s) | Function | Result | What was done / tested |
+|---|---|---|---|
+| 4 | Live field staff location tracking | BUILT | **App:** `POST /api/v1/staff-location` (lat/lng, accuracy, battery). **Web:** *Staff Tracking* page with a map, latest point per staff, "live" if the last point is under 15 min old, and a route trail per day. Test points were posted and showed on the map. |
+| 8, 9, 10, 11, 161 | Stock ageing, warranty, creditor and AMC renewal alerts | BUILT | **Alerts** page and an alert strip on the CRM dashboard. Thresholds: stock ageing 90 days (warning) and 180 days (critical); warranty expiry within 30 days; creditor bills due within 7 days; AMC end within 30 days. `alerts:daily` runs every day at 09:05 and notifies staff once per item (`alert_logs` prevents repeats). "Run now" was tested. Row 161 is the same AMC renewal alert. |
+| 21 | Restricted access by role | COMPLETED | Route permissions already existed. Added: every refused request is logged in `access_denials` (staff, route, URL, IP), and the **Access Restrictions** page shows the role × module matrix plus recent denials. Tested with a staff user who has no panel role. |
+| 35 | Customer payment / outstanding history | COMPLETED | New *Account* block on the CRM and e-commerce customer pages: billed, paid, outstanding, bills with age and due date (using the customer's credit days), and the full payment history. The totals match the *Outstanding & Debtors* report. |
+| 196, 197 | Credit period approval and tracking | BUILT | **Credit Control** page. Staff request credit days and a limit; a second person approves or rejects (rejecting needs a reason). Approved terms are saved on the customer. Tracking shows the limit used, overdue bills and blocked accounts. Tested: customer 4, 30 days / ₹5,00,000; rejecting without a reason was refused; approved; 45% used. |
+| 56 | OTR report generation | BUILT | Read as the **Onsite Technical Report**: a printable report per service case covering customer, device, engineer visits, diagnosis, parts, photos and customer sign-off. *OTR* button next to *Job Sheet*. |
+| 61 | Diagnosis videos | BUILT | **App:** the submit-diagnosis API accepts `diagnosis_videos[]` (mp4/webm/mov, up to 3 × 35 MB; new clips are added to earlier ones). **Web:** the diagnosis card shows a player and an upload. Tested: a WebM clip uploaded and played; a fake mp4 was refused (422). |
+| 75 | Pickup photo | BUILT | **App:** pickup OTP verification accepts `pickup_photos[]`, condition notes and accessories. **Web:** an intake card on the case adds or replaces photos. |
+| 76 | Pickup slip | BUILT | Printable slip with number PS-YYYYMM-0001, device, condition, accessories, photos and signature lines. |
+| 78 | Direct in-house repair case | BUILT | **Walk-in repair** (button on the Service Request list): creates the customer if new, the case, the device, the intake with photos and the slip, and assigns a workshop engineer in one step. The case then follows the in-house repair flow from round 4. Tested: case SRV-2026-0002, slip PS-202612-0001. |
+| 82 | Repair job sheet | BUILT | The existing job sheet gained a **Workshop repair** block: intake, slip, condition, accessories, workshop engineer, estimate and decision, repair, QC result and the estimate lines. |
+| 90, 91 | Part request justification and photos | COMPLETED | The engineer `request-part` API was a stub that only returned "Request part API is working." It now: requires a justification (at least 10 characters), takes up to 5 photos, checks that the engineer is assigned to the case and that the case is open, and refuses a second open request for the same part (409). Part requests made from the diagnosis also store the justification and photos. Both show on the web request. Tested: 422 with no justification, 201 with a photo, 409 on the duplicate. |
+| 95 | Purchase escalation when unavailable | BUILT | When stock is short, the spare-part request shows the shortfall and an *Escalate to purchase* form. It creates a purchase request (PR-YYYYMM-0001, normal or urgent) and alerts the warehouse. The warehouse **Purchase Requests** page moves it through open → ordered (vendor required) → received, and the requester is notified at each step. Tested: 20 units asked with 7 in stock, so the form showed "short by 13"; PR-202612-0001 created; a second escalation was refused; "ordered" with no vendor was refused; then ordered and received, with 3 notifications. "Received" only updates the purchase request; the stock itself is booked through the GRN (row 112). |
+| 101, 130 | Stock deduction, from the correct branch | COMPLETED | Deduction already worked (round 4). Issuing a part now asks for the warehouse, takes the stock out of that warehouse, and refuses a serial that sits in another warehouse. Tested with part request #4: Warehouse 2 was refused ("Serial … is in Warehouse 1"); Warehouse 1 worked, stock went from 8 to 7, the serial was marked sold, and the movement was logged for warehouse 1. |
+| 110, 238 | Barcode scanning and barcode report | BUILT | **Scan** page (camera or USB scanner) looks up any code: product, serial, AMC device. **Barcode report** lists coverage (with or without a barcode) and generates missing barcodes. **Labels** prints Code 128 labels. |
+| 112 | GRN | COMPLETED | The GRN from round 4 now books the stock into a chosen warehouse (branch stock). |
+| 115, 239 | Branch-wise stock and branch reports | BUILT | **Branches** (create and edit, linked to warehouses), **Branch Stock** (quantity per product per warehouse, held in `warehouse_stocks` and kept in step with the product total), and a **Branch Report** (stock value, movements, sales and service per branch). |
+| 118, 119, 120 | Stock transfer between branches / warehouses, with approval | BUILT | Request → approve or reject (by a second person; reject needs a note) → dispatch (serials chosen) → receive. Stock and serials move only at dispatch and receive. Tested: STR-202612-0001 from Warehouse 1 to Warehouse 2, received. |
+| 127 | Warranty claim tracking | COMPLETED | Claims already existed per warranty. Added one **Warranty Claims** list across all warranties: status filters (open, overdue, repaired, replaced, rejected), turnaround and remaining days, average turnaround, search and CSV export. |
+| 135, 136, 137 | Delivery OTP, signature, photo | COMPLETED | See *Delivery proof and failed deliveries* below. |
+| 141, 142, 143 | Failed delivery report, reschedule, undelivered package approval | BUILT | See below. |
+| 155 | AMC device barcode | BUILT | *Generate device barcodes* on the AMC page gives each covered device a code (AMC####D#####XXX); *Labels* prints them. The warehouse scan page finds the AMC device by its code. Tested: 3 codes on AMC 2. |
+| 163, 193 | AMC invoice, AMC renewal invoice | BUILT | **AMC Invoices**: one invoice per AMC, GST-inclusive at the plan's tax rate. Numbers are AMI-YYYYMM-0001 for a new AMC and AMR-YYYYMM-0001 for a renewal. The due date uses the customer's credit days (default 7). Paid status comes from the AMC payment. Renewing an AMC raises its renewal invoice automatically. Tested: AMI-202612-0001 ₹1,240 (taxable ₹1,050.85 + GST ₹189.15); a second invoice for the same AMC was refused; AMR-202612-0001 ₹990. |
+| 228, 229 | AMC report, AMC renewal report | BUILT | **AMC Reports** page: *AMC* tab (active, expiring, expired, value, visits used) and *Renewals* tab (due, renewed, lapsed, renewal rate = renewed ÷ (renewed + lapsed)). CSV export. |
+| 172 | Product quotation from remote support | BUILT | *Quote products* on a remote support job creates a draft quotation (QT-YYYY-####) linked to the job and the customer's lead (created if missing). Products come from the catalogue; the unit price is pre-filled before tax. A note is added to the job and sales is alerted. Tested: QT-2026-0002 (₹23,904.01). |
+| 198, 199, 234 | Tax receivable, tax payable, tax report | BUILT | **Tax Report**. Output GST (payable) comes from orders, service quotations, quotation invoices and AMC invoices. Input GST (receivable) comes from vendor bills, which now have taxable amount, GST amount and vendor GSTIN fields (GSTIN format checked, stored in capitals). Tabs: summary (net payable), output, input, and bills missing GST details. CSV export. Tested: bill 3 GST ₹228.81 shows as input credit; for Oct–Dec, output ₹45,970.17, net payable ₹45,741.36. |
+| 202, 203 | Asset management, depreciation | BUILT | **Assets** register (AST-YY-####): category, cost, purchase date, location, holder, method (straight line or written-down value), rate or life, salvage value, disposal. Depreciation is worked out per Indian financial year (April–March), pro rata by days, and stops at disposal, with gain or loss on sale. Delete is allowed only within a day of creation. Tested: laptop ₹72,000, straight line over 3 years: FY 25-26 ₹11,634.70, book value ₹43,232.88; bike at 15% WDV sold on 20 Dec 2026 for ₹50,000 shows a loss of ₹1,529.10. |
+| 217 | Sales-to-Ops handover | BUILT | When a customer accepts a quotation, a handover (HO-YYYYMM-####) is created for operations, with a checklist that depends on the type (AMC / service / product). It can also be created by hand. Ops acknowledge → start → complete; completion needs every checklist item ticked, and cancelling needs a note. Tested: HO-202612-0001 created automatically for QT-2026-0002 and completed; completing HO-202612-0002 with an open checklist item was refused. |
+| 226 | Customer rating report | BUILT | **Rating Report**: average rating, distribution, ratings per engineer (remote jobs counted for their remote engineer), low ratings, CSV export. Tested: average 3.67 from 3 ratings. |
+| 227 | Penalty report | BUILT | **Penalties**: record a penalty against staff (reason, amount, linked case); you cannot penalise yourself. Waiving needs a second person (Super Admin excepted). The report shows totals per staff and per reason. |
+| 232 | Revenue report | COMPLETED | The Revenue page left out money customers paid for spare parts on service cases. It is now a source of its own (*Spare Parts (service cases)*, ₹13,419.68 in the test data). The P&L used to add these payments separately, so it was changed to avoid counting them twice; P&L income and Revenue now agree (₹1,77,068.88). |
+| 233 | Outstanding report | COMPLETED | The *Outstanding & Debtors* tab (round 4) was checked against the new customer account (row 35): same bills and totals (₹2,25,178.40 from 2 customers). |
+
+### Delivery proof and failed deliveries (rows 135–137, 141–143)
+
+- **Proof (delivery app):**
+  - New `POST /api/v1/order/{id}/delivery-proof` saves delivery photos, the signature (image file or a base64 data image, checked to be a real image) and the receiver's name.
+  - OTP: generated with a secure random number. If the SMS fails, the API returns an error instead of pretending it was sent. The OTP is shown in the API reply only in the local/testing environment.
+  - Verification: up to 5 tries, then locked. If the order requires a signature, it cannot be completed without one. Saves the time of OTP verification and how delivery was confirmed.
+  - Only the assigned delivery person can act; the token user must match.
+- **Failed attempt (app or web):**
+  - Reasons: customer not available, address not found, refused, and others; *Other* needs a note.
+  - *Reschedule* sets a new expected date.
+  - *Return* asks for approval of the undelivered package.
+- **Approval (web):**
+  - Approve: the serials go back into stock, the order returns to *approved, unassigned*.
+  - Reject: needs a note.
+  - You cannot approve your own request (Super Admin excepted).
+- **Web:**
+  - A *Delivery proof* card on the order page, with a printable proof.
+  - A **Failed Deliveries** report with filters, counts by reason and CSV export.
+- **Tested on order 4:**
+  - Wrong delivery person → 403. Reschedule to 26 Dec 2026.
+  - Return requested; a duplicate was refused. Rejecting without a note was refused; rejected with a note. A new return was approved (serials back in stock).
+  - Delivery again with *signature required*: wrong OTP refused; no signature refused; an invalid signature refused. Photo, signature and name saved, then delivered.
+
+### Bugs fixed in round 5
+
+| Bug | Effect | Fix |
+|---|---|---|
+| Delivery app *update order profile* called `$order->profile`, which does not exist | The delivery photo upload crashed every time | Rewritten; photos go to `delivery_photos` |
+| `ServiceRequestProductRequestPart` lacked `justification`, `request_photos`, `warehouse_id` in `$fillable` | The warehouse a part was issued from was silently not saved | Added, plus the `request_photos` array cast |
+| `StockMovement` lacked fields in `$fillable` | Warehouse on stock movements was dropped | Added |
+| Engineer `request-part` API was a stub | Engineers could not raise a part request from the app | Implemented (rows 90, 91) |
+| Revenue left out paid spare parts; the P&L would have counted them twice once added | Revenue understated by ₹13,419.68 | Added as a source; P&L uses the same list |
+| Service case bills rebuilt by observers (see *Round 5 follow-up*) | Repair invoices overwritten; spare parts paid on their own quote charged again on the case bill | One shared `ServiceBillService`; existing bills recalculated |
+| Public storage link missing on this machine | Every uploaded file returned 403 | `php artisan storage:link` (needed on each server) |
+
+### Seen but not changed (needs a decision)
+
+- `APP_NAME=Laravel` shows on the printed slips, reports and invoices. Set the company name in `.env`.
+- The Fast2SMS key is invalid on this machine, so delivery and pickup OTP SMS fail here. Set a valid key on the server.
+- Product 3 has 10 active serials but a stock of 8 (from before this round).
+- The older `warranty:alert` command covers audit devices only. The new `alerts:daily` covers customer warranties.
+
+### Files (round 5)
+
+- **Migration:** *new* `2026_12_24_100000_round5_checklist_features` (staff_locations, alert_logs, access_denials, branches, warehouse_stocks, stock_transfers, stock_transfer_items, purchase_requests, order_delivery_attempts, customer_credit_requests, company_assets, sales_handovers, staff_penalties, plus new columns)
+- **Services:** *new* `AlertCenterService`, `AmcInvoiceService`, `BranchStockService`, `CustomerAccountService`, `DeliveryAttemptService`, `DepreciationService`, `SalesHandoverService`, `StaffAlert`, `StockTransferService`. Changed: `AmcLifecycleService`, `QuotationWorkflowService`, `RevenueService`, `SparePartWorkflowService`
+- **Controllers:** *new* `AccessRestrictionController`, `AlertCenterController`, `AmcBillingController`, `Api/StaffLocationController`, `AssetController`, `CustomerCreditController`, `DeliveryAttemptController`, `OpsReportController`, `RemoteQuotationController`, `ServiceCaseDocsController`, `StaffTrackingController`, `TaxReportController`, `Warehouse/BarcodeController`, `Warehouse/BranchStockController`, `Warehouse/PurchaseRequestController`, `Warehouse/StockTransferController`. Changed: `AmcLifecycleController`, `Api/DeliveryOrderController`, `FieldEngineerController`, `FinanceReportController`, `JobSheetController`, `PickupRequestController`, `SparePartController`, `StockReceiptController`, `VendorPurchaseBillController`, `Warehouse/WarrantyController`, `Middleware/CheckPanelPermission`
+- **Models:** *new* `Branch`, `CustomerCreditRequest`, `PurchaseRequest`, `StaffLocation`, `StockTransfer`, `StockTransferItem`, `WarehouseStock`. Changed: `AmcProduct`, `Customer`, `Order`, `Product`, `ProductSerial`, `Quotation`, `ServiceRequestProductPickup`, `ServiceRequestProductRequestPart`, `StockMovement`, `VendorPurchaseOrder`, `Warehouse`
+- **Command:** *new* `DailyAlertsCommand` (`alerts:daily`, scheduled 09:05 in `routes/console.php`)
+- **Views:** *new* `crm/access-control`, `crm/alerts`, `crm/amc-billing/*`, `crm/assets/*`, `crm/assigned-jobs/quotation`, `crm/customer-credit`, `crm/customer/partials/account`, `crm/delivery-man/failed-report`, `crm/handovers`, `crm/partials/alerts-strip`, `crm/penalties`, `crm/reports/ratings`, `crm/reports/tax`, `crm/service-request/{walk-in, pickup-slip, otr-report, partials/intake, partials/diagnosis-media}`, `crm/spare-parts-requests/partials/{justification, escalation}`, `crm/staff-tracking`, `e-commerce/order/delivery-proof`, `e-commerce/order/partials/delivery-proof`, `warehouse/barcode/*`, `warehouse/branches/*`, `warehouse/purchase-requests`, `warehouse/stock-transfers/*`, `warehouse/warranty-master/claims`; and changes to the existing pages they plug into (customer, AMC, service request, job sheet, order, spare parts, vendor bill, both sidebars)
+- **Routes and permissions:** `routes/web.php`, `routes/warehouse.php`, `routes/api.php`, `config/panel_permissions.php` (every new route maps to a permission)
+
+### Test data created in round 5 (local database)
+
+| Record | Details |
+|---|---|
+| Branches / stock | Branch 2 with Warehouse 2; transfer STR-202612-0001 (received) |
+| Tracking / access / alerts | 3 location points; 2 access denials; 2 alert log rows |
+| Credit | Request 1 for customer 4: 30 days / ₹5,00,000, approved |
+| Workshop | Walk-in case 12 (SRV-2026-0002), slip PS-202612-0001, diagnosis video |
+| Part requests | #4 on case 12: issued from Warehouse 1 (cash ₹902). #5 on case 6: 20 units, pending, escalated as PR-202612-0001 (received, vendor 1) |
+| Delivery | Order 4: rescheduled, return rejected, return approved, then delivered with OTP, signature and photo |
+| AMC | 3 device barcodes on AMC 2; invoices AMI-202612-0001 (AMC 2) and AMR-202612-0001 (AMC 4) |
+| Sales | Quotation QT-2026-0002 from remote job SR 5; handovers HO-202612-0001 (completed) and HO-202612-0002 |
+| Finance | Vendor bill 3: GST ₹228.81; assets AST-26-0001 and AST-26-0002 (disposed) |
+| Penalties | Penalties 1 (waived), 2 and 3 |
+
+### Deploy steps
+
+1. `php artisan migrate`
+2. `php artisan db:seed --class=PermissionSeeder` (adds the new modules; then give roles access in *Edit Role*)
+3. `php artisan storage:link`
+4. Make sure the scheduler cron runs (`alerts:daily` at 09:05)
+5. In `.env`, set `APP_NAME` (the company name, for the prints) and a valid Fast2SMS key
+
+After all changes: all 123 changed or new PHP files pass `php -l`, `php artisan view:cache` compiles, `route:list` loads (1,087 routes), the permission seeder reports nothing missing, 51 new or touched pages and CSV exports return HTTP 200, and the log has no new errors. Nothing was committed.
+
+### Round 5 follow-up: service case bills fixed
+
+This was first listed as *seen but not changed*; it was then fixed on request.
+
+**Problem.** Three model observers (case, device, part request) and the engineer's "job completed" step each had their own copy of the bill calculation. On every change they rebuilt the case bill (`service_request_quotations`) as service charges + catalogue price of each part, with tax set to 0. As a result:
+
+- **In-house repair invoices were overwritten.** Case 7's invoice (₹2,15,232 from the approved estimate) became ₹11,008.20 with a stale tax figure. Raising a part request on repair case 6 turned its ₹2,596 invoice into ₹300.
+- **Spare parts were charged twice.** A part quoted, approved and paid on its own quote (round 4 flow) was also added to the case bill: case 11 billed ₹10,608.20 for an SSD already paid (₹12,517.68); case 12 billed ₹902 again.
+- **Quantity was ignored**, and the invoice page and PDF listed only `used` parts (the PDF at selling price), so the lines did not add up to the total.
+
+**Fix.** New `App\Services\ServiceBillService::sync()` is now the only calculation; the three observers and the engineer completion step call it. Rules:
+
+1. A bill with money received on it (paid or part-paid) is never rewritten.
+2. A case with an approved repair estimate is billed from its estimates (`RepairEstimateService::syncInvoice`, now public).
+3. Otherwise: service charges + parts in a billable status (*used, delivered, customer approved*) that are **not** billed on their own quote, at catalogue final price (GST included) × quantity. Discount, delivery charge and round-off already on the bill are kept; tax is reset to 0 instead of being left stale.
+4. The invoice page and PDF list the same parts as the total. A part billed on its own quote shows *Billed separately (spare part quote #n, ₹amount)* at ₹0.
+
+**Existing bills recalculated:**
+
+| Case | Before | After |
+|---|---|---|
+| 6 | ₹300 | ₹2,596 (repair estimate, GST ₹396) |
+| 7 | ₹11,008.20 | ₹2,15,232 (repair estimate, GST ₹32,832) |
+| 11 | ₹10,608.20 | ₹0 (SSD paid on its own quote) |
+| 12 | ₹1,602 | ₹700 (part ₹902 paid on its own quote) |
+
+All other cases are unchanged.
+
+**Tested:**
+
+- 7 rule checks in a rolled-back transaction, all passed: a part status change keeps the repair invoice; a service-charge change recalculates; a part without its own quote is charged 2 × ₹902; once quoted it drops off; a discount is kept; a part-paid bill is untouched; separately paid parts stay off.
+- In Chrome: the invoices for cases 7, 11 and 12 show the right totals and the *billed separately* note.
+- Outstanding is now ₹4,17,892.00 (was ₹2,25,178.40): +₹2,04,223.80 for case 7, −₹10,608.20 for case 11 and −₹902 for case 12.
+- Tax report, Oct–Dec: output GST ₹78,802.17 and net payable ₹78,573.36 (case 7's GST now counted). This replaces the earlier figures (₹45,970.17 / ₹45,741.36), which came from the wrong bill.
+
+**Files:** *new* `Services/ServiceBillService`; `Observers/ServiceRequestObserver`, `Observers/ServiceRequestProductObserver`, `Observers/ServiceRequestProductRequestPartObserver`, `Services/RepairEstimateService`, `FieldEngineerController` (job completion), `InvoiceController`, `Models/ServiceRequestProductRequestPart` (`isBilledSeparately()`), `crm/invoice/service-request-invoice.blade.php`, `crm/invoice/service-request-invoice-pdf.blade.php`.

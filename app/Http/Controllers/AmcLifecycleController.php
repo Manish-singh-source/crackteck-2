@@ -60,7 +60,16 @@ class AmcLifecycleController extends Controller
             return redirect()->route('amcs-request.view', $id)->withErrors($e->errors());
         }
 
-        return redirect()->route('amcs-request.view', $new->id)->with('success', "AMC renewed as {$new->request_id}.");
+        // Row 193: the renewal is billed straight away (free plans have nothing to bill).
+        $invoiceNote = '';
+        try {
+            $invoice = app(\App\Services\AmcInvoiceService::class)->generate($new->fresh(['amcPlan', 'customer']), auth('staff_web')->id());
+            $invoiceNote = " Renewal invoice {$invoice->invoice_number} raised for ₹".number_format($invoice->total_amount, 2).'.';
+        } catch (ValidationException $e) {
+            $invoiceNote = ' No renewal invoice: '.collect($e->errors())->flatten()->first();
+        }
+
+        return redirect()->route('amcs-request.view', $new->id)->with('success', "AMC renewed as {$new->request_id}.".$invoiceNote);
     }
 
     private function run($id, callable $action, ?string $message = null)

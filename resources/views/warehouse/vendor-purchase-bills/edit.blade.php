@@ -127,6 +127,12 @@
                                     ])
                                 </div>
 
+
+                                {{-- GST on the bill (input tax credit) --}}
+                                <div class="col-4"><label class="form-label">Taxable value (₹)</label><input type="number" step="0.01" min="0" name="taxable_amount" class="form-control" value="{{ old('taxable_amount', $vendorPurchaseBill->taxable_amount) }}" placeholder="Amount before GST"></div>
+                                <div class="col-4"><label class="form-label">GST on bill (₹)</label><input type="number" step="0.01" min="0" name="tax_amount" class="form-control" value="{{ old('tax_amount', $vendorPurchaseBill->tax_amount) }}" placeholder="CGST + SGST or IGST"></div>
+                                <div class="col-4"><label class="form-label">Vendor GSTIN</label><input name="vendor_gstin" maxlength="15" class="form-control text-uppercase" value="{{ old('vendor_gstin', $vendorPurchaseBill->vendor_gstin) }}" placeholder="27ABCDE1234F1Z5"></div>
+
                                 {{-- po_status --}}
                                 <div class="col-4">
                                     @include('components.form.select', [

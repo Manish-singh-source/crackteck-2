@@ -13,6 +13,8 @@ class Customer extends Authenticatable implements JWTSubject
 
     protected $fillable = [
         'customer_code',
+        'credit_days',
+        'credit_limit',
         'first_name',
         'last_name',
         'phone',

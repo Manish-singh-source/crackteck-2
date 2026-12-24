@@ -9,6 +9,7 @@ class Warehouse extends Model
 {
     //
     protected $fillable = [
+        'branch_id',
         'warehouse_code',
         'name',
         'type',
@@ -34,6 +35,16 @@ class Warehouse extends Model
         'verification_status',
         'status',
     ];
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function stocks(): HasMany
+    {
+        return $this->hasMany(WarehouseStock::class);
+    }
 
     public function racks(): HasMany
     {

@@ -83,7 +83,9 @@
                                                                 <tr>
                                                                     <td>
                                                                         <a
-                                                                            href="{{ route('service-request.view-service', $request->serviceRequest->id) }}">
+                                                                            href="{{ $request->serviceRequest->service_type === 'amc'
+                                                                                ? route('service-request.view-amc-service-request', $request->serviceRequest->id)
+                                                                                : route('service-request.view-quick-service-request', $request->serviceRequest->id) }}">
                                                                             {{ $request->serviceRequest->request_id }}
                                                                         </a>
                                                                     </td>
@@ -122,10 +124,7 @@
                                                                     </td>
                                                                 </tr>
                                                             @empty
-                                                                <tr>
-                                                                    <td colspan="5" class="text-center">No case transfer
-                                                                        requests found.</td>
-                                                                </tr>
+                                                                {{-- Left empty: DataTables shows its own "no data" row; a colspan row here broke the table script. --}}
                                                             @endforelse
                                                         </tbody>
                                                     </table>

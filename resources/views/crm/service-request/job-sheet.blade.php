@@ -55,7 +55,8 @@
     <h2>{{ $loop->iteration }}. {{ $product->name }}</h2>
     <table>
         <tr><th>Type</th><td>{{ $product->typeLabel() }}</td><th>Brand</th><td>{{ $product->brandLabel() }}</td></tr>
-        <tr><th>Model No</th><td>{{ $product->model_no ?: 'N/A' }}</td><th>Status</th><td>{{ $label($product->status) }}</td></tr>
+        <tr><th>Model No</th><td>{{ $product->model_no ?: 'N/A' }}</td><th>Serial / MAC</th><td>{{ $product->mac_address ?: 'N/A' }}</td></tr>
+        <tr><th>Status</th><td colspan="3">{{ $label($product->status) }}</td></tr>
         <tr><th>Reported Issue</th><td colspan="3" class="text">{{ $product->description ?: 'N/A' }}</td></tr>
     </table>
 

@@ -39,7 +39,8 @@ class StoreOrderRequest extends FormRequest
             'assigned_person_type' => 'nullable|in:delivery_man,engineer',
             'assigned_person_id' => 'nullable|integer',
 
-            'status' => 'required|in:pending,confirmed,processing,shipped,delivered,cancelled,returned',
+            // Must match the orders.status values (and the create form's dropdown).
+            'status' => 'required|in:'.implode(',', \App\Models\Order::STATUS_OPTIONS),
 
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|integer',

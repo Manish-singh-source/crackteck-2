@@ -665,3 +665,31 @@ All other cases are unchanged.
 - Tax report, Oct–Dec: output GST ₹78,802.17 and net payable ₹78,573.36 (case 7's GST now counted). This replaces the earlier figures (₹45,970.17 / ₹45,741.36), which came from the wrong bill.
 
 **Files:** *new* `Services/ServiceBillService`; `Observers/ServiceRequestObserver`, `Observers/ServiceRequestProductObserver`, `Observers/ServiceRequestProductRequestPartObserver`, `Services/RepairEstimateService`, `FieldEngineerController` (job completion), `InvoiceController`, `Models/ServiceRequestProductRequestPart` (`isBilledSeparately()`), `crm/invoice/service-request-invoice.blade.php`, `crm/invoice/service-request-invoice-pdf.blade.php`.
+
+## Round 6: end-to-end check of every "Not Made" row (built in round 5)
+
+All 52 rows were run through their real workflow: the web pages in Chrome, the app APIs with real engineer and delivery tokens, and the figures checked against the database. All rows work. Five problems turned up along the way and were fixed.
+
+### Bugs fixed
+
+| Where | Problem | Fix |
+|---|---|---|
+| Tax report (row 234) | GST on spare parts quoted and paid on their own during a service case was not counted anywhere. These parts are kept off the service invoice so they are not charged twice, but the tax report only read invoices. The note on the page wrongly said they were on the service invoice. | New source *Spare parts (service cases)*, using the same rows and date as Revenue. Note corrected. Test data: ₹12,872.61 taxable, ₹2,317.07 GST. |
+| AMC renewal (rows 163, 229) | A renewal could be given a start date inside the running term, so the customer was billed twice for the same days. | Refused, with the first allowed date in the message. Mid-term plan changes still go through *Upgrade*. |
+| COD orders: revenue and customer statement (rows 35, 232) | A COD payment was dated when the order was **placed**, not when the cash was collected. An order collected in a later month was booked in the wrong month. | Settling cash on the Delivery Board now dates the payment at the collection time. |
+| App API (rows 61, 75, 90, 136) | Validation errors on photo fields came back with a fake `…_url` field holding the error message as a URL. | The `errors` block of a reply is left as it is. |
+| App API: diagnosis list (row 61) | Videos uploaded with a diagnosis were saved and shown on the web, but the app's diagnosis list never returned them. | `diagnosis_videos` and `diagnosis_videos_url` are now returned. Video fields get full URLs like photos. |
+
+### Workflows tested in this round
+- **Live location (4):** points saved, another staff ID refused, latitude out of range refused. The engineer shows *Live* on the Field Staff Tracking map.
+- **Part request from the app (90, 91):** no justification gives 422, valid request with a photo gives 201, a second request gives 409, a non-assigned engineer gives 403. Photo and justification show on the request page.
+- **Part issue (101, 130):** quotation ₹1,770 → customer approval → short payment refused → paid. Serial of another product refused, serial from another warehouse refused, then issued from Warehouse 1. Stock 7→6, Warehouse 1 7→6, serial sold, stock movement logged.
+- **Delivery OTP / proof (135–137):** OTP before pickup refused. Assign → accept → pickup → OTP. Wrong OTP refused. Empty proof and bad signature refused. Photo, signature and receiver saved. Correct OTP gives *Delivered*. Proof shows on the order page. COD cash recorded and settled.
+- **Diagnosis videos (61):** a non-video file refused. Video uploaded from the app and from the web, both play.
+- **Pickup photos (75):** web intake saved. App pickup OTP verified with a photo, on a temporary state that was then restored.
+- **Reports checked against the database:** barcode scan and report (110, 238), branch-wise (239), warranty claims (127), ratings (226), AMC and renewal (228, 229), revenue (232), outstanding (233; ₹4,18,682 = ₹4,17,892 + ₹590 AMC renewal + ₹200 walk-in bill), tax (234), customer account (35).
+- **Access restrictions (21):** a staff member with no panel role gets 403 and the attempt is logged. Super Admin gets 200.
+
+**Test data added:** part request #7 on SRV-2026-0003 (paid ₹1,770, issued). Diagnosis 6 on case 13, so case 13 is now *completed* with bill SRQ-20261224-0013 (₹200, unpaid). Order ORD-20261224-0001 delivered and COD of ₹61,348.20 settled. Staff location points for staff 4.
+
+**Files:** `TaxReportController`, `crm/reports/tax.blade.php`, `Services/AmcLifecycleService`, `Services/OrderDeliveryService`, `Middleware/ExposeApiMediaUrls`, `FieldEngineerController` (diagnosis list).

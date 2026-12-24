@@ -31,6 +31,13 @@ class CategorieController extends Controller
         return view('/e-commerce/categories/index', compact('parentCategorie'));
     }
 
+    // Categories and sub-categories are added from forms on the categories list page; the old standalone
+    // create page posted to a route that no longer exists, and this method was missing, so the URL crashed.
+    public function create()
+    {
+        return redirect()->route('category.index');
+    }
+
     public function storeParent(Request $request)
     {
         $validator = Validator::make($request->all(), [

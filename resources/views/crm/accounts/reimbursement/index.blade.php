@@ -208,10 +208,7 @@
                                                                     </td>
                                                                 </tr>
                                                             @empty
-                                                                <tr>
-                                                                    <td colspan="10" class="text-center">No reimbursements
-                                                                        found</td>
-                                                                </tr>
+                                                                {{-- Left empty: DataTables shows its own "no data" row; a colspan row here broke the table script. --}}
                                                             @endforelse
                                                         </tbody>
                                                     </table>

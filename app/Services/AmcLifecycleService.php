@@ -79,6 +79,13 @@ class AmcLifecycleService
         // New term starts the day after the current one ends (or the chosen date).
         $start = $startDate ? Carbon::parse($startDate)->startOfDay() : (($amc->contractEnd()?->copy()->addDay()) ?? now()->startOfDay());
 
+        // A renewal must not overlap the running term, or the customer is billed twice for the same days.
+        // (A plan change mid-term is an upgrade, not a renewal.)
+        $currentEnd = $amc->contractEnd();
+        if ($currentEnd && $start->lte($currentEnd)) {
+            throw ValidationException::withMessages(['renew' => 'The renewal must start after the current term ends ('.$currentEnd->format('d M Y').'). Choose '.$currentEnd->copy()->addDay()->format('d M Y').' or later, or use Upgrade to change the plan now.']);
+        }
+
         return DB::transaction(function () use ($amc, $plan, $start, $staffId) {
             $new = Amc::create([
                 'request_id' => 'SR-'.uniqid(),

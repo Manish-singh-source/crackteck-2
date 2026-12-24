@@ -88,7 +88,21 @@ class TaxReportController extends Controller
             ->get(['i.invoice_number', 'i.invoice_date', 'i.subtotal', 'i.discount_amount', 'i.tax_amount', 'i.total_amount', 'c.first_name', 'c.last_name'])
             ->map(fn ($i) => $row('AMC invoices', $i->invoice_number, $i->invoice_date, "{$i->first_name} {$i->last_name}", $i->subtotal - $i->discount_amount, $i->tax_amount, $i->total_amount));
 
-        return $orders->concat($service)->concat($sales)->concat($amc)->sortBy('date')->values();
+        // Spare parts quoted and paid on their own during a service case. They are kept off the
+        // service invoice (ServiceBillService) so they are not charged twice, so their GST is counted here.
+        // Same rows and date (paid_at) as the Revenue report's "Spare Parts (service cases)".
+        $parts = DB::table('service_request_product_request_parts as p')->join('service_requests as sr', 'sr.id', '=', 'p.request_id')
+            ->leftJoin('customers as c', 'c.id', '=', 'sr.customer_id')
+            ->whereNull('p.deleted_at')->where('p.paid_amount', '>', 0)->where('p.quoted_amount', '>', 0)->where('p.tax_percent', '>', 0)
+            ->whereBetween('p.paid_at', [$from, $to])
+            ->get(['p.id', 'sr.request_id', 'p.paid_at', 'p.unit_price', 'p.requested_quantity', 'p.quoted_amount', 'c.first_name', 'c.last_name'])
+            ->map(function ($p) use ($row) {
+                $taxable = round((float) $p->unit_price * max(1, (int) $p->requested_quantity), 2);
+
+                return $row('Spare parts (service cases)', "{$p->request_id} / part #{$p->id}", $p->paid_at, "{$p->first_name} {$p->last_name}", $taxable, (float) $p->quoted_amount - $taxable, $p->quoted_amount);
+            });
+
+        return $orders->concat($service)->concat($sales)->concat($amc)->concat($parts)->sortBy('date')->values();
     }
 
     /** GST paid to vendors on purchases (input tax credit, receivable / set off). */

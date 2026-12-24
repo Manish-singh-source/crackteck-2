@@ -68,16 +68,16 @@
 <script src="{{ asset('assets/libs/apexcharts/apexcharts.min.js') }}"></script>
 
 <!-- Widgets Init Js -->
-<script src="{{ asset('assets/js/pages/crm-dashboard.init.js') }}"></script>
+{{-- Template demo script removed: its target elements do not exist on these pages, so it only threw console errors. <script src="{{ asset('assets/js/pages/crm-dashboard.init.js') }}"></script> --}}
 
 <!-- Boxplot Charts Init Js -->
-<script src="{{ asset('assets/js/pages/apexcharts-heatmap.init.js') }}"></script>
+{{-- Template demo script removed: its target elements do not exist on these pages, so it only threw console errors. <script src="{{ asset('assets/js/pages/apexcharts-heatmap.init.js') }}"></script> --}}
 
 <!-- for basic area chart -->
 {{-- <script src="{{ asset('apexcharts.com/samples/assets/stock-prices.js') }}"></script> --}}
 
 <!-- Apexcharts Init Js -->
-<script src="{{ asset('assets/js/pages/apexcharts-line.init.js') }}"></script>
+{{-- Template demo script removed: its target elements do not exist on these pages, so it only threw console errors. <script src="{{ asset('assets/js/pages/apexcharts-line.init.js') }}"></script> --}}
 <!-- App js-->
 <script src="{{ asset('assets/js/app.js') }}"></script>
 <script>

@@ -716,6 +716,7 @@ class FieldEngineerController extends Controller
                     'diagnosis_notes' => $diagnosis->diagnosis_notes,
                     'before_photos' => json_decode($diagnosis->before_photos, true),
                     'after_photos' => json_decode($diagnosis->after_photos, true),
+                    'diagnosis_videos' => json_decode((string) $diagnosis->diagnosis_videos, true),
                     'completed_at' => $diagnosis->completed_at,
                 ];
             }

@@ -44,7 +44,7 @@
                 <thead><tr><th>Source</th><th class="text-end">Documents</th><th class="text-end">Taxable</th><th class="text-end">GST</th></tr></thead>
                 <tbody>@forelse ($bySource as $s => $v)<tr><td>{{ $s }}</td><td class="text-end">{{ $v['count'] }}</td><td class="text-end">{{ $money($v['taxable']) }}</td><td class="text-end">{{ $money($v['tax']) }}</td></tr>@empty<tr><td colspan="4" class="text-muted">No taxed sales in the period.</td></tr>@endforelse</tbody>
             </table>
-            <small class="text-muted">CGST/SGST columns in the CSV assume intra-state supply (GST split half and half). Spare parts paid on a service case are billed on the service invoice, so they are counted there once. Enter GST on vendor bills (Warehouse → Vendor Invoices → Edit) to claim input credit.</small>
+            <small class="text-muted">CGST/SGST columns in the CSV assume intra-state supply (GST split half and half). Spare parts quoted and paid on their own during a service case are kept off the service invoice, so they are listed as their own source and counted once. Enter GST on vendor bills (Warehouse → Vendor Invoices → Edit) to claim input credit.</small>
         @elseif ($tab === 'output')
             <div class="d-flex justify-content-between mb-2"><h5 class="card-title mb-0">GST charged on sales ({{ $output->count() }})</h5><a class="btn btn-sm btn-outline-primary" href="{{ route('tax-report.index', $q + ['export' => 'output']) }}"><i class="mdi mdi-download"></i> CSV</a></div>
             <table class="table table-sm align-middle">

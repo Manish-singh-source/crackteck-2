@@ -42,8 +42,10 @@ class ServiceCaseDocsController extends Controller
             'phone' => 'required_without:customer_id|nullable|digits:10|unique:customers,phone',
             'email' => 'nullable|email|max:150|unique:customers,email',
             'address1' => 'nullable|string|max:255',
-            'city' => 'nullable|string|max:100',
-            'pincode' => 'nullable|digits:6',
+            // The address table needs city, state and pincode, so ask for them whenever an address is given.
+            'city' => 'nullable|required_with:address1|string|max:100',
+            'state' => 'nullable|required_with:address1|string|max:100',
+            'pincode' => 'nullable|required_with:address1|digits:6',
             'engineer_id' => 'required|exists:staff,id',
             'covered_item_id' => 'required|exists:covered_items,id',
             'device_name' => 'required|string|max:255',
@@ -56,7 +58,7 @@ class ServiceCaseDocsController extends Controller
             'accessories' => 'nullable|string|max:1000',
             'photos' => 'nullable|array|max:6',
             'photos.*' => 'image|max:8192',
-        ]);
+        ], [], ['address1' => 'address']);
 
         $service = DB::table('covered_items')->find($data['covered_item_id']);
 
@@ -76,7 +78,8 @@ class ServiceCaseDocsController extends Controller
                 ]);
                 $addressId = ! empty($data['address1']) ? CustomerAddressDetail::create([
                     'customer_id' => $customer->id, 'branch_name' => 'Home', 'address1' => $data['address1'],
-                    'city' => $data['city'] ?? null, 'pincode' => $data['pincode'] ?? null, 'country' => 'India',
+                    'city' => $data['city'], 'state' => $data['state'], 'pincode' => $data['pincode'], 'country' => 'India',
+                    'is_primary' => 'yes',
                 ])->id : null;
             }
 

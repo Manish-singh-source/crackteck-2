@@ -50,7 +50,7 @@ class OrderController extends Controller
             ->toArray();
 
         // Ensure all statuses are represented, including 'all'
-        $allStatuses = ['all', 'pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
+        $allStatuses = array_merge(['all'], Order::STATUS_OPTIONS);
         $statusCounts = array_merge(array_fill_keys($allStatuses, 0), $statusCounts);
         $statusCounts['all'] = Order::count();
 
@@ -119,7 +119,7 @@ class OrderController extends Controller
                 'status' => $request->status,
                 'assigned_person_type' => 'delivery_man',
                 'assigned_person_id' => $request->assigned_person_id,
-                'confirmed_at' => $request->status === 'confirmed' ? now() : null,
+                'confirmed_at' => $request->status !== Order::STATUS_PENDING ? now() : null,
             ]);
 
             // Create order items
@@ -179,7 +179,7 @@ class OrderController extends Controller
         $order = Order::findOrFail($id);
 
         $request->validate([
-            'status' => 'required|in:pending,confirmed,processing,shipped,delivered,cancelled',
+            'status' => 'required|in:'.implode(',', Order::STATUS_OPTIONS),
             'shipping_first_name' => 'required|string|max:255',
             'shipping_last_name' => 'required|string|max:255',
             'shipping_phone' => 'required|string|max:20',

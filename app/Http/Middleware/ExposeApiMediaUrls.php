@@ -30,6 +30,13 @@ class ExposeApiMediaUrls
         if (is_array($value)) {
             $result = [];
             foreach ($value as $itemKey => $itemValue) {
+                // Validation errors carry messages, not file paths: leave them as they are.
+                if ($itemKey === 'errors' && $key === null) {
+                    $result[$itemKey] = $itemValue;
+
+                    continue;
+                }
+
                 $field = is_string($itemKey) ? $itemKey : $key;
                 $result[$itemKey] = $this->transform($itemValue, $field);
 
@@ -77,6 +84,7 @@ class ExposeApiMediaUrls
 
         return str_contains($key, 'image')
             || str_contains($key, 'photo')
+            || str_contains($key, 'video')
             || str_contains($key, 'profile')
             || str_contains($key, 'receipt')
             || str_contains($key, 'document_file')

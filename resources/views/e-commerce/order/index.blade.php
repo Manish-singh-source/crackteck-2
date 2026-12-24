@@ -85,19 +85,25 @@
                                         'icon' => 'mdi-timer-sand', // better for "waiting"
                                         'color' => 'text-warning',
                                     ],
-                                    'confirmed' => [
-                                        'label' => 'Confirmed',
+                                    // Tabs follow the real order statuses (orders.status).
+                                    'admin_approved' => [
+                                        'label' => 'Approved',
                                         'icon' => 'mdi-check-circle-outline',
                                         'color' => 'text-success',
                                     ],
-                                    'processing' => [
-                                        'label' => 'Processing',
-                                        'icon' => 'mdi-progress-clock', // indicates ongoing process
+                                    'assigned_delivery_man' => [
+                                        'label' => 'Assigned',
+                                        'icon' => 'mdi-account-arrow-right',
                                         'color' => 'text-primary',
                                     ],
-                                    'shipped' => [
-                                        'label' => 'Shipped',
-                                        'icon' => 'mdi-truck-delivery', // shows shipment
+                                    'order_accepted' => [
+                                        'label' => 'Accepted',
+                                        'icon' => 'mdi-progress-clock',
+                                        'color' => 'text-primary',
+                                    ],
+                                    'product_taken' => [
+                                        'label' => 'Out for delivery',
+                                        'icon' => 'mdi-truck-delivery',
                                         'color' => 'text-info',
                                     ],
                                     'delivered' => [
@@ -109,6 +115,11 @@
                                         'label' => 'Cancelled',
                                         'icon' => 'mdi-close-circle-outline',
                                         'color' => 'text-danger',
+                                    ],
+                                    'returned' => [
+                                        'label' => 'Returned',
+                                        'icon' => 'mdi-keyboard-return',
+                                        'color' => 'text-secondary',
                                     ],
                                 ];
 
@@ -231,37 +242,25 @@
                                                         @php
                                                             $statusColors = [
                                                                 'pending' => 'warning',
-                                                                'confirmed' => 'info',
-                                                                'processing' => 'primary',
-                                                                'shipped' => 'primary',
+                                                                'admin_approved' => 'info',
+                                                                'assigned_delivery_man' => 'primary',
+                                                                'order_accepted' => 'primary',
+                                                                'product_taken' => 'primary',
                                                                 'delivered' => 'success',
                                                                 'cancelled' => 'danger',
+                                                                'returned' => 'secondary',
                                                             ];
                                                             $statusColor =
                                                                 $statusColors[$order->status] ?? 'secondary';
                                                         @endphp
                                                         <select class="form-select form-select-sm status-select"
                                                             data-order-id="{{ $order->id }}" style="width: auto;">
-                                                            <option value="pending"
-                                                                {{ $order->status == 'pending' ? 'selected' : '' }}>
-                                                                Pending
-                                                            </option>
-                                                            <option value="confirmed"
-                                                                {{ $order->status == 'confirmed' ? 'selected' : '' }}>
-                                                                Confirmed</option>
-                                                            <option value="processing"
-                                                                {{ $order->status == 'processing' ? 'selected' : '' }}>
-                                                                Processing</option>
-                                                            <option value="shipped"
-                                                                {{ $order->status == 'shipped' ? 'selected' : '' }}>
-                                                                Shipped
-                                                            </option>
-                                                            <option value="delivered"
-                                                                {{ $order->status == 'delivered' ? 'selected' : '' }}>
-                                                                Delivered</option>
-                                                            <option value="cancelled"
-                                                                {{ $order->status == 'cancelled' ? 'selected' : '' }}>
-                                                                Cancelled</option>
+                                                            @foreach (\App\Models\Order::STATUS_OPTIONS as $statusOption)
+                                                                <option value="{{ $statusOption }}"
+                                                                    {{ $order->status == $statusOption ? 'selected' : '' }}>
+                                                                    {{ $statuses[$statusOption]['label'] ?? ucwords(str_replace('_', ' ', $statusOption)) }}
+                                                                </option>
+                                                            @endforeach
                                                         </select>
                                                     </td>
                                                     <td>

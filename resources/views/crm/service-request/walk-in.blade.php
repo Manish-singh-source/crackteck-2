@@ -33,7 +33,8 @@
                         <div class="col-md-6"><label class="form-label">Phone *</label><input name="phone" class="form-control" maxlength="10" value="{{ old('phone') }}"></div>
                         <div class="col-md-6"><label class="form-label">Email</label><input type="email" name="email" class="form-control" value="{{ old('email') }}"></div>
                         <div class="col-md-12"><label class="form-label">Address</label><input name="address1" class="form-control" value="{{ old('address1') }}"></div>
-                        <div class="col-md-8"><label class="form-label">City</label><input name="city" class="form-control" value="{{ old('city') }}"></div>
+                        <div class="col-md-4"><label class="form-label">City</label><input name="city" class="form-control" value="{{ old('city') }}"></div>
+                        <div class="col-md-4"><label class="form-label">State</label><input name="state" class="form-control" value="{{ old('state') }}"></div>
                         <div class="col-md-4"><label class="form-label">Pincode</label><input name="pincode" class="form-control" maxlength="6" value="{{ old('pincode') }}"></div>
                     </div>
                 </div></div>

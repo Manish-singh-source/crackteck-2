@@ -160,13 +160,13 @@
 <script src="{{ asset('assets/libs/quill/quill.min.js') }}"></script>
 
 <!-- Quill Demo Js -->
-<script src="{{ asset('assets/js/pages/quilljs.init.js') }}"></script>
+{{-- Template demo script removed: its target elements do not exist on these pages, so it only threw console errors. <script src="{{ asset('assets/js/pages/quilljs.init.js') }}"></script> --}}
 
 <!-- Apexcharts JS -->
 <script src="{{ asset('assets/libs/apexcharts/apexcharts.min.js') }}"></script>
 
 <!-- Widgets Init Js -->
-<script src="{{ asset('assets/js/pages/crm-dashboard.init.js') }}"></script>
+{{-- Template demo script removed: its target elements do not exist on these pages, so it only threw console errors. <script src="{{ asset('assets/js/pages/crm-dashboard.init.js') }}"></script> --}}
 
 <!-- Select2 JS -->
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>

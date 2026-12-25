@@ -693,3 +693,62 @@ All 52 rows were run through their real workflow: the web pages in Chrome, the a
 **Test data added:** part request #7 on SRV-2026-0003 (paid ₹1,770, issued). Diagnosis 6 on case 13, so case 13 is now *completed* with bill SRQ-20261224-0013 (₹200, unpaid). Order ORD-20261224-0001 delivered and COD of ₹61,348.20 settled. Staff location points for staff 4.
 
 **Files:** `TaxReportController`, `crm/reports/tax.blade.php`, `Services/AmcLifecycleService`, `Services/OrderDeliveryService`, `Middleware/ExposeApiMediaUrls`, `FieldEngineerController` (diagnosis list).
+
+## Round 7: whole-panel recheck (25 Dec 2026)
+
+Every admin page was opened by script (479 pages, no server errors) and the main workflows were run with real form submissions. Where a step normally happens in the app or on the customer's side (customer approves pickup, engineer collects device, first diagnosis, new part request), the test record was set directly in the database.
+
+### Bugs fixed
+
+| Where | Problem | Fix |
+|---|---|---|
+| App API | `PUT /staff-expenses/{id}/status` needed no login, so anyone could approve or pay a staff expense. | Route removed. The panel uses its own logged-in routes. |
+| Staff access (rows 15, 16) | Inactive, blocked, suspended, resigned or terminated staff could still sign in to the panel and the app. | Refused at every sign-in, and sessions already open end on the next click or app request. |
+| Case transfer | No way to reject. A rejected transfer was later marked approved when an engineer was assigned. | Reject added, reason required, a decided request cannot be decided again. |
+| Order invoice PDF | The download hung and froze the local site. | New PDF renderer. About 1 second. |
+| Quotation invoice | Re-saving wiped payments already received. The grand total was taken from the browser. PDFs were saved where they could not be opened. A blank address printed as raw data. ₹ printed as "?" (also in the service and shop invoice PDFs). | All fixed. |
+| Coupons | A coupon stopped working at the start of its last day. Delete ended on an error page. | Valid through the whole last day. Delete returns to the list. |
+| Scrap | The same unit could be scrapped twice, taking stock off twice. Restoring did not update the stock status. | Second scrap refused. Status follows the quantity. |
+| Spare part requests | Admin and warehouse decisions could be changed after the part was issued or used. | Refused once the request has moved on. |
+| Products | View page crashed, and edit was refused, for products without a vendor. | Vendor is optional on both, as on the create page. |
+| Expenses, reimbursements | Pay Now and the reimbursement view page failed. Receipts were saved where they could not be opened. | Fixed. |
+| Categories | Child category edit did not work. | Fixed. |
+| Remote jobs | A case could be escalated without a reason. | Reason and notes required. |
+| Warranty expiry alerts | Push notifications were never sent (missing class). | Uses the working notification job. |
+| Dead pages | Old pages for jobs, non-AMC requests, delivery men, product deal view, attribute edit and child category edit crashed. | They open the current screens. Routes with no code behind them removed. |
+
+### Workflows passed
+- **Service case, in-house:** create → remote engineer → escalate → on-site engineer → case transfer (reject, approve) → pickup → diagnosis → estimate → approval → repair → QC failed → rework → QC passed. Steps out of order were refused.
+- **Spare part:** request → admin approval → quotation → customer approval → unpaid issue refused → payment → issue by serial → picked.
+- **Purchase and stock:** purchase bill with PDF → stock received → scrap → restore. Product stock and active serials both 7 at the end.
+- **Sales:** lead → assign → status → follow-up → meeting → quotation → invoice → part payment → re-save keeps the payment.
+- **Also:** staff, roles, customers, warehouse, products, categories, coupons, expense payment, penalty.
+
+### Not re-submitted in this round
+Reschedule and pending-spare statuses (rows 42–49), job sheet, engineer stock and stock reconciliation: their pages open without errors, but the forms were not submitted again.
+
+### Automated tests
+32 pass, 22 cannot run. `CartTest`, `CheckoutTest` and `CouponTest` stop while building the SQLite test database because old migrations use MySQL-only SQL; this was already so before this round. Seven outdated tests were dealt with: five corrected, and two that checked coupon attributes that no longer exist replaced by a last-day expiry test.
+
+### Known gaps, not changed
+- Customer website: the checkout invoice uses a missing page, product links in search and shop lack `/website`, and the non-AMC and remote AMC forms call wrong addresses.
+- App API: quick service, driving licence and delivery-order endpoints and the product request in `Api/OrderController` point to missing code.
+- Fast2SMS rejects the configured key (401), so SMS is not sent.
+- The GSTIN and phone number on the order invoice look like placeholders.
+
+**Test data added (local database):** records named "QA25": staff 7, customers 7–8, lead 2, service request 14, product 11, warehouse 3, quotation 4 and its invoice, a purchase bill, a role, categories, expense 1, one penalty.
+
+## Round 8: the 52 "Not Made" rows of the Web Panel sheet, tested again (25 Dec 2026)
+
+Each row was run with valid and invalid input against the local data; every database change was undone afterwards. All 52 work. Problems found and fixed:
+
+| Row | Problem | Fix |
+|---|---|---|
+| 78 Walk-in repair | A new customer without an email crashed the form. | Clear message asking for the email (the customer table requires one). |
+| 78 Walk-in repair | A case could be given to someone who is not an active engineer. | Refused. |
+| 95 Purchase escalation | A received or cancelled purchase request could be reopened. | Refused. |
+| 135 Delivery (app) | A delivered order could be set back to "accepted" from the delivery app. | Refused once the order is out, delivered, cancelled or returned. |
+| 143 Undelivered package approval | If the package was delivered while its return was waiting for approval, the return stayed open for ever. | Closed automatically with a note. |
+| 217 Sales-to-Ops handover | A draft quotation could be handed over, and a finished handover could still be edited. | Both refused. |
+
+No design, database structure or existing feature was changed. Known and left alone: typing an invalid date into a report's web address by hand shows an error page; the date pickers cannot send one.

@@ -18,7 +18,7 @@
 
     <div class="row g-3 mb-3">
         @foreach ($boxes as [$label, $value, $url, $colour])
-            <div class="col-sm-6 col-xl-3"><a href="{{ $url }}" class="card mb-0 h-100 text-decoration-none"><div class="card-body"><div class="text-muted small">{{ $label }}</div><div class="fs-20 fw-semibold text-{{ $colour }}">{{ $A::money($value) }}</div></div></a></div>
+            <div class="col-sm-6 col-xl-3"><a @if ($A::canOpen($url)) href="{{ $url }}" @endif class="card mb-0 h-100 text-decoration-none"><div class="card-body"><div class="text-muted small">{{ $label }}</div><div class="fs-20 fw-semibold text-{{ $colour }}">{{ $A::money($value) }}</div></div></a></div>
         @endforeach
     </div>
     <p class="text-muted small">Outstanding is for bills dated in this period. Cash and bank balances are the position at the end of Date To.</p>
@@ -28,7 +28,7 @@
             <thead><tr><th>Date</th><th>Transaction ID</th><th>Customer / Vendor</th><th>Type</th><th>Source App</th><th class="text-end">Amount</th><th>Mode</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
                 @forelse ($recent as $t)
-                    <tr><td>{{ $t['date']->format('d M Y') }}</td><td>{{ $t['number'] }}</td><td>{{ $t['party'] }}</td><td>{{ $t['type'] }}</td><td>{{ \App\Services\Accounts\AccountsLedger::SOURCES[$t['source']] }}</td><td class="text-end">{{ $A::money($t['amount']) }}</td><td>{{ \App\Services\Accounts\AccountsLedger::MODES[$t['mode']] }}</td><td>{{ $A::badge($t['status'], $t['status_label']) }}</td><td><a href="{{ $t['url'] }}" class="btn btn-sm btn-outline-primary">View</a></td></tr>
+                    <tr><td>{{ $t['date']->format('d M Y') }}</td><td>{{ $t['number'] }}</td><td>{{ $t['party'] }}</td><td>{{ $t['type'] }}</td><td>{{ \App\Services\Accounts\AccountsLedger::SOURCES[$t['source']] }}</td><td class="text-end">{{ $A::money($t['amount']) }}</td><td>{{ \App\Services\Accounts\AccountsLedger::MODES[$t['mode']] }}</td><td>{{ $A::badge($t['status'], $t['status_label']) }}</td><td>@if ($A::canOpen($t['url']))<a href="{{ $t['url'] }}" class="btn btn-sm btn-outline-primary">View</a>@endif</td></tr>
                 @empty<tr><td colspan="9" class="text-center text-muted py-4">No records found</td></tr>@endforelse
             </tbody>
         </table></div>

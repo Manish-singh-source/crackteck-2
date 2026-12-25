@@ -11,7 +11,7 @@
 
     <div class="row g-3 mb-3">
         @foreach ($boxes as [$label, $value, $url, $colour, $note])
-            <div class="col-sm-6 col-xl"><a href="{{ $url }}" class="card mb-0 h-100 text-decoration-none"><div class="card-body">
+            <div class="col-sm-6 col-xl"><a @if ($A::canOpen($url)) href="{{ $url }}" @endif class="card mb-0 h-100 text-decoration-none"><div class="card-body">
                 <div class="text-muted small">{{ $label }}</div>
                 <div class="fs-20 fw-semibold text-{{ $colour }}">{{ $A::money($value) }}</div>
                 <div class="text-muted small">{{ $note }}</div>
@@ -55,7 +55,7 @@
                     <tr>
                         @foreach ($columns as $c)<td>{{ $c($r) }}</td>@endforeach
                         <td>
-                            @php($links = array_values($actions($r)))
+                            @php($links = array_values(array_filter($actions($r), fn ($x) => $A::canOpen($x[1]))))
                             @if ($links)<div class="btn-group">
                                 <a href="{{ $links[0][1] }}" class="btn btn-sm btn-outline-primary">{{ $links[0][0] }}</a>
                                 @if (count($links) > 1)

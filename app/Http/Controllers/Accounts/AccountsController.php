@@ -138,9 +138,22 @@ abstract class AccountsController extends Controller
         return new HtmlString('<span class="badge bg-'.(self::STATUS_COLOURS[$status] ?? 'secondary').'">'.e($label).'</span>');
     }
 
+    /** False for a link to an Accounts list or record that this person's role may not open. */
+    public static function canOpen(string $url): bool
+    {
+        if (! preg_match('#/crm/accounts/(invoices|purchases|receipts|expenses|outstanding|reports)(/.+)?$#', (string) parse_url($url, PHP_URL_PATH), $m)) {
+            return true;
+        }
+        if (isset($m[2]) && preg_match('#/(create|edit|download|statement|export)$#', $m[2])) {
+            return true; // these buttons have their own permission check
+        }
+
+        return PanelPermission::allowsRoute("accounts.{$m[1]}.".(isset($m[2]) ? 'show' : 'index'));
+    }
+
     public static function link(?string $url, ?string $text): HtmlString|string
     {
-        return $url ? new HtmlString('<a href="'.e($url).'">'.e($text ?: '—').'</a>') : ($text ?: '—');
+        return $url && self::canOpen($url) ? new HtmlString('<a href="'.e($url).'">'.e($text ?: '—').'</a>') : ($text ?: '—');
     }
 
     protected function invoiceBadges(array $r): HtmlString

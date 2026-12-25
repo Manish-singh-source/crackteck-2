@@ -35,6 +35,9 @@ All 7 Accounts screens in the md file are built and pass their tests. What remai
 | Using a PO number twice crashed the bill page | A clear message is shown. Numbers of a rejected bill can be used again |
 | Scrap was not in Accounts | New Scrap & Write-off report, at cost price |
 | 6 older pages failed when the web address was altered (Creditors Report, Delivery Board, Barcode Report, Branch Stock, Purchase Requests, Warranty Claims) | They open normally |
+| A role with only the Accounts Dashboard got "access denied" after login | Accounts staff land on the Accounts Dashboard |
+| Roles with only some Accounts modules saw links to screens they could not open | Those links are hidden; the figures stay visible |
+| "Select all" on the role page ticked every module, even with a filter typed | It ticks only the modules shown by the filter |
 
 ## Test results
 

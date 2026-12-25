@@ -517,12 +517,12 @@
                 const branchIndexToRemove = branchItem.data('branch-index');
 
                 // If this was the primary branch, make the first remaining branch primary
-                const wasPrimary = branchItem.find('input[name="primary_branch"]:checked').length > 0;
+                const wasPrimary = branchItem.find('input[name="is_primary"]:checked').length > 0;
 
                 branchItem.remove();
 
                 if (wasPrimary) {
-                    $('.branch-item:first input[name="primary_branch"]').prop('checked', true);
+                    $('.branch-item:first input[name="is_primary"]').prop('checked', true);
                 }
 
                 // Update branch numbers

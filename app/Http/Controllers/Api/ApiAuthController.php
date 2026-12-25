@@ -1052,15 +1052,7 @@ class ApiAuthController extends Controller
 
     public function generateCustomerCode()
     {
-        $latestCustomer = Customer::orderBy('id', 'DESC')->first();
-
-        if ($latestCustomer) {
-            $number = (int) str_replace('CUST', '', $latestCustomer->customer_code) + 1;
-        } else {
-            $number = 1;
-        }
-
-        return 'CUST' . str_pad($number, 6, '0', STR_PAD_LEFT);
+        return Customer::nextCustomerCode(6);
     }
 
     // Login with google from App

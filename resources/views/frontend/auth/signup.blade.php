@@ -49,6 +49,11 @@
                             <input type="text" id="name" name="name" placeholder="Enter your full name" 
                                    value="{{ old('name') }}" required>
                         </fieldset>
+                        <fieldset class="phone">
+                            <label for="phone">Phone Number *</label>
+                            <input type="tel" id="phone" name="phone" placeholder="Enter your phone number" 
+                                   value="{{ old('phone') }}" required>
+                        </fieldset>
                         <fieldset class="email">
                             <label for="email">Email Address *</label>
                             <input type="email" id="email" name="email" placeholder="Enter your email" 

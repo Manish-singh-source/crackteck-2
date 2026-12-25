@@ -48,12 +48,7 @@ class CustomerController extends Controller
         \DB::transaction(function () use ($request, $validated) {
 
             // customer_code
-            $lastCustomer = Customer::orderBy('id', 'desc')->first();
-            $lastCustomerCode = $lastCustomer?->customer_code ?? 'CUST0000';
-            $customerCode = str_replace('CUST', '', $lastCustomerCode);
-            $customerCode = (int) $customerCode + 1;
-
-            $customerCode = 'CUST' . str_pad($customerCode, 4, '0', STR_PAD_LEFT);
+            $customerCode = Customer::nextCustomerCode();
 
             // 1. Create Customer
             $customer = Customer::create([
@@ -85,7 +80,7 @@ class CustomerController extends Controller
             }
 
             // 2. Aadhar
-            if ($validated['aadhar_number'] || $aadharFront || $aadharBack) {
+            if (! empty($validated['aadhar_number']) || $aadharFront || $aadharBack) {
                 CustomerAadharDetail::create([
                     'customer_id' => $customer->id,
                     'aadhar_number' => $validated['aadhar_number'] ?? null,
@@ -95,7 +90,7 @@ class CustomerController extends Controller
             }
 
             // 3. PAN
-            if ($validated['pan_number'] || $panFront || $panBack) {
+            if (! empty($validated['pan_number']) || $panFront || $panBack) {
                 CustomerPanCardDetail::create([
                     'customer_id' => $customer->id,
                     'pan_number' => $validated['pan_number'] ?? null,
@@ -121,7 +116,8 @@ class CustomerController extends Controller
             }
 
             // 5. Company
-            if ($validated['company_name'] || $validated['gst_no']) {
+            $companyFields = ['company_name', 'comp_address1', 'comp_address2', 'comp_city', 'comp_state', 'comp_country', 'comp_pincode', 'gst_no'];
+            if (array_filter(\Illuminate\Support\Arr::only($validated, $companyFields))) {
                 CustomerCompanyDetail::create([
                     'customer_id' => $customer->id,
                     'company_name' => $validated['company_name'] ?? null,
@@ -210,7 +206,7 @@ class CustomerController extends Controller
                 'email' => $validated['email'],
                 'dob' => $validated['dob'] ?? null,
                 'gender' => $validated['gender'] ?? null,
-                'customer_type' => $validated['customer_type'] ?? null,
+                'customer_type' => $validated['customer_type'] ?? $customer->customer_type,
                 'source_type' => $validated['source_type'] ?? null,
                 'profile' => $profile,
                 'status' => $validated['status'] ?? $customer->status,

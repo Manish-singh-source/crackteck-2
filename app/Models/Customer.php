@@ -44,6 +44,19 @@ class Customer extends Authenticatable implements JWTSubject
         ];
     }
 
+    /**
+     * Next free number after the highest CUST<number> code. Codes such as CUST-TGA98Z
+     * (customers made from leads) have no number and must not restart the count.
+     */
+    public static function nextCustomerCode(int $digits = 4): string
+    {
+        $lastNumber = (int) static::where('customer_code', 'REGEXP', '^CUST[0-9]+$')
+            ->selectRaw('MAX(CAST(SUBSTRING(customer_code, 5) AS UNSIGNED)) as last_number')
+            ->value('last_number');
+
+        return 'CUST' . str_pad($lastNumber + 1, $digits, '0', STR_PAD_LEFT);
+    }
+
     public function getJWTIdentifier()
     {
         return $this->getKey();

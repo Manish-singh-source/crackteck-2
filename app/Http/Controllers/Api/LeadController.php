@@ -193,11 +193,7 @@ class LeadController extends Controller
             DB::beginTransaction();
 
             // Generate customer code in incremental format
-            $lastCustomer = Customer::orderBy('id', 'desc')->first();
-            $lastCustomerCode = $lastCustomer?->customer_code ?? 'CUST0000';
-            $customerCode = str_replace('CUST', '', $lastCustomerCode);
-            $customerCode = (int) $customerCode + 1;
-            $customerCode = 'CUST'.str_pad($customerCode, 4, '0', STR_PAD_LEFT);
+            $customerCode = Customer::nextCustomerCode();
 
             // 1. Create or find customer
             $customer = Customer::firstOrCreate(

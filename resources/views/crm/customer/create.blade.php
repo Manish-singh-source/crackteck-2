@@ -101,7 +101,7 @@
                                                     <input type="password" class="form-control @error('password') is-invalid @enderror"
                                                         name="password" id="password" required
                                                         placeholder="Set customer login password"
-                                                        value="{{ old('password', '123456789') }}"
+                                                        value="{{ $errors->any() ? '' : '123456789' }}"
                                                         autocomplete="new-password">
                                                     <button class="btn btn-light border toggle-customer-password" type="button"
                                                         data-target="password" aria-label="Show password">
@@ -119,7 +119,7 @@
                                                     <input type="password" class="form-control @error('password_confirmation') is-invalid @enderror"
                                                         name="password_confirmation" id="password_confirmation" required
                                                         placeholder="Confirm customer login password"
-                                                        value="{{ old('password_confirmation', '123456789') }}"
+                                                        value="{{ $errors->any() ? '' : '123456789' }}"
                                                         autocomplete="new-password">
                                                     <button class="btn btn-light border toggle-customer-password" type="button"
                                                         data-target="password_confirmation" aria-label="Show password">
@@ -301,6 +301,7 @@
                                                         @include('components.form.input', [
                                                             'label' => 'Branch Name',
                                                             'name' => 'branches[0][branch_name]',
+                                                            'value' => old('branches.0.branch_name'),
                                                             'required' => true,
                                                             'type' => 'text',
                                                             'placeholder' => 'Enter Name of Branch',
@@ -310,6 +311,7 @@
                                                         @include('components.form.input', [
                                                             'label' => 'Address Line 1',
                                                             'name' => 'branches[0][address1]',
+                                                            'value' => old('branches.0.address1'),
                                                             'required' => true,
                                                             'type' => 'text',
                                                             'placeholder' => 'Enter Address Line 1',
@@ -319,6 +321,7 @@
                                                         @include('components.form.input', [
                                                             'label' => 'Address Line 2',
                                                             'name' => 'branches[0][address2]',
+                                                            'value' => old('branches.0.address2'),
                                                             'type' => 'text',
                                                             'placeholder' => 'Enter Address Line 2',
                                                         ])
@@ -327,6 +330,7 @@
                                                         @include('components.form.input', [
                                                             'label' => 'City',
                                                             'name' => 'branches[0][city]',
+                                                            'value' => old('branches.0.city'),
                                                             'required' => true,
                                                             'type' => 'text',
                                                             'placeholder' => 'Enter City',
@@ -336,6 +340,7 @@
                                                         @include('components.form.input', [
                                                             'label' => 'State',
                                                             'name' => 'branches[0][state]',
+                                                            'value' => old('branches.0.state'),
                                                             'required' => true,
                                                             'type' => 'text',
                                                             'placeholder' => 'Enter State',
@@ -345,6 +350,7 @@
                                                         @include('components.form.input', [
                                                             'label' => 'Country',
                                                             'name' => 'branches[0][country]',
+                                                            'value' => old('branches.0.country'),
                                                             'required' => true,
                                                             'type' => 'text',
                                                             'placeholder' => 'Enter Country',
@@ -354,6 +360,7 @@
                                                         @include('components.form.input', [
                                                             'label' => 'Pincode',
                                                             'name' => 'branches[0][pincode]',
+                                                            'value' => old('branches.0.pincode'),
                                                             'required' => true,
                                                             'type' => 'text',
                                                             'placeholder' => 'Enter Pincode',
@@ -598,17 +605,29 @@
                 const branchIndexToRemove = branchItem.data('branch-index');
 
                 // If this was the primary branch, make the first remaining branch primary
-                const wasPrimary = branchItem.find('input[name="primary_branch"]:checked').length > 0;
+                const wasPrimary = branchItem.find('input[name="is_primary"]:checked').length > 0;
 
                 branchItem.remove();
 
                 if (wasPrimary) {
-                    $('.branch-item:first input[name="primary_branch"]').prop('checked', true);
+                    $('.branch-item:first input[name="is_primary"]').prop('checked', true);
                 }
 
                 // Update branch numbers
                 updateBranchNumbers();
             });
+
+            // After a validation error, bring back the extra branches and the primary choice
+            const oldBranches = @json(old('branches') ?? []);
+            Object.keys(oldBranches || {}).map(Number).filter(index => index > 0).forEach(function(index) {
+                branchIndex = index;
+                $('#add-branch-btn').trigger('click');
+                Object.entries(oldBranches[index]).forEach(function([field, value]) {
+                    $(`#branches_${index}_${field}`).val(value);
+                });
+            });
+            $('input[name="is_primary"][value="' + @json((int) old('is_primary')) + '"]').prop('checked', true);
+            updateBranchNumbers();
 
             function updateBranchNumbers() {
                 $('.branch-item').each(function(index) {

@@ -130,11 +130,7 @@ class SocialController extends Controller
         }
 
         if (! $customer) {
-            $lastCustomer = Customer::orderBy('id', 'desc')->first();
-            $lastCustomerCode = $lastCustomer?->customer_code ?? 'CUST0000';
-            $customerCode = str_replace('CUST', '', $lastCustomerCode);
-            $customerCode = (int) $customerCode + 1;
-            $customerCode = 'CUST' . str_pad($customerCode, 4, '0', STR_PAD_LEFT);
+            $customerCode = Customer::nextCustomerCode();
 
             $name = $socialUser->getName() ?? $socialUser->getNickname() ?? '';
             $parts = explode(' ', $name);

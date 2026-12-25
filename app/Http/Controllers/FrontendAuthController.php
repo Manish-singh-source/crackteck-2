@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
-use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -127,17 +126,12 @@ class FrontendAuthController extends Controller
         $request->validate([
             'first_name' => 'required|string|max:255',
             'last_name' => 'required|string|max:255',
-            'phone' => 'required|string|max:20',
+            'phone' => 'required|string|max:20|unique:customers,phone',
             'email' => 'required|string|email|unique:customers',
             'password' => 'required|string|min:6|confirmed',
         ]);
 
-        $lastCustomer = Customer::orderBy('id', 'desc')->first();
-        $lastCustomerCode = $lastCustomer?->customer_code ?? 'CUST0000';
-        $customerCode = str_replace('CUST', '', $lastCustomerCode);
-        $customerCode = (int) $customerCode + 1;
-
-        $customerCode = 'CUST'.str_pad($customerCode, 4, '0', STR_PAD_LEFT);
+        $customerCode = Customer::nextCustomerCode();
 
         // Create customer directly in customers table
         $customer = Customer::create([
@@ -231,14 +225,15 @@ class FrontendAuthController extends Controller
      */
     public function ecommerceLogin(Request $request)
     {
-        $credentials = $request->only('email', 'password');
-
         $request->validate([
             'email' => 'required|email',
             'password' => 'required',
         ]);
 
-        if (Auth::attempt($credentials)) {
+        $customer = Customer::where('email', $request->email)->first();
+
+        if ($customer && $customer->password && Hash::check($request->password, $customer->password)) {
+            Auth::guard('customer_web')->login($customer);
             $request->session()->regenerate();
 
             // Check if this is an AJAX request
@@ -250,7 +245,7 @@ class FrontendAuthController extends Controller
                 ]);
             }
 
-            return redirect()->intended(route('demo/shop'));
+            return redirect()->intended(route('shop'));
         }
 
         if ($request->expectsJson()) {
@@ -272,58 +267,38 @@ class FrontendAuthController extends Controller
     public function ecommerceSignup(Request $request)
     {
         $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|unique:users',
+            'name' => 'required|string|max:50',
+            'phone' => 'required|string|max:20|unique:customers,phone',
+            'email' => 'required|string|email|max:255|unique:customers,email',
             'password' => 'required|string|min:6|confirmed',
         ]);
 
-        $user = User::create([
-            'name' => $request->name,
+        [$firstName, $lastName] = array_pad(preg_split('/\s+/', trim($request->name), 2), 2, null);
+
+        $customer = Customer::create([
+            'customer_code' => Customer::nextCustomerCode(),
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'phone' => $request->phone,
             'email' => $request->email,
             'password' => Hash::make($request->password),
-        ]);
-
-        // Create corresponding customer record for e-commerce customer
-        $this->createEcommerceCustomer($user, $request);
-
-        if (Auth::attempt(['email' => $request->email, 'password' => $request->password])) {
-            $request->session()->regenerate();
-
-            // Check if this is an AJAX request
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Registration successful.',
-                    'redirect' => $request->input('redirect_url', route('shop')),
-                ]);
-            }
-
-            return redirect()->intended(route('demo/shop'));
-        }
-
-        if ($request->expectsJson()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Registration failed. Please try again.',
-            ], 500);
-        }
-
-        return redirect()->back()->with('success', 'Registration successful.');
-    }
-
-    /**
-     * Create a customer record for e-commerce user registration.
-     */
-    private function createEcommerceCustomer(User $user, Request $request)
-    {
-        Customer::create([
-            'user_id' => $user->id,
-            'first_name' => $request->first_name,
-            'last_name' => $request->last_name,
-            'email' => $user->email,
-            'phone' => $request->phone,
-            'customer_type' => 'E-commerce Customer',
+            'customer_type' => 'ecommerce',
+            'source_type' => 'ecommerce',
             'status' => 'active',
         ]);
+
+        Auth::guard('customer_web')->login($customer);
+        $request->session()->regenerate();
+
+        // Check if this is an AJAX request
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Registration successful.',
+                'redirect' => $request->input('redirect_url', route('shop')),
+            ]);
+        }
+
+        return redirect()->intended(route('shop'))->with('success', 'Registration successful.');
     }
 }

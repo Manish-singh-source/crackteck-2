@@ -23,9 +23,9 @@ class StoreCustomerRequest extends FormRequest
     {
         return [
             // Personal
-            'first_name' => 'required|string|max:255',
+            'first_name' => 'required|string|max:50',
             'last_name' => 'required|string|max:255',
-            'phone' => 'required|string|max:20',
+            'phone' => 'required|string|max:20|unique:customers,phone',
             'email' => 'required|email|unique:customers,email',
             // CRM-created customers must receive credentials for email/password login.
             // Keep this optional for the separate e-commerce customer form, which does
@@ -42,12 +42,12 @@ class StoreCustomerRequest extends FormRequest
             'is_lead' => 'nullable|in:0,1',
 
             // Aadhar
-            'aadhar_number' => 'nullable|string|max:20',
+            'aadhar_number' => 'nullable|required_with:aadhar_front_path,aadhar_back_path|string|max:12|unique:customer_aadhar_details,aadhar_number',
             'aadhar_front_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'aadhar_back_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
 
             // PAN
-            'pan_number' => 'nullable|string|max:20',
+            'pan_number' => 'nullable|required_with:pan_card_front_path,pan_card_back_path|string|max:10|unique:customer_pan_card_details,pan_number',
             'pan_card_front_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'pan_card_back_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
 
@@ -63,14 +63,14 @@ class StoreCustomerRequest extends FormRequest
             'is_primary' => 'required|integer',
 
             // Company
-            'company_name' => 'nullable|string|max:255',
+            'company_name' => 'nullable|string|max:255|unique:customer_company_details,company_name',
             'comp_address1' => 'nullable|string|max:255',
             'comp_address2' => 'nullable|string|max:255',
             'comp_city' => 'nullable|string|max:255',
             'comp_state' => 'nullable|string|max:255',
             'comp_country' => 'nullable|string|max:255',
             'comp_pincode' => 'nullable|string|max:20',
-            'gst_no' => 'nullable|string|max:50',
+            'gst_no' => 'nullable|string|max:50|unique:customer_company_details,gst_no',
         ];
     }
 
@@ -85,6 +85,15 @@ class StoreCustomerRequest extends FormRequest
             'first_name.required' => 'First name is required.',
             'last_name.required' => 'Last name is required.',
             'phone.required' => 'Phone number is required.',
+            'aadhar_number.unique' => 'Aadhar number has already been taken.',
+            'pan_number.unique' => 'PAN number has already been taken.',
+            'gst_no.unique' => 'GST number has already been taken.',
+            'company_name.unique' => 'Company name has already been taken.',
+            'phone.unique' => 'Phone number has already been taken.',
+            'aadhar_number.required_with' => 'Aadhar number is required when an Aadhar image is uploaded.',
+            'aadhar_number.max' => 'Aadhar number must not be longer than 12 digits (without spaces).',
+            'pan_number.required_with' => 'PAN number is required when a PAN image is uploaded.',
+            'pan_number.max' => 'PAN number must not be longer than 10 characters.',
             'email.required' => 'Email is required.',
             'email.email' => 'Email must be a valid email address.',
             'email.unique' => 'Email has already been taken.',

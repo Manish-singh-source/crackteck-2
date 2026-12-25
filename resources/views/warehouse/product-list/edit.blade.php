@@ -53,7 +53,7 @@
                                                     @include('components.form.select', [
                                                         'label' => 'Vendor',
                                                         'name' => 'vendor_id',
-                                                        'options' => $vendors->prepend('-- Select Vendor --', 0),
+                                                        'options' => $vendors->prepend('-- Select Vendor --', ''),
                                                         'model' => $product,
                                                     ])
                                                 </div>
@@ -65,7 +65,6 @@
                                                         'label' => 'Vendor Invoice Number',
                                                         'name' => 'vendor_purchase_order_id',
                                                         'id' => 'vendor_purchase_order_id',
-                                                        'required' => true,
                                                         'options' =>
                                                             ['' => '--Select Vendor Invoice Number--'] +
                                                             $vendorPurchaseOrders->toArray(),

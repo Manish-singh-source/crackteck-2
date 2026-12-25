@@ -71,8 +71,9 @@ class CreateAmcRequestTest extends TestCase
             $this->assertSame((string) $amc->id, $visit->amc_id);
             $this->assertNull($visit->service_request_id);
         }
-        $this->assertStringStartsWith('2027-04-16', $visits[0]->scheduled_at);
-        $this->assertStringStartsWith('2027-10-16', $visits[1]->scheduled_at);
+        // The first visit is on the start date, the next ones follow at the plan's interval.
+        $this->assertStringStartsWith('2026-10-16', $visits[0]->scheduled_at);
+        $this->assertStringStartsWith('2027-04-16', $visits[1]->scheduled_at);
         $this->assertSame((string) $amc->id, DB::table('amc_products')->first()->amc_id);
         $this->assertSame('Laptop', DB::table('amc_products')->first()->name);
     }

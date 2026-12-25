@@ -84,6 +84,10 @@ class EcommerceUnreadTest extends TestCase
     {
         $this->migrateUnreadColumns();
         DB::table('orders')->insert(['id' => 1]);
+        // The sidebar only lists sections the signed-in staff member may open.
+        $staff = new \App\Models\Staff(['first_name' => 'Test']);
+        $staff->setRelation('roles', collect([new \Spatie\Permission\Models\Role(['name' => 'Super Admin', 'guard_name' => 'web'])]));
+        \Illuminate\Support\Facades\Auth::guard('staff_web')->setUser($staff);
         $html = view('e-commerce.layouts.sidebar')->render();
         $this->assertMatchesRegularExpression('/data-unread-count="orders"[^>]*bg-danger[^>]*>1<\/span>/', $html);
         $this->assertMatchesRegularExpression('/data-unread-count="reviews"[^>]*d-none[^>]*>0<\/span>/', $html);

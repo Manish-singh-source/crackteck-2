@@ -102,6 +102,10 @@ class DeliveryOrderController extends Controller
                 return response()->json(['message' => 'Order already accepted by another person'], 400);
             }
 
+            if (in_array($order->status, ['product_taken', 'delivered', 'cancelled', 'returned'], true)) {
+                return response()->json(['message' => 'This order cannot be accepted now (status: '.$order->status.').'], 400);
+            }
+
             $order->update(['status' => 'order_accepted', 'accepted_at' => now()]);
             $order->save();
 
@@ -368,6 +372,8 @@ class DeliveryOrderController extends Controller
             $order->save();
             $order->orderItems()->update(['item_status' => 'delivered']);
             \Illuminate\Support\Facades\DB::table('order_delivery_attempts')->where('order_id', $order->id)->where('status', 'open')->update(['status' => 'rescheduled', 'updated_at' => now()]);
+            // Delivered after all: a return still waiting for approval no longer applies.
+            \Illuminate\Support\Facades\DB::table('order_delivery_attempts')->where('order_id', $order->id)->where('status', 'return_requested')->update(['status' => 'return_rejected', 'reviewed_at' => now(), 'review_note' => 'Delivered before the return was approved.', 'updated_at' => now()]);
         });
         \Illuminate\Support\Facades\Cache::forget($key);
 

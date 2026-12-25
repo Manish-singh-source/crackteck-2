@@ -93,7 +93,7 @@ class MeetController extends Controller
 
     public function view($id)
     {
-        $meet = Meet::find($id);
+        $meet = Meet::findOrFail($id);
         $leads = Lead::all();
 
         return view('/crm/meets/view', compact('meet'));
@@ -101,7 +101,7 @@ class MeetController extends Controller
 
     public function edit($id)
     {
-        $meet = Meet::find($id);
+        $meet = Meet::findOrFail($id);
 
         return view('/crm/meets/edit', compact('meet'));
     }
@@ -172,7 +172,7 @@ class MeetController extends Controller
 
     public function fetchClient($id)
     {
-        $lead = Lead::find($id);
+        $lead = Lead::findOrFail($id);
 
         return response()->json([
             'client_name' => $lead->first_name,

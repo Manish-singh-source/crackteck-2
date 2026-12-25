@@ -213,6 +213,11 @@ class AssignedJobController extends Controller
             }
             return redirect()->back()->with('error', 'Failed to start diagnosis.');
         } else if ($step == '5') {
+            $request->validate([
+                'reason_for_escalation' => 'required|string|max:255',
+                'escalation_notes' => 'required|string|max:5000',
+            ]);
+
             $remoteSupportDiagnose = $this->diagnosisFor($remote_support_id, $id);
             $remoteSupportDiagnose->reason_for_escalation = $request->reason_for_escalation;
             $remoteSupportDiagnose->escalation_notes = $request->escalation_notes;
@@ -235,7 +240,7 @@ class AssignedJobController extends Controller
                 $serviceRequest->status = 'escalated';
                 $serviceRequest->save();
 
-                return redirect()->back()->with('success', 'Diagnosis completed successfully.');
+                return redirect()->back()->with('success', 'Case escalated to an on-site visit.');
             }
 
             return redirect()->back()->with('error', 'Failed to start diagnosis.');
@@ -244,9 +249,7 @@ class AssignedJobController extends Controller
 
     public function edit($id)
     {
-        $assignment = JobAssignment::with(['job', 'engineer'])->findOrFail($id);
-
-        return view('/crm/assigned-jobs/edit', compact('assignment'));
+        return redirect()->route('assigned-jobs.view', $id);
     }
 
     public function update(Request $request, $id)

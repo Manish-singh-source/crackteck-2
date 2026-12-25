@@ -653,7 +653,7 @@ class ServiceRequestController extends Controller
 
     public function create_non_amc()
     {
-        return view('/crm/service-request/create-servies');
+        return redirect()->route('quick-service-requests.create');
     }
 
     public function store_non_amc(Request $request)
@@ -761,19 +761,12 @@ class ServiceRequestController extends Controller
 
     public function view_non_amc($id)
     {
-        $service = NonAmcService::with(['products', 'creator', 'activeAssignment.engineer', 'activeAssignment.groupEngineers'])->findOrFail($id);
-        $engineers = Engineer::select('id', 'first_name', 'last_name', 'designation', 'department')
-            ->orderBy('first_name')
-            ->get();
-
-        return view('/crm/service-request/view-non-amc', compact('service', 'engineers'));
+        return redirect()->route('service-request.view-quick-service-request', $id);
     }
 
     public function edit_non_amc($id)
     {
-        $service = NonAmcService::with(['products'])->findOrFail($id);
-
-        return view('/crm/service-request/edit-non-amc', compact('service'));
+        return redirect()->route('service-request.view-quick-service-request', $id);
     }
 
     public function update_non_amc(Request $request, $id)
@@ -3013,7 +3006,7 @@ class ServiceRequestController extends Controller
                 $message = 'Engineer ' . $engineer->first_name . ' ' . $engineer->last_name . ' assigned successfully';
 
                 /** ---------------- CASE TRANSFER UPDATE ---------------- */
-                $caseTransfers = CaseTransferRequest::where('service_request_id', $serviceRequest->id)->get();
+                $caseTransfers = CaseTransferRequest::where('service_request_id', $serviceRequest->id)->where('status', '!=', 'rejected')->get();
                 foreach ($caseTransfers as $caseTransfer) {
                     $caseTransfer->update([
                         'new_engineer_id' => $request->engineer_id,
@@ -3043,7 +3036,7 @@ class ServiceRequestController extends Controller
                     '" assigned successfully with ' . count($request->engineer_ids) . ' engineers';
 
                 /** ---------------- CASE TRANSFER UPDATE ---------------- */
-                $caseTransfer = CaseTransferRequest::where('service_request_id', $serviceRequest->id)->first();
+                $caseTransfer = CaseTransferRequest::where('service_request_id', $serviceRequest->id)->where('status', '!=', 'rejected')->latest('id')->first();
                 if ($caseTransfer) {
                     $caseTransfer->update([
                         'new_engineer_id' => $request->supervisor_id,

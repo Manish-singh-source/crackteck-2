@@ -18,7 +18,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use TCPDF;
 
 class OrderController extends Controller
 {
@@ -877,38 +876,27 @@ class OrderController extends Controller
                 ],
             ];
 
-            // Render the HTML view
-            $html = view('e-commerce.order.invoice-pdf', $invoiceData)->render();
+            // Standalone template with no remote assets: the admin layout made the PDF
+            // renderer request its own server, which hangs on a single-process server.
+            $payment = $order->orderPayments->first();
+            $invoice = (object) [
+                'invoice_number' => $invoiceData['invoice_number'],
+                'invoice_id' => 'OID-'.$order->order_number,
+                'invoice_date' => $order->created_at,
+                'due_date' => $order->created_at,
+                'status' => $order->payment_status ?? $payment->status ?? 'pending',
+                'paid_at' => null,
+            ];
 
-            // Create new PDF document
-            $pdf = new TCPDF(PDF_PAGE_ORIENTATION, PDF_UNIT, PDF_PAGE_FORMAT, true, 'UTF-8', false);
-
-            // Set document information
-            $pdf->SetCreator('SRB Computers');
-            $pdf->SetAuthor('SRB Computers');
-            $pdf->SetTitle('Invoice '.$order->order_number);
-            $pdf->SetSubject('Invoice');
-
-            // Remove default header/footer
-            $pdf->setPrintHeader(false);
-            $pdf->setPrintFooter(false);
-
-            // Set margins
-            $pdf->SetMargins(15, 15, 15);
-
-            // Add a page
-            $pdf->AddPage();
-
-            // Output the HTML content
-            $pdf->writeHTML($html, true, false, true, false, '');
-
-            // Close and output PDF
-            $filename = 'invoice-'.$order->order_number.'.pdf';
-
-            return response()->make($pdf->Output($filename, 'I'), 200, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'attachment; filename="'.$filename.'"',
-            ]);
+            return Pdf::loadView('pdf.order-invoice', [
+                'order' => $order,
+                'invoice' => $invoice,
+                'totals' => $totals,
+                'amount_in_words' => $invoiceData['amount_in_words'],
+            ])
+                ->setPaper('A4', 'portrait')
+                ->setOptions(['isHtml5ParserEnabled' => true, 'isRemoteEnabled' => false, 'defaultFont' => 'DejaVu Sans'])
+                ->download('invoice-'.$order->order_number.'.pdf');
         } catch (\Exception $e) {
 
             Log::error('Invoice PDF Error: '.$e->getMessage(), [

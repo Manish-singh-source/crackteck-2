@@ -70,9 +70,6 @@ Route::prefix('v1')->group(function () {
     // Razorpay webhook API: receives payment status events from Razorpay server-to-server
     Route::post('/webhooks/razorpay', RazorpayWebhookController::class);
 
-    // Public route for staff wallet status update (used by admin panel)
-    Route::put('/staff-expenses/{id}/status', [StaffWalletController::class, 'updateStatus']);
-
     // KYC Routes (public - for Engineer, Sales Person, Delivery Man)
     Route::controller(KycController::class)->group(function () {
         Route::get('/kyc/status', 'getStatus'); // Get KYC status and reason

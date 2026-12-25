@@ -135,12 +135,13 @@ class JobController extends Controller
 
     public function view($id)
     {
-        return view('crm/jobs/view');
+        // The old page only showed sample data; remote jobs are service cases now.
+        return redirect()->route('service-request.view-quick-service-request', $id);
     }
 
     public function edit($id)
     {
-        return view('crm/jobs/edit');
+        return redirect()->route('service-request.view-quick-service-request', $id);
     }
 
     public function update(Request $request, $id)

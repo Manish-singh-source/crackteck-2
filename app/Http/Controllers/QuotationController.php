@@ -964,7 +964,7 @@ class QuotationController extends Controller
             'payment_method' => 'nullable|string',
             'tax_amount' => 'required|numeric|min:0',
             'total_discount' => 'required|numeric|min:0',
-            'round_off' => 'required|numeric|min:0',
+            'round_off' => 'required|numeric',
             'grand_total' => 'required|numeric|min:0',
             'status' => 'nullable|in:draft,sent',
         ]);
@@ -997,17 +997,22 @@ class QuotationController extends Controller
         $invoice->total_discount = $request->total_discount ?? 0;
         $invoice->total_tax = $request->tax_amount ?? 0;
         $invoice->round_off = $request->round_off ?? 0;
-        $invoice->grand_total = $request->grand_total ?? 0;
+        // Same sum the form shows; not taken from the browser.
+        $invoice->grand_total = max(0, round($invoice->subtotal + $invoice->total_tax - $invoice->total_discount + $invoice->round_off, 2));
         $invoice->currency = $quotation->currency ?? 'INR';
         $invoice->status = $request->status ?: 'draft';
-        $invoice->notes = $request->notes ?? null;
+        $invoice->notes = $request->notes ?? $invoice->notes;
         $invoice->terms_and_conditions = $request->terms_and_conditions ? true : false;
-        $invoice->paid_amount = 0;
-        $invoice->payment_status = 'unpaid';
-        $invoice->payment_method = $request->payment_method ?? null;
-        $invoice->billing_address = $request->billing_address ?? ($quotation->leadDetails->customerAddress ? json_encode($quotation->leadDetails->customerAddress) : null);
-        $invoice->shipping_address = $request->shipping_address ?? ($quotation->leadDetails->customerAddress ? json_encode($quotation->leadDetails->customerAddress) : null);
-        $invoice->paid_at = null;
+        // Re-saving an invoice must not wipe payments already received.
+        $paid = round((float) ($existing->paid_amount ?? 0), 2);
+        $invoice->paid_amount = $paid;
+        $invoice->payment_status = $paid <= 0 ? 'unpaid' : ($paid >= (float) $invoice->grand_total ? 'paid' : 'partial');
+        $invoice->payment_method = $request->payment_method ?? $invoice->payment_method;
+        $address = $quotation->leadDetails?->customerAddress;
+        $defaultAddress = $address ? implode(', ', array_filter([$address->address1, $address->address2, $address->city, $address->state, $address->pincode])) : null;
+        $invoice->billing_address = $request->billing_address ?? $defaultAddress;
+        $invoice->shipping_address = $request->shipping_address ?? $defaultAddress;
+        $invoice->paid_at = $paid > 0 ? ($existing->paid_at ?? now()) : null;
         $invoice->save();
         // remove existing items if updating
         if ($existing) {
@@ -1048,8 +1053,8 @@ class QuotationController extends Controller
             ]);
         }
 
-        // Generate PDF if status is 'sent'
-        if ($invoice->status === 'sent' && ! $invoice->invoice_pdf) {
+        // Generate PDF if status is 'sent' (again on re-send, so it matches the saved invoice)
+        if ($invoice->status === 'sent') {
             $pdfPath = $this->generateInvoicePdf($invoice);
             $invoice->invoice_pdf = $pdfPath;
             $invoice->save();
@@ -1073,10 +1078,9 @@ class QuotationController extends Controller
 
         // Define storage path
         $filename = 'invoices/'.$invoice->invoice_number.'_'.time().'.pdf';
-        $storagePath = 'public/'.$filename;
 
-        // Store PDF file
-        Storage::put($storagePath, $pdf->output());
+        // Store on the public disk so the saved path opens under /storage
+        Storage::disk('public')->put($filename, $pdf->output());
 
         // Return the path to store in database
         return $filename;

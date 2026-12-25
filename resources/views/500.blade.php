@@ -51,7 +51,7 @@
     <div class="center">
         <div class="container">
             <h1>500 Page</h1>
-            <div><img src="{{ asset('assets/images/logo-light.png') }}" alt=""></div>
+            <div><img src="{{ asset('assets/images/logo-dark.png') }}" alt=""></div>
             <p>Internal Server Error</p>
             <a href="{{ route('login') }}" class="btn">Back To Home Page</a>
         </div>

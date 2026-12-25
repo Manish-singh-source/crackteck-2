@@ -64,7 +64,7 @@ class ScrapItemController extends Controller
                 $productSerial = ProductSerial::with('product')
                     ->where('auto_generated_serial', $serialId)
                     ->orWhere('manual_serial', $serialId)
-                    // ->where('status', 'active')
+                    ->lockForUpdate()
                     ->first();
 
                 if (! $productSerial) {
@@ -73,6 +73,14 @@ class ScrapItemController extends Controller
                     continue;
                 }
 
+                if ($productSerial->status === 'scrap') {
+                    $errors[] = "Serial ID '{$serialId}' is already scrapped";
+
+                    continue;
+                }
+
+                // A sold unit already left stock when it was sold.
+                $wasInStock = $productSerial->status === 'active';
                 $product = $productSerial;
                 if (! $product) {
                     $errors[] = "Product not found for serial ID '{$serialId}'";
@@ -101,7 +109,7 @@ class ScrapItemController extends Controller
 
                 // Decrease product quantity
                 // update() so stock_status follows and the low-stock alert fires
-                if ($product->product->stock_quantity > 0) {
+                if ($wasInStock && $product->product && $product->product->stock_quantity > 0) {
                     $left = (int) $product->product->stock_quantity - 1;
                     $product->product->update(['stock_quantity' => $left, 'stock_status' => \App\Models\Product::stockStatusFor($left)]);
                 }
@@ -166,7 +174,8 @@ class ScrapItemController extends Controller
 
                 // Increase product quantity
                 if ($scrapItem->product) {
-                    $scrapItem->product->increment('stock_quantity', 1);
+                    $quantity = (int) $scrapItem->product->stock_quantity + 1;
+                    $scrapItem->product->update(['stock_quantity' => $quantity, 'stock_status' => \App\Models\Product::stockStatusFor($quantity)]);
                 }
 
                 // Delete the scrap item record

@@ -961,6 +961,9 @@ class ApiAuthController extends Controller
         } else {
             $guard = 'staff_api';
         }
+        if ($user instanceof Staff && ! $user->canSignIn()) {
+            return ApiResponse::error(Staff::NO_ACCESS_MESSAGE, 403);
+        }
         $token = auth($guard)->login($user); // if guard mapping in config/auth.php
 
         return response()->json(['token' => $token, 'user' => $user]);
@@ -1132,6 +1135,9 @@ class ApiAuthController extends Controller
         if ($staffRole == 'customers') {
             $token = auth('customer_api')->login($user);
         } else {
+            if ($user instanceof Staff && ! $user->canSignIn()) {
+                return ApiResponse::error(Staff::NO_ACCESS_MESSAGE, 403);
+            }
             $token = auth('staff_api')->login($user);
         }
 
@@ -1176,6 +1182,9 @@ class ApiAuthController extends Controller
         if ($staffRole == 'customers') {
             $token = auth('customer_api')->login($user);
         } else {
+            if ($user instanceof Staff && ! $user->canSignIn()) {
+                return ApiResponse::error(Staff::NO_ACCESS_MESSAGE, 403);
+            }
             $token = auth('staff_api')->login($user);
         }
 

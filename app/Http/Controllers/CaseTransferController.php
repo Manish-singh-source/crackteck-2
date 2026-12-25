@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendFcmNotification;
 use App\Models\CaseTransferRequest;
 use App\Models\ServiceRequest;
 use App\Models\Staff;
@@ -153,25 +154,78 @@ class CaseTransferController extends Controller
 
     public function approve(Request $request, $id)
     {
-        $caseTransfer = CaseTransferRequest::find($id);
+        $validated = $request->validate(['admin_reason' => 'required|string|max:2000']);
 
-        if (! $caseTransfer) {
-            return response()->json(['success' => false, 'message' => 'Case Transfer not found'], 404);
+        return $this->decide($id, function (CaseTransferRequest $caseTransfer) use ($validated) {
+            $caseTransfer->update([
+                'status' => 'approved',
+                'admin_reason' => $validated['admin_reason'],
+                'approved_at' => now(),
+            ]);
+            // The case now waits for staff to pick the new engineer.
+            $caseTransfer->serviceRequest?->update(['status' => 'admin_approved']);
+
+            return 'Case transfer approved. Select the new engineer to finish the transfer.';
+        });
+    }
+
+    /** Refuse a transfer: the case goes back to the engineer who already has it. */
+    public function reject(Request $request, $id)
+    {
+        $validated = $request->validate(['admin_reason' => 'required|string|max:2000']);
+
+        return $this->decide($id, function (CaseTransferRequest $caseTransfer) use ($validated) {
+            $caseTransfer->update([
+                'status' => 'rejected',
+                'admin_reason' => $validated['admin_reason'],
+                'rejected_at' => now(),
+            ]);
+
+            $serviceRequest = $caseTransfer->serviceRequest;
+            $assignment = $serviceRequest?->activeAssignment;
+            if ($serviceRequest) {
+                $serviceRequest->update([
+                    'status' => $this->statusBeforeTransfer($serviceRequest, $assignment),
+                    'is_engineer_assigned' => $assignment ? 'assigned' : 'not_assigned',
+                ]);
+            }
+
+            SendFcmNotification::dispatch(
+                [(int) $caseTransfer->requesting_engineer_id],
+                'Case transfer rejected',
+                "Transfer {$caseTransfer->transfer_id} was rejected: {$validated['admin_reason']}",
+                ['category' => 'case_transfer', 'service_request_id' => (string) $caseTransfer->service_request_id]
+            )->afterCommit();
+
+            return 'Case transfer rejected. The case stays with the current engineer.';
+        });
+    }
+
+    /** Run a decision once: the row is locked and only a pending request can be decided. */
+    private function decide($id, \Closure $decision)
+    {
+        return DB::transaction(function () use ($id, $decision) {
+            $caseTransfer = CaseTransferRequest::lockForUpdate()->find($id);
+
+            if (! $caseTransfer) {
+                return response()->json(['success' => false, 'message' => 'Case Transfer not found'], 404);
+            }
+            if ($caseTransfer->status !== 'pending') {
+                return response()->json(['success' => false, 'message' => "This request is already {$caseTransfer->status}."], 409);
+            }
+
+            return response()->json(['success' => true, 'message' => $decision($caseTransfer)]);
+        });
+    }
+
+    private function statusBeforeTransfer(ServiceRequest $serviceRequest, $assignment): string
+    {
+        if (! $assignment) {
+            return 'admin_approved';
         }
 
-        // Update case transfer status to approved
-        $caseTransfer->status = 'approved';
-        $caseTransfer->admin_reason = request('admin_reason');
-        $caseTransfer->approved_at = now();
-        $caseTransfer->save();
+        $started = $serviceRequest->products()->whereNotIn('status', ['pending', 'approved', 'processing'])->exists();
 
-        // Update service request status to admin_approved
-        $serviceRequest = $caseTransfer->serviceRequest;
-        if ($serviceRequest) {
-            $serviceRequest->status = 'admin_approved';
-            $serviceRequest->save();
-        }
-
-        return response()->json(['success' => true, 'message' => 'Case transfer approved successfully']);
+        return $started ? 'in_progress' : ($assignment->is_approved_by_engineer ? 'engineer_approved' : 'assigned_engineer');
     }
 }

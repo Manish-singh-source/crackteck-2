@@ -62,7 +62,6 @@ Route::prefix('/demo/e-commerce')->group(function () {
         Route::post('/replacement-requests/{id}/assign', [AdminOrderSupportController::class, 'assignReplacementRequest'])->name('order.replacement-requests.assign');
         Route::get('/order/{id}/invoice', 'generateInvoice')->name('order.invoice');
         Route::get('/order/{id}/invoice/download', 'downloadInvoice')->name('order.invoice-download');
-        Route::get('/delivery-men-by-city/{city}', 'getDeliveryMenByCity')->name('order.delivery-men-by-city');
         Route::post('/order/{id}/assign-delivery-man', 'assignDeliveryMan')->name('order.assign-delivery-man');
         Route::post('/order/{id}/update-status', 'updateStatus')->name('order.update-status');
         Route::post('/order/{id}/product-pickup', 'productPickup')->name('order.product-pickup');

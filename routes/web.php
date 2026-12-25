@@ -274,7 +274,7 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         // Cash Received List Page
         Route::get('/crm/accounts-cash', 'index')->name('cash-received.index');
         // View Cash Received Details
-        Route::get('/crm/accounts-cash/{id}', 'view')->name('cash-received.view');
+        Route::get('/crm/accounts-cash/{id}', 'view')->whereNumber('id')->name('cash-received.view');
         // Mark as Received by Account Team
         Route::post('/crm/accounts-cash/{id}/mark-received', 'markAsReceived')->name('cash-received.mark-received');
         // AJAX: Get Staff List
@@ -554,11 +554,6 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
 
         Route::get('/search-customers', 'searchCustomers')->name('leads.search-customers');
 
-        // Branch Management Routes
-        Route::post('/crm/leads/branches/store', 'storeBranch')->name('leads.branches.store');
-        Route::put('/crm/leads/branches/{id}', 'updateBranch')->name('leads.branches.update');
-        Route::delete('/crm/leads/branches/{id}', 'deleteBranch')->name('leads.branches.delete');
-        Route::get('/crm/leads/{leadId}/branches', 'getBranches')->name('leads.branches.get');
     });
 
     // ------------------------------------------------------------ Audit Page -------------------------------------------------------------
@@ -652,12 +647,9 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         Route::post('/crm/quotation/products/store', 'storeProduct')->name('quotation.products.store');
         Route::put('/crm/quotation/products/{id}', 'updateProduct')->name('quotation.products.update');
         Route::delete('/crm/quotation/products/{id}', 'deleteProduct')->name('quotation.products.delete');
-        Route::get('/crm/quotation/{quotationId}/products', 'getProducts')->name('quotation.products.get');
         Route::post('/crm/quotation/update-amc-plan', 'storeOrUpdateAmcDetail')->name('quotation.update.amc.plan');
 
         Route::post('/crm/quotation/amc/store', 'storeOrUpdateAmcDetail')->name('quotation.amc.store');
-        // AMC Details Management Routes
-        Route::get('/crm/quotation/{quotationId}/amc', 'getAmcDetail')->name('quotation.amc.get');
 
         // Engineer Assignment Routes
         Route::post('/crm/quotation/assign-engineer', 'assignEngineer')->name('quotation.assign-engineer');
@@ -742,7 +734,6 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         // Route::get('/crm/create-service-request', 'create')->name('service-request.create-servies');
         // View Service Request Page
         // Route::get('/crm/view-service-request/{id}', 'viewServiceRequest')->name('service-request.view-quick-service-request);
-        Route::get('/crm/view-service-request-old', 'view')->name('service-request.view-service');
         // Edit Service Request Page
         // Route::get('/crm/edit-service-request', 'edit')->name('service-request.edit-service');
 
@@ -777,7 +768,6 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         //
         Route::post('/crm/service-request/assign-quick-service-remote-engineer', 'assignQuickServiceRemoteEngineer')->name('service-request.assign-quick-service-remote-engineer');
         Route::post('/crm/service-request/assign-quick-service-engineer', 'assignQuickServiceEngineer')->name('service-request.assign-quick-service-engineer');
-        Route::post('/crm/service-request/assign-non-amc-engineer', 'assignNonAmcEngineer')->name('service-request.assign-non-amc-engineer');      // / need to check
 
         // Assign Pickup for Quick Service Request
         Route::post('/crm/service-request/assign-pickup', 'assignPickup')->name('service-request.assign-pickup');
@@ -875,6 +865,7 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         Route::get('/crm/view-case-transfer/{id}', 'view')->name('case-transfer.view');
         // Approve Case Transfer
         Route::post('/crm/approve-case-transfer/{id}', 'approve')->name('case-transfer.approve');
+        Route::post('/crm/reject-case-transfer/{id}', 'reject')->name('case-transfer.reject');
     });
 
     // View Case Transfer Page (duplicate route removed)

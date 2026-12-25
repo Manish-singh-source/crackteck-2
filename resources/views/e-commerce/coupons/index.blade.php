@@ -191,7 +191,7 @@
 
                 if (confirm(`Are you sure you want to delete the coupon "${couponName}"?`)) {
                     $.ajax({
-                        url: `/e-commerce/delete-coupon/${couponId}`,
+                        url: `{{ url('/demo/e-commerce/coupons') }}/${couponId}`,
                         type: 'DELETE',
                         data: {
                             _token: '{{ csrf_token() }}'

@@ -95,7 +95,8 @@ class Coupon extends Model
      */
     public function getIsExpiredAttribute()
     {
-        return now()->gt($this->end_date);
+        // Valid through the whole of the last day.
+        return $this->end_date && now()->gt($this->end_date->copy()->endOfDay());
     }
 
     /**
@@ -372,7 +373,7 @@ class Coupon extends Model
         }
 
         // Check end date
-        if ($this->end_date && $now->gt($this->end_date)) {
+        if ($this->end_date && $now->gt($this->end_date->copy()->endOfDay())) {
             return false;
         }
 
@@ -403,7 +404,7 @@ class Coupon extends Model
             $errors[] = 'This coupon is not yet active. It will be valid from ' . $this->start_date->format('d M Y');
         }
 
-        if ($this->end_date && $now->gt($this->end_date)) {
+        if ($this->end_date && $now->gt($this->end_date->copy()->endOfDay())) {
             $errors[] = 'This coupon has expired on ' . $this->end_date->format('d M Y');
         }
 

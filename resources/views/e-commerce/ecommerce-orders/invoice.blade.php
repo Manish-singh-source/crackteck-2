@@ -5,7 +5,7 @@
     <title>Invoice #{{ $order->order_number }}</title>
     <style>
         body {
-            font-family: Arial, sans-serif;
+            font-family: "DejaVu Sans", Arial, sans-serif;
             margin: 0;
             padding: 20px;
             color: #333;

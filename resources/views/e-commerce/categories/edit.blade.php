@@ -495,7 +495,7 @@
         function editChildCategory(childId) {
             // Fetch child category data via AJAX
             $.ajax({
-                url: `/e-commerce/get-child-category-data/${childId}`,
+                url: `{{ url('/demo/e-commerce/get-child-category-data') }}/${childId}`,
                 method: 'GET',
                 success: function(response) {
                     if (response.success) {
@@ -503,10 +503,10 @@
 
                         // Set the form action URL
                         document.getElementById('editChildCategoryForm').action =
-                            `/e-commerce/update-child-categorie/${childId}`;
+                            `{{ url('/demo/e-commerce/update-child-categorie') }}/${childId}`;
 
                         // Populate form fields
-                        document.getElementById('edit_sub_categorie').value = data.name;
+                        document.querySelector('#editChildCategoryForm [name="name"]').value = data.name;
                         document.getElementById('edit_status').value = data.status;
                         document.getElementById('edit_status_ecommerce').value = data.status_ecommerce;
 
@@ -519,7 +519,7 @@
 
                         if (data.image) {
                             featurePreview.innerHTML = `
-                                <img src="${data.image}" alt="Current Feature Image"
+                                <img src="{{ asset('') }}${data.image}" alt="Current Feature Image"
                                      style="width: 80px; height: 80px; object-fit: cover;" class="rounded">
                                 <small class="d-block text-muted">Current Feature Image</small>
                             `;
@@ -527,14 +527,12 @@
 
                         if (data.icon_image) {
                             iconPreview.innerHTML = `
-                                <img src="${data.icon_image}" alt="Current Icon Image"
+                                <img src="{{ asset('') }}${data.icon_image}" alt="Current Icon Image"
                                      style="width: 80px; height: 80px; object-fit: cover;" class="rounded">
                                 <small class="d-block text-muted">Current Icon Image</small>
                             `;
                         }
 
-                        // Show the modal
-                        new bootstrap.Modal(document.querySelector('.attribute-value-edit')).show();
                     }
                 },
                 error: function(xhr) {

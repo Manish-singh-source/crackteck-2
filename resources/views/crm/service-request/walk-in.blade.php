@@ -31,7 +31,7 @@
                         <div class="col-md-6"><label class="form-label">First name *</label><input name="first_name" class="form-control" value="{{ old('first_name') }}"></div>
                         <div class="col-md-6"><label class="form-label">Last name</label><input name="last_name" class="form-control" value="{{ old('last_name') }}"></div>
                         <div class="col-md-6"><label class="form-label">Phone *</label><input name="phone" class="form-control" maxlength="10" value="{{ old('phone') }}"></div>
-                        <div class="col-md-6"><label class="form-label">Email</label><input type="email" name="email" class="form-control" value="{{ old('email') }}"></div>
+                        <div class="col-md-6"><label class="form-label">Email (needed for a new customer)</label><input type="email" name="email" class="form-control" value="{{ old('email') }}"></div>
                         <div class="col-md-12"><label class="form-label">Address</label><input name="address1" class="form-control" value="{{ old('address1') }}"></div>
                         <div class="col-md-4"><label class="form-label">City</label><input name="city" class="form-control" value="{{ old('city') }}"></div>
                         <div class="col-md-4"><label class="form-label">State</label><input name="state" class="form-control" value="{{ old('state') }}"></div>

@@ -23,6 +23,16 @@ class Staff extends Authenticatable implements JWTSubject
      */
     protected $guard_name = 'web';
 
+    /** Staff with one of these statuses may not use the panel or the staff app. */
+    public const NO_ACCESS_STATUSES = ['inactive', 'resigned', 'terminated', 'blocked', 'suspended'];
+
+    public const NO_ACCESS_MESSAGE = 'Your staff account is not active. Please contact the administrator.';
+
+    public function canSignIn(): bool
+    {
+        return ! in_array($this->status, self::NO_ACCESS_STATUSES, true);
+    }
+
     protected $fillable = [
         'staff_code',
         'staff_role',

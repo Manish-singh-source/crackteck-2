@@ -72,7 +72,7 @@ class PincodeController extends Controller
 
     public function edit($id)
     {
-        $pincode = Pincode::find($id);
+        $pincode = Pincode::findOrFail($id);
 
         return view('/crm/manage-pincodes/edit', compact('pincode'));
     }

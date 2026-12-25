@@ -75,7 +75,7 @@ class ReimbursementController extends Controller
         if ($request->hasFile('receipt')) {
             $receipt = $request->file('receipt');
             $receiptName = time() . '_' . $receipt->getClientOriginalName();
-            $receipt->storeAs('public/receipts', $receiptName);
+            $receipt->storeAs('receipts', $receiptName, 'public');
             $receiptPath = 'receipts/' . $receiptName;
         }
 
@@ -96,9 +96,9 @@ class ReimbursementController extends Controller
     //  */
     public function view($id)
     {
-        $reimbursement = StaffWallet::with('staff')->findOrFail($id);
+        $expense = StaffWallet::with('staff')->findOrFail($id);
 
-        return view('/crm/accounts/reimbursement/view', compact('reimbursement'));
+        return view('/crm/accounts/reimbursement/view', compact('expense'));
     }
 
     // /**
@@ -140,7 +140,7 @@ class ReimbursementController extends Controller
         if ($request->hasFile('receipt')) {
             $receipt = $request->file('receipt');
             $receiptName = time() . '_' . $receipt->getClientOriginalName();
-            $receipt->storeAs('public/receipts', $receiptName);
+            $receipt->storeAs('receipts', $receiptName, 'public');
             $validated['receipt'] = 'receipts/' . $receiptName;
         } else {
             unset($validated['receipt']);
@@ -173,6 +173,10 @@ class ReimbursementController extends Controller
 
         $expense = StaffWallet::findOrFail($id);
         $expense->update(['status' => $validated['status']]);
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Reimbursement status updated successfully']);
+        }
 
         return redirect()->route('reimbursement')->with('success', 'Reimbursement status updated successfully');
     }

@@ -54,6 +54,10 @@ class JWTMiddleware
                 return ApiResponse::error('User not found.', 404);
             }
 
+            if (! $user->canSignIn()) {
+                return ApiResponse::error(Staff::NO_ACCESS_MESSAGE, 401);
+            }
+
             $userAuthorize = AuthorizeUser::authorizeUser($user->id, 'staff_api');
             if (! $userAuthorize) {
                 return ApiResponse::error('Unauthorized User.', 401);

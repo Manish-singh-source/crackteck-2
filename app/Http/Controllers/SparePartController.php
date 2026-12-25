@@ -164,6 +164,10 @@ class SparePartController extends Controller
 
         $sparePartRequest = ServiceRequestProductRequestPart::with('product')->findOrFail($id);
 
+        if ($sparePartRequest->issued_at || ! in_array($sparePartRequest->status, ['pending', 'admin_approved', 'admin_rejected'], true)) {
+            return redirect()->route('spare-parts-requests.view', $id)->with('error', 'This request has moved on (status: '.str_replace('_', ' ', $sparePartRequest->status).'); the admin decision can no longer be changed.');
+        }
+
         if ($request->admin_status === 'admin_approved' && ($shortage = $this->stockShortage($sparePartRequest))) {
             return redirect()->route('spare-parts-requests.view', $id)->with('error', $shortage);
         }
@@ -196,6 +200,10 @@ class SparePartController extends Controller
         ]);
 
         $sparePartRequest = ServiceRequestProductRequestPart::with('product')->findOrFail($id);
+
+        if ($sparePartRequest->issued_at || in_array($sparePartRequest->status, ['admin_rejected', 'customer_rejected', 'picked', 'in_transit', 'delivered', 'used'], true)) {
+            return redirect()->route('spare-parts-requests.view', $id)->with('error', 'The warehouse decision can no longer be changed (status: '.str_replace('_', ' ', $sparePartRequest->status).').');
+        }
 
         if ($request->warehouse_status === 'warehouse_approved' && ($shortage = $this->stockShortage($sparePartRequest))) {
             return redirect()->route('spare-parts-requests.view', $id)->with('error', $shortage);

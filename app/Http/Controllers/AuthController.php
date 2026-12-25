@@ -61,6 +61,10 @@ class AuthController extends Controller
                 ])->withInput();
             }
 
+            if (! $staff->canSignIn()) {
+                return back()->withErrors(['phone' => Staff::NO_ACCESS_MESSAGE])->withInput();
+            }
+
             // Check if OTP is valid and not expired
             if ($staff->otp != $request->otp) {
                 return back()->withErrors([
@@ -93,6 +97,11 @@ class AuthController extends Controller
             'password' => 'required',
         ]);
 
+        if (Auth::guard('staff_web')->validate($credentials)
+            && ! Auth::guard('staff_web')->getLastAttempted()->canSignIn()) {
+            return back()->withErrors(['email' => Staff::NO_ACCESS_MESSAGE])->onlyInput('email');
+        }
+
         if (Auth::guard('staff_web')->attempt($credentials)) {
             $request->session()->regenerate();
 
@@ -118,6 +127,10 @@ class AuthController extends Controller
                 'success' => false,
                 'message' => 'Phone number not found in our records.',
             ], 422);
+        }
+
+        if (! $staff->canSignIn()) {
+            return response()->json(['success' => false, 'message' => Staff::NO_ACCESS_MESSAGE], 403);
         }
 
         // Generate 4-digit OTP

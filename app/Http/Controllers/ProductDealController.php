@@ -83,9 +83,8 @@ class ProductDealController extends Controller
 
     public function show(ProductDeal $productDeal)
     {
-        $productDeal->load(['dealItems.ecommerceProduct.warehouseProduct']);
-
-        return view('e-commerce.product-deals.view', compact('productDeal'));
+        // There is no separate view screen; the edit page shows the full deal.
+        return redirect()->route('product-deals.edit', $productDeal);
     }
 
     public function edit(ProductDeal $productDeal)

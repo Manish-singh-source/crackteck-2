@@ -130,13 +130,12 @@ document.addEventListener('DOMContentLoaded', function() {
     if (payNowBtn) {
         payNowBtn.addEventListener('click', function() {
             if (confirm('Are you sure you want to mark this expense as paid?')) {
-                const expenseId = '{{ $expense->id }}';
-                
                 // Call API to update status
-                fetch('/api/v1/staff-expenses/' + expenseId + '/status', {
-                    method: 'PUT',
+                fetch('{{ route('expenses.status', $expense->id) }}', {
+                    method: 'PATCH',
                     headers: {
                         'Content-Type': 'application/json',
+                        'Accept': 'application/json',
                         'X-CSRF-TOKEN': '{{ csrf_token() }}'
                     },
                     body: JSON.stringify({ status: 'paid' })

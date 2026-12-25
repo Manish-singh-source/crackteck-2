@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Staff;
 use App\Support\PanelPermission;
 use Closure;
 use Illuminate\Http\Request;
@@ -24,6 +25,17 @@ class CheckPanelPermission
     {
         $user = Auth::guard('staff_web')->user();
         $routeName = $request->route()?->getName();
+
+        // Deactivated while signed in: end the session on the next click.
+        if ($user && ! $user->canSignIn()) {
+            Auth::guard('staff_web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => Staff::NO_ACCESS_MESSAGE], 401)
+                : redirect()->route('login')->withErrors(['email' => Staff::NO_ACCESS_MESSAGE]);
+        }
 
         if (! $user || ! $routeName) {
             return $next($request);

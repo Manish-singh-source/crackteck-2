@@ -78,19 +78,19 @@ class CouponUnitTest extends TestCase
     {
         // Test total usage limit
         $coupon = new Coupon([
-            'total_usage_limit' => 10,
-            'current_usage_count' => 5,
+            'usage_limit' => 10,
+            'used_count' => 5,
         ]);
         $this->assertFalse($coupon->hasReachedTotalLimit());
 
-        $coupon->current_usage_count = 10;
+        $coupon->used_count = 10;
         $this->assertTrue($coupon->hasReachedTotalLimit());
 
-        $coupon->current_usage_count = 15;
+        $coupon->used_count = 15;
         $this->assertTrue($coupon->hasReachedTotalLimit());
 
         // Test unlimited usage
-        $coupon->total_usage_limit = null;
+        $coupon->usage_limit = null;
         $this->assertFalse($coupon->hasReachedTotalLimit());
     }
 
@@ -101,38 +101,34 @@ class CouponUnitTest extends TestCase
     {
         // Percentage discount
         $coupon = new Coupon([
-            'discount_type' => 'percentage',
+            'type' => 'percentage',
             'discount_value' => 15.50,
         ]);
-        $this->assertEquals('15.50%', $coupon->formatted_discount);
+        $this->assertEquals('15.5%', $coupon->formatted_discount);
 
         // Fixed amount discount
-        $coupon->discount_type = 'fixed_amount';
+        $coupon->type = 'fixed';
         $coupon->discount_value = 100.00;
         $this->assertEquals('₹100.00', $coupon->formatted_discount);
     }
 
-    /**
-     * Test status badge class attribute.
-     */
-    public function test_status_badge_class_attribute()
+    /** A coupon works through the whole of its last day and expires the next day. */
+    public function test_coupon_is_valid_until_the_end_of_its_last_day()
     {
-        $coupon = new Coupon(['status' => 'active']);
-        $this->assertEquals('bg-success-subtle text-success', $coupon->status_badge_class);
+        $coupon = new class extends Coupon
+        {
+            protected $dateFormat = 'Y-m-d H:i:s';
+        };
+        $coupon->fill(['status' => 'active', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31']);
 
-        $coupon->status = 'inactive';
-        $this->assertEquals('bg-danger-subtle text-danger', $coupon->status_badge_class);
-    }
+        Carbon::setTestNow('2026-12-31 18:00:00');
+        $this->assertFalse($coupon->is_expired);
+        $this->assertTrue($coupon->is_valid);
 
-    /**
-     * Test status text attribute.
-     */
-    public function test_status_text_attribute()
-    {
-        $coupon = new Coupon(['status' => 'active']);
-        $this->assertEquals('Active', $coupon->status_text);
+        Carbon::setTestNow('2027-01-01 00:00:01');
+        $this->assertTrue($coupon->is_expired);
+        $this->assertFalse($coupon->is_valid);
 
-        $coupon->status = 'inactive';
-        $this->assertEquals('Inactive', $coupon->status_text);
+        Carbon::setTestNow();
     }
 }

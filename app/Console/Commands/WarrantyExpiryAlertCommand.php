@@ -4,7 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\AuditDevice;
 use App\Models\Staff;
-use App\Services\FirebaseService;
+use App\Jobs\SendFcmNotification;
 use Illuminate\Console\Command;
 
 class WarrantyExpiryAlertCommand extends Command
@@ -63,11 +63,7 @@ class WarrantyExpiryAlertCommand extends Command
     private function sendFcm($staff, string $title, string $body): void
     {
         try {
-            $tokens = $staff->deviceTokens()->pluck('device_token')->toArray();
-            if (empty($tokens)) {
-                return;
-            }
-            app(FirebaseService::class)->sendToMultiple($tokens, $title, $body);
+            SendFcmNotification::dispatch([$staff->id], $title, $body, ['category' => 'warranty']);
         } catch (\Exception $e) {
             $this->warn("FCM failed for staff #{$staff->id}: " . $e->getMessage());
         }
@@ -76,11 +72,7 @@ class WarrantyExpiryAlertCommand extends Command
     private function sendFcmToCustomer($customer, string $title, string $body): void
     {
         try {
-            $tokens = $customer->deviceTokens()->pluck('device_token')->toArray();
-            if (empty($tokens)) {
-                return;
-            }
-            app(FirebaseService::class)->sendToMultiple($tokens, $title, $body);
+            SendFcmNotification::dispatch([], $title, $body, ['category' => 'warranty'], [$customer->id]);
         } catch (\Exception $e) {
             $this->warn("FCM failed for customer #{$customer->id}: " . $e->getMessage());
         }

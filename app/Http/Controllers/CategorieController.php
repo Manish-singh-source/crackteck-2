@@ -150,10 +150,10 @@ class CategorieController extends Controller
 
     public function editChild($id)
     {
+        // Child categories are edited in a pop-up on their parent's edit page.
         $subCategorie = SubCategory::findOrFail($id);
-        $parentCategories = ParentCategory::where('status', 'Active')->get();
 
-        return view('/e-commerce/categories/edit-child', compact('subCategorie', 'parentCategories'));
+        return redirect()->route('category.edit', $subCategorie->parent_category_id);
     }
 
     public function update(Request $request, $id)

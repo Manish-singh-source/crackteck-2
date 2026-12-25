@@ -26,6 +26,7 @@ class PaymentLogTest extends TestCase
             'orders' => ['customer_id', 'order_number'],
             'invoices' => ['order_id', 'invoice_number', 'deleted_at'],
             'amc_plans' => ['plan_name'],
+            'amcs' => ['admin_viewed_at'],
             'service_requests' => ['customer_id', 'request_id'],
             'payments' => ['order_id', 'gateway_payment_id', 'gateway_order_id', 'captured_at', 'failed_at', 'authorized_at', 'created_at', 'amount', 'currency', 'method', 'status', 'gateway'],
             'order_payments' => ['order_id', 'payment_id', 'transaction_id', 'processed_at', 'created_at', 'deleted_at', 'amount', 'currency', 'payment_method', 'status', 'payment_gateway'],
@@ -113,7 +114,9 @@ class PaymentLogTest extends TestCase
     public function test_paginates_and_renders_an_empty_page_without_dummy_rows(): void
     {
         view()->share('errors', new \Illuminate\Support\ViewErrorBag);
-        Auth::guard('staff_web')->setUser(new Staff(['first_name' => 'Test', 'last_name' => 'Staff']));
+        $staff = new Staff(['first_name' => 'Test', 'last_name' => 'Staff']);
+        $staff->setRelation('roles', collect([new \Spatie\Permission\Models\Role(['name' => 'Super Admin', 'guard_name' => 'web'])]));
+        Auth::guard('staff_web')->setUser($staff);
         $html = $this->page()->render();
         $this->assertStringContainsString('No payments found.', $html);
         $this->assertStringNotContainsString('Alice Brown', $html);

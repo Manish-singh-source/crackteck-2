@@ -56,9 +56,10 @@ class ProductVariantsController extends Controller
 
     public function editAttribute($id)
     {
-        $attributeName = ProductVariantAttribute::findOrFail($id);
+        // Attributes are edited on the list page.
+        ProductVariantAttribute::findOrFail($id);
 
-        return view('/e-commerce/product-variants/edit', compact('attributeName'));
+        return redirect()->route('variant.index');
     }
 
     public function deleteAttribute($id)

@@ -6,7 +6,7 @@
     <title>Invoice #{{ $invoice->invoice_number }}</title>
     <style>
         body {
-            font-family: Arial, sans-serif;
+            font-family: "DejaVu Sans", Arial, sans-serif;
             margin: 0;
             padding: 20px;
             color: #333;
@@ -20,7 +20,7 @@
         .header {
             display: flex;
             justify-content: space-between;
-            margin-bottom: 30px;
+            margin-bottom: 16px;
         }
 
         .company-name {
@@ -38,13 +38,13 @@
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 20px;
-            margin-bottom: 30px;
+            margin-bottom: 16px;
             border-bottom: 2px solid #ddd;
             padding-bottom: 20px;
         }
 
         .info-block {
-            font-size: 13px;
+            font-size: 11px;
         }
 
         .info-block strong {
@@ -56,11 +56,11 @@
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 20px;
-            margin-bottom: 30px;
+            margin-bottom: 16px;
         }
 
         .customer-block {
-            font-size: 13px;
+            font-size: 11px;
         }
 
         .customer-block h6 {
@@ -75,20 +75,20 @@
         table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 30px;
-            font-size: 13px;
+            margin-bottom: 16px;
+            font-size: 11px;
         }
 
         table th {
             background-color: #f5f5f5;
-            padding: 12px;
+            padding: 7px;
             text-align: left;
             font-weight: bold;
             border-bottom: 2px solid #333;
         }
 
         table td {
-            padding: 12px;
+            padding: 7px;
             border-bottom: 1px solid #ddd;
         }
 
@@ -99,16 +99,16 @@
         .totals-section {
             display: flex;
             justify-content: flex-end;
-            margin-bottom: 30px;
+            margin-bottom: 16px;
         }
 
         .totals-table {
             width: 300px;
-            font-size: 13px;
+            font-size: 11px;
         }
 
         .totals-table tr td {
-            padding: 8px 12px;
+            padding: 5px 7px;
             border-bottom: none;
         }
 
@@ -123,7 +123,7 @@
         }
 
         .totals-table .total-row td {
-            padding: 12px;
+            padding: 7px;
             font-weight: bold;
             font-size: 14px;
         }
@@ -246,6 +246,12 @@
                     <td class="label">Total Tax:</td>
                     <td class="text-right">₹{{ number_format($invoice->total_tax, 2) }}</td>
                 </tr>
+                @if ((float) $invoice->round_off != 0)
+                    <tr>
+                        <td class="label">Round Off:</td>
+                        <td class="text-right">₹{{ number_format($invoice->round_off, 2) }}</td>
+                    </tr>
+                @endif
                 <tr class="total-row">
                     <td class="label">Grand Total:</td>
                     <td class="text-right">₹{{ number_format($invoice->grand_total, 2) }}</td>
@@ -256,7 +262,7 @@
         <!-- Footer -->
         <div class="footer">
             <p>This is a computer generated invoice and does not require signature.</p>
-            <p>Payment terms: {{ $invoice->payment_method ?? 'To be defined' }}</p>
+            <p>Payment due by {{ \Carbon\Carbon::parse($invoice->due_date)->format('d M Y') }}</p>
         </div>
     </div>
 </body>

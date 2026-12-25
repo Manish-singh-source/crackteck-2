@@ -106,9 +106,11 @@
             <td style="width: 45%;" class="text-right">
                 <div class="section-title">Payment Details</div>
                 <div><strong>Order No:</strong> {{ $order->order_number }}</div>
-                <div><strong>Payment Method:</strong> {{ ucfirst($order->orderPayments->first()->payment_method ?? 'online') }}</div>
-                <div><strong>Payment Status:</strong> {{ ucfirst($order->orderPayments->first()->status ?? 'completed') }}</div>
-                <div><strong>Paid At:</strong> {{ optional($invoice->paid_at)->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i') }}</div>
+                <div><strong>Payment Method:</strong> {{ ucfirst($order->orderPayments->first()->payment_method ?? 'N/A') }}</div>
+                <div><strong>Payment Status:</strong> {{ ucfirst($order->orderPayments->first()->status ?? $invoice->status) }}</div>
+                @if($invoice->paid_at)
+                    <div><strong>Paid At:</strong> {{ $invoice->paid_at->format('d/m/Y H:i') }}</div>
+                @endif
             </td>
         </tr>
     </table>
@@ -178,7 +180,10 @@
     </div>
 
     <div style="margin-top: 18px;" class="muted">
-        Goods once sold will not be taken back. Payment has been received successfully against this order.
+        Goods once sold will not be taken back.
+        @if(in_array(strtolower($invoice->status), ['paid', 'completed'], true))
+            Payment has been received successfully against this order.
+        @endif
     </div>
 </body>
 </html>

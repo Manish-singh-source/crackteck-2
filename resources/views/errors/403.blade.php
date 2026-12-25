@@ -20,7 +20,7 @@
 <body>
     <div class="container">
         <h1>403</h1>
-        <div><img src="{{ asset('assets/images/logo-light.png') }}" alt=""></div>
+        <div><img src="{{ asset('assets/images/logo-dark.png') }}" alt=""></div>
         <p>You don't have permission to open this page.</p>
         @if (!empty($permission))
             <small>Required permission: <strong>{{ $permission }}</strong>. Ask an administrator to add it to your role.</small>

@@ -29,8 +29,8 @@
                                     <div class="mb-3">
                                         <label class="fw-semibold">Vendor Name:</label>
                                         <p class="text-muted">
-                                            {{ $product->vendor->first_name . ' ' . $product->vendor->last_name ?? 'N/A' }}
-                                            <span>{{ ' : ' . $product->vendor->vendor_code ?? 'N/A' }}</span>
+                                            {{ trim(($product->vendor?->first_name ?? '') . ' ' . ($product->vendor?->last_name ?? '')) ?: 'N/A' }}
+                                            <span>{{ $product->vendor ? ' : ' . ($product->vendor->vendor_code ?? 'N/A') : '' }}</span>
                                         </p>
                                     </div>
                                 </div>
@@ -51,7 +51,7 @@
                                     <div class="mb-3">
                                         <label class="fw-semibold">Purchase Date:</label>
                                         <p class="text-muted">
-                                            {{ $product->vendorPurchaseOrder->purchase_date ? $product->vendorPurchaseOrder->purchase_date : 'N/A' }}
+                                            {{ $product->vendorPurchaseOrder?->purchase_date ? $product->vendorPurchaseOrder?->purchase_date : 'N/A' }}
                                         </p>
                                     </div>
                                 </div>
@@ -59,7 +59,7 @@
                                     <div class="mb-3">
                                         <label class="fw-semibold">Bill Due Date:</label>
                                         <p class="text-muted">
-                                            {{ $product->vendorPurchaseOrder->po_amount_due_date ? $product->vendorPurchaseOrder->po_amount_due_date : 'N/A' }}
+                                            {{ $product->vendorPurchaseOrder?->po_amount_due_date ? $product->vendorPurchaseOrder?->po_amount_due_date : 'N/A' }}
                                         </p>
                                     </div>
                                 </div>
@@ -67,7 +67,7 @@
                                     <div class="mb-3">
                                         <label class="fw-semibold">Bill Amount:</label>
                                         <p class="text-muted">
-                                            {{ $product->vendorPurchaseOrder->po_amount ? '₹' . number_format($product->vendorPurchaseOrder->po_amount, 2) : 'N/A' }}
+                                            {{ $product->vendorPurchaseOrder?->po_amount ? '₹' . number_format($product->vendorPurchaseOrder?->po_amount, 2) : 'N/A' }}
                                         </p>
                                     </div>
                                 </div>

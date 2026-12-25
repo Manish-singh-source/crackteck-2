@@ -173,8 +173,8 @@ class CashReceivedController extends Controller
     {
         $query = $request->get('q', '');
         
-        $staff = Staff::where('name', 'LIKE', "%$query%")
-            ->select('id', 'name', 'role')
+        $staff = Staff::whereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", ["%$query%"])
+            ->selectRaw("id, CONCAT(first_name, ' ', last_name) as name, staff_role as role")
             ->limit(10)
             ->get();
 
@@ -188,8 +188,8 @@ class CashReceivedController extends Controller
     {
         $query = $request->get('q', '');
         
-        $customers = Customer::where('name', 'LIKE', "%$query%")
-            ->select('id', 'name', 'email', 'phone')
+        $customers = Customer::whereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", ["%$query%"])
+            ->selectRaw("id, CONCAT(first_name, ' ', last_name) as name, email, phone")
             ->limit(10)
             ->get();
 

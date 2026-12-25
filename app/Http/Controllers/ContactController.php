@@ -16,7 +16,7 @@ class ContactController extends Controller
 
     public function view($id)
     {
-        $contact = Contact::find($id);
+        $contact = Contact::findOrFail($id);
 
         return view('/e-commerce/contacts/view', compact('contact'));
     }

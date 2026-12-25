@@ -40,13 +40,13 @@ class ServiceCaseDocsController extends Controller
             'first_name' => 'required_without:customer_id|nullable|string|max:100',
             'last_name' => 'nullable|string|max:100',
             'phone' => 'required_without:customer_id|nullable|digits:10|unique:customers,phone',
-            'email' => 'nullable|email|max:150|unique:customers,email',
+            'email' => 'required_without:customer_id|nullable|email|max:150|unique:customers,email', // customers.email cannot be empty
             'address1' => 'nullable|string|max:255',
             // The address table needs city, state and pincode, so ask for them whenever an address is given.
             'city' => 'nullable|required_with:address1|string|max:100',
             'state' => 'nullable|required_with:address1|string|max:100',
             'pincode' => 'nullable|required_with:address1|digits:6',
-            'engineer_id' => 'required|exists:staff,id',
+            'engineer_id' => ['required', \Illuminate\Validation\Rule::exists('staff', 'id')->where('staff_role', 'engineer')->where('status', 'active')],
             'covered_item_id' => 'required|exists:covered_items,id',
             'device_name' => 'required|string|max:255',
             'device_type' => 'nullable|string|max:100',

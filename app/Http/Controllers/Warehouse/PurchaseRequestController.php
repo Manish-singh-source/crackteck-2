@@ -82,6 +82,10 @@ class PurchaseRequestController extends Controller
             'notes' => 'nullable|string|max:1000',
         ], ['vendor_id.required_if' => 'Choose the vendor the stock is ordered from.']);
 
+        if (in_array($purchaseRequest->status, ['received', 'cancelled'], true) && $data['status'] !== $purchaseRequest->status) {
+            return back()->withErrors(['status' => "{$purchaseRequest->pr_number} is already {$purchaseRequest->status}; its status cannot be changed."]);
+        }
+
         $changes = $data + ['handled_by' => auth('staff_web')->id()];
         if ($data['status'] === 'ordered' && ! $purchaseRequest->ordered_at) {
             $changes['ordered_at'] = now();

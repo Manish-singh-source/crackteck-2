@@ -69,7 +69,7 @@ class ExpensesController extends Controller
         if ($request->hasFile('receipt')) {
             $receipt = $request->file('receipt');
             $receiptName = time().'_'.$receipt->getClientOriginalName();
-            $receipt->storeAs('public/receipts', $receiptName);
+            $receipt->storeAs('receipts', $receiptName, 'public');
             $receiptPath = 'receipts/'.$receiptName;
         }
 
@@ -134,7 +134,7 @@ class ExpensesController extends Controller
         if ($request->hasFile('receipt')) {
             $receipt = $request->file('receipt');
             $receiptName = time().'_'.$receipt->getClientOriginalName();
-            $receipt->storeAs('public/receipts', $receiptName);
+            $receipt->storeAs('receipts', $receiptName, 'public');
             $validated['receipt'] = 'receipts/'.$receiptName;
         } else {
             unset($validated['receipt']);
@@ -167,6 +167,10 @@ class ExpensesController extends Controller
 
         $expense = StaffWallet::findOrFail($id);
         $expense->update(['status' => $validated['status']]);
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Expense status updated successfully']);
+        }
 
         return redirect()->route('expenses.index')->with('success', 'Expense status updated successfully');
     }

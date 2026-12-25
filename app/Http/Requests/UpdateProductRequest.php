@@ -23,8 +23,8 @@ class UpdateProductRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'vendor_id' => 'required|exists:vendors,id',
-            'vendor_purchase_order_id' => 'required|exists:vendor_purchase_orders,id',
+            'vendor_id' => 'nullable|exists:vendors,id',
+            'vendor_purchase_order_id' => 'nullable|exists:vendor_purchase_orders,id',
             'brand_id' => 'required|exists:brands,id',
             'parent_category_id' => 'required|exists:parent_categories,id',
             'sub_category_id' => 'nullable|exists:sub_categories,id',
@@ -38,7 +38,7 @@ class UpdateProductRequest extends FormRequest
             'short_description' => 'nullable|string',
             'full_description' => 'nullable|string',
             'technical_specification' => 'nullable|string',
-            'brand_warranty' => 'required|string|max:255',
+            'brand_warranty' => 'nullable|string|max:255',
             'company_warranty' => ['nullable', 'string', 'max:255', 'regex:'.\App\Models\Product::WARRANTY_TEXT_PATTERN],
 
             'weight' => 'required|string|max:255',
@@ -50,8 +50,8 @@ class UpdateProductRequest extends FormRequest
             'cost_price' => 'required|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
             'discount_price' => 'nullable|numeric|min:0',
-            'tax' => 'required|numeric|min:0|max:100',
-            'final_price' => 'required|numeric|min:0',
+            'tax' => 'nullable|numeric|min:0|max:100',
+            'final_price' => 'nullable|numeric|min:0',
 
             'stock_quantity' => 'required|integer|min:0',
             'stock_status' => 'required|in:in_stock,out_of_stock,low_stock,scrap',

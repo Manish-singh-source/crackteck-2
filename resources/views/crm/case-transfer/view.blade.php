@@ -39,9 +39,13 @@
 
     <script>
         $(document).ready(function() {
-            $('#approve-request').on('click', function() {
+            $('#approve-request, #reject-request').on('click', function() {
                 var url = $(this).data('url');
-                var adminReason = $('#admin_reason').val();
+                var adminReason = $('#admin_reason').val().trim();
+                if (!adminReason) {
+                    alert('Please enter the admin reason.');
+                    return;
+                }
 
                 $.ajax({
                     url: url,
@@ -59,7 +63,7 @@
                         }
                     },
                     error: function(xhr) {
-                        alert('An error occurred while approving the request.');
+                        alert(xhr.responseJSON?.message || 'An error occurred while saving the decision.');
                     }
                 });
             });
@@ -115,6 +119,7 @@
                                     </div>
                                     <div class="modal-footer">
                                         <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                                        <button type="button" class="btn btn-danger" id="reject-request" data-url="{{ route('case-transfer.reject', $caseTransfer->id) }}">Reject</button>
                                         <button type="button" class="btn btn-primary" id="approve-request" data-url="{{ route('case-transfer.approve', $caseTransfer->id) }}">Approve</button>
                                     </div>
                                 </div>
@@ -168,6 +173,20 @@
                                         {{ $caseTransfer->engineer_reason ?: 'N/A' }}
                                     </span>
                                 </li>
+                                @if ($caseTransfer->engineer)
+                                    <li
+                                        class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
+                                        <span class="fw-semibold text-break">Requested Engineer:</span>
+                                        <span>{{ trim($caseTransfer->engineer->first_name . ' ' . $caseTransfer->engineer->last_name) }}</span>
+                                    </li>
+                                @endif
+                                @if ($caseTransfer->admin_reason)
+                                    <li
+                                        class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
+                                        <span class="fw-semibold text-break">Admin Reason:</span>
+                                        <span>{{ $caseTransfer->admin_reason }}</span>
+                                    </li>
+                                @endif
 
                             </ul>
                         </div>
@@ -853,23 +872,6 @@
 
     <script>
         $(document).ready(function() {
-
-            $("#approve-request").on('click', function() {
-                $(".action-buttons").hide();
-                $("#standard-modal").modal('hide');
-                $(".request-status").html("Approved");
-                $(".request-status").removeClass("bg-danger-subtle text-danger");
-                $(".request-status").addClass("bg-success-subtle text-success");
-                $(".engineer-details").show();
-            });
-
-            $("#reject-request").on('click', function() {
-                $(".action-buttons").hide();
-                $("#standard-modal").modal('hide');
-                $(".request-status").html("Rejected");
-                $(".request-status").removeClass("bg-success-subtle text-success");
-                $(".request-status").addClass("bg-danger-subtle text-danger");
-            });
 
             $(".engineer-details").hide();
             $(".hide-section").hide();

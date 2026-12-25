@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Helpers\FileUpload;
 use App\Http\Controllers\Controller;
 use App\Models\Staff;
 use App\Models\StaffWallet;
@@ -155,7 +154,7 @@ class StaffWalletController extends Controller
         // Handle receipt file upload
         $receiptPath = null;
         if ($request->hasFile('receipt')) {
-            $receiptPath = FileUpload::fileUpload($request->file('receipt'), 'receipts/');
+            $receiptPath = $request->file('receipt')->store('receipts', 'public');
         }
 
         // Create new reimbursements entry with auto-determined staff_type

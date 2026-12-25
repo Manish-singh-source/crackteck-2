@@ -35,7 +35,7 @@ class OpsReportController extends Controller
     public function storeHandover(Request $request, SalesHandoverService $svc)
     {
         $data = $request->validate([
-            'quotation_id' => 'nullable|exists:quotations,id|unique:sales_handovers,quotation_id',
+            'quotation_id' => ['nullable', \Illuminate\Validation\Rule::exists('quotations', 'id')->where('status', 'accepted'), 'unique:sales_handovers,quotation_id'],
             'customer_id' => 'required_without:quotation_id|nullable|exists:customers,id',
             'handover_type' => 'required|in:amc,product,service',
             'scope' => 'required_without:quotation_id|nullable|string|max:3000',
@@ -60,6 +60,9 @@ class OpsReportController extends Controller
     {
         $h = DB::table('sales_handovers')->find($id);
         abort_unless($h, 404);
+        if (in_array($h->status, ['completed', 'cancelled'], true)) {
+            throw ValidationException::withMessages(['step' => "This handover is already {$h->status} and cannot be changed."]);
+        }
         $data = $request->validate([
             'step' => 'required|in:acknowledge,start,complete,cancel,save',
             'ops_staff_id' => 'nullable|exists:staff,id',

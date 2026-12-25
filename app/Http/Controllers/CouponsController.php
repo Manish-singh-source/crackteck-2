@@ -162,10 +162,9 @@ class CouponsController extends Controller
 
             // Check if coupon has been used
             if ($coupon->used_count > 0) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Cannot delete coupon that has been used by customers.',
-                ], 400);
+                DB::rollBack();
+
+                return $this->deleteResponse(false, 'Cannot delete coupon that has been used by customers.', 400);
             }
 
             activity()->performedOn($coupon)->causedBy(Auth::user())->log('Coupon deleted');
@@ -173,17 +172,23 @@ class CouponsController extends Controller
 
             DB::commit();
 
-            return redirect()->route('coupons.index')
-                ->with('success', 'Coupon deleted successfully.');
+            return $this->deleteResponse(true, 'Coupon deleted successfully.');
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error('Coupon Delete Error: '.$e->getMessage());
 
-            return redirect()->back()->with([
-                'success' => false,
-                'message' => 'Error deleting coupon: '.$e->getMessage(),
-            ], 500);
+            return $this->deleteResponse(false, 'Error deleting coupon. Please try again.', 500);
         }
+    }
+
+    /** The list page submits a normal form; script callers get JSON. */
+    private function deleteResponse(bool $success, string $message, int $status = 200)
+    {
+        if (request()->expectsJson()) {
+            return response()->json(['success' => $success, 'message' => $message], $status);
+        }
+
+        return redirect()->route('coupon.index')->with($success ? 'success' : 'error', $message);
     }
 
     /**

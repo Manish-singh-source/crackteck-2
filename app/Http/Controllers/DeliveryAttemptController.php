@@ -57,8 +57,8 @@ class DeliveryAttemptController extends Controller
 
     public function failedReport(Request $request)
     {
-        $from = $request->filled('from') ? \Carbon\Carbon::parse($request->input('from'))->startOfDay() : now()->subDays(30)->startOfDay();
-        $to = $request->filled('to') ? \Carbon\Carbon::parse($request->input('to'))->endOfDay() : now()->endOfDay();
+        $from = \App\Support\RequestDate::get($request, 'from')?->startOfDay() ?? now()->subDays(30)->startOfDay();
+        $to = \App\Support\RequestDate::get($request, 'to')?->endOfDay() ?? now()->endOfDay();
         $status = $request->input('status');
 
         $q = $this->list()->whereBetween('a.attempted_at', [$from, $to])

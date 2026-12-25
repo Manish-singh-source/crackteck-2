@@ -7,7 +7,6 @@ use App\Models\SalesCommissionPayout;
 use App\Models\Staff;
 use App\Services\SalesCommissionService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 /** Commission per salesperson: calculated from closed quotations, earned as invoices are paid, paid out here. */
@@ -19,8 +18,8 @@ class SalesCommissionController extends Controller
     {
         $this->commissions->sync();
 
-        $from = $request->filled('from') ? Carbon::parse($request->from)->startOfDay() : now()->startOfYear();
-        $to = $request->filled('to') ? Carbon::parse($request->to)->endOfDay() : now()->endOfDay();
+        $from = \App\Support\RequestDate::get($request, 'from')?->startOfDay() ?? now()->startOfYear();
+        $to = \App\Support\RequestDate::get($request, 'to')?->endOfDay() ?? now()->endOfDay();
         $staffId = $request->query('staff_id');
 
         $salespeople = Staff::where('staff_role', 'sales_person')

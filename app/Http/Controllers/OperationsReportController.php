@@ -32,8 +32,8 @@ class OperationsReportController extends Controller
 
     public function index(Request $request)
     {
-        $from = $request->filled('from') ? Carbon::parse($request->input('from'))->startOfDay() : now()->startOfMonth();
-        $to = $request->filled('to') ? Carbon::parse($request->input('to'))->endOfDay() : now()->endOfDay();
+        $from = \App\Support\RequestDate::get($request, 'from')?->startOfDay() ?? now()->startOfMonth();
+        $to = \App\Support\RequestDate::get($request, 'to')?->endOfDay() ?? now()->endOfDay();
         $tab = array_key_exists($request->input('tab'), self::REPORTS) ? $request->input('tab') : 'completed';
 
         if ($export = $request->input('export')) {

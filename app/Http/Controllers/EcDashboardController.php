@@ -74,8 +74,8 @@ class EcDashboardController extends Controller
         $preset = $request->string('date_preset')->value() ?: 'last_30_days';
         [$defaultFrom, $defaultTo] = $this->resolveDatePreset($preset);
 
-        $dateFrom = $request->input('date_from', $defaultFrom->toDateString());
-        $dateTo = $request->input('date_to', $defaultTo->toDateString());
+        $dateFrom = \App\Support\RequestDate::valid($request->input('date_from')) ?? $defaultFrom->toDateString();
+        $dateTo = \App\Support\RequestDate::valid($request->input('date_to')) ?? $defaultTo->toDateString();
 
         $start = Carbon::parse($dateFrom)->startOfDay();
         $end = Carbon::parse($dateTo)->endOfDay();

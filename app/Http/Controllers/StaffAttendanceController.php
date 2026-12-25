@@ -139,7 +139,7 @@ class StaffAttendanceController extends Controller
     /** Monthly register: staff × days grid with totals. ?export=csv downloads it. */
     public function report(Request $request)
     {
-        $month = $request->filled('month') ? Carbon::createFromFormat('Y-m', $request->input('month'))->startOfMonth() : now()->startOfMonth();
+        $month = \App\Support\RequestDate::get($request, 'month', 'Y-m')?->startOfMonth() ?? now()->startOfMonth();
         $role = $request->input('role');
         $days = collect(range(1, $month->daysInMonth))->map(fn ($d) => $month->copy()->day($d));
         $staff = $this->activeStaff($role);

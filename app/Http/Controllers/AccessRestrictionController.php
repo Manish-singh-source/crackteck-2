@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Support\PanelPermission;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
@@ -37,8 +36,8 @@ class AccessRestrictionController extends Controller
             ->where('mr.model_type', \App\Models\Staff::class)->whereNull('s.deleted_at')
             ->get(['mr.role_id', 's.id', 's.first_name', 's.last_name', 's.status'])->groupBy('role_id');
 
-        $from = $request->filled('from') ? Carbon::parse($request->input('from'))->startOfDay() : now()->subDays(30)->startOfDay();
-        $to = $request->filled('to') ? Carbon::parse($request->input('to'))->endOfDay() : now()->endOfDay();
+        $from = \App\Support\RequestDate::get($request, 'from')?->startOfDay() ?? now()->subDays(30)->startOfDay();
+        $to = \App\Support\RequestDate::get($request, 'to')?->endOfDay() ?? now()->endOfDay();
         $denials = DB::table('access_denials as d')->leftJoin('staff as s', 's.id', '=', 'd.staff_id')
             ->whereBetween('d.created_at', [$from, $to])
             ->when($request->integer('staff_id'), fn ($q, $v) => $q->where('d.staff_id', $v))

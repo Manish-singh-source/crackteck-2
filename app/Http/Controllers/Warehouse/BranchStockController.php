@@ -7,7 +7,6 @@ use App\Models\Branch;
 use App\Models\Product;
 use App\Models\Staff;
 use App\Models\Warehouse;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -98,8 +97,8 @@ class BranchStockController extends Controller
     /** Row 239: one line per branch with stock, value, movements and transfers in the period. */
     public function report(Request $request)
     {
-        $from = $request->filled('from') ? Carbon::parse($request->input('from'))->startOfDay() : now()->startOfMonth();
-        $to = $request->filled('to') ? Carbon::parse($request->input('to'))->endOfDay() : now()->endOfDay();
+        $from = \App\Support\RequestDate::get($request, 'from')?->startOfDay() ?? now()->startOfMonth();
+        $to = \App\Support\RequestDate::get($request, 'to')?->endOfDay() ?? now()->endOfDay();
 
         $branches = Branch::with('warehouses')->orderBy('name')->get();
         $unassigned = Warehouse::whereNull('branch_id')->get();

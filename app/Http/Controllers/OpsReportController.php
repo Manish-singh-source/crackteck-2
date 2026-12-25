@@ -107,8 +107,8 @@ class OpsReportController extends Controller
 
     public function ratingReport(Request $request)
     {
-        $from = $request->filled('from') ? Carbon::parse($request->input('from'))->startOfDay() : now()->subMonths(6)->startOfMonth();
-        $to = $request->filled('to') ? Carbon::parse($request->input('to'))->endOfDay() : now()->endOfDay();
+        $from = \App\Support\RequestDate::get($request, 'from')?->startOfDay() ?? now()->subMonths(6)->startOfMonth();
+        $to = \App\Support\RequestDate::get($request, 'to')?->endOfDay() ?? now()->endOfDay();
 
         // The engineer of a rated case = the active (else latest) assignment of that service request.
         $engineer = DB::table('assigned_engineers as ae')->select('ae.service_request_id', DB::raw('SUBSTRING_INDEX(GROUP_CONCAT(ae.engineer_id ORDER BY ae.status = "active" DESC, ae.id DESC), ",", 1) engineer_id'))
@@ -168,8 +168,8 @@ class OpsReportController extends Controller
 
     public function penalties(Request $request)
     {
-        $from = $request->filled('from') ? Carbon::parse($request->input('from'))->startOfDay() : now()->startOfMonth()->subMonths(2);
-        $to = $request->filled('to') ? Carbon::parse($request->input('to'))->endOfDay() : now()->endOfDay();
+        $from = \App\Support\RequestDate::get($request, 'from')?->startOfDay() ?? now()->startOfMonth()->subMonths(2);
+        $to = \App\Support\RequestDate::get($request, 'to')?->endOfDay() ?? now()->endOfDay();
         $rows = DB::table('staff_penalties as p')->join('staff as s', 's.id', '=', 'p.staff_id')
             ->leftJoin('service_requests as sr', 'sr.id', '=', 'p.service_request_id')
             ->leftJoin('customer_complaints as cc', 'cc.id', '=', 'p.complaint_id')

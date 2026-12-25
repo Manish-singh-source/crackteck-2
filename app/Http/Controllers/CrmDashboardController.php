@@ -383,16 +383,16 @@ class CrmDashboardController extends Controller
             $section = (array) $request->input("section_filters.{$key}", []);
             $sectionFilters[$key] = [
                 'preset' => $this->clean($section['preset'] ?? null),
-                'date_from' => $this->clean($section['date_from'] ?? null),
-                'date_to' => $this->clean($section['date_to'] ?? null),
+                'date_from' => \App\Support\RequestDate::valid($section['date_from'] ?? null),
+                'date_to' => \App\Support\RequestDate::valid($section['date_to'] ?? null),
                 'source' => $this->clean($section['source'] ?? null),
             ];
         }
 
         return [
             'date_preset' => $this->clean($request->input('date_preset')) ?: 'last_30_days',
-            'date_from' => $this->clean($request->input('date_from')),
-            'date_to' => $this->clean($request->input('date_to')),
+            'date_from' => \App\Support\RequestDate::valid($request->input('date_from')),
+            'date_to' => \App\Support\RequestDate::valid($request->input('date_to')),
             'customer_type' => $this->clean($request->input('customer_type')),
             'staff_role' => $this->clean($request->input('staff_role')),
             'lead_source' => $this->clean($request->input('lead_source')),

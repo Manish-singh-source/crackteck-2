@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Staff;
 use App\Models\StaffLocation;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -49,7 +48,7 @@ class StaffTrackingController extends Controller
 
         $trail = [];
         if ($request->filled('staff_id')) {
-            $day = $request->filled('date') ? Carbon::parse($request->input('date')) : today();
+            $day = \App\Support\RequestDate::get($request, 'date') ?? today();
             $trail = StaffLocation::where('staff_id', $request->integer('staff_id'))
                 ->whereBetween('recorded_at', [$day->copy()->startOfDay(), $day->copy()->endOfDay()])
                 ->orderBy('recorded_at')->get(['latitude', 'longitude', 'recorded_at'])

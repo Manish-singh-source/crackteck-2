@@ -15,8 +15,8 @@ class TaxReportController extends Controller
 {
     public function index(Request $request)
     {
-        $from = $request->filled('from') ? Carbon::parse($request->input('from'))->startOfDay() : now()->startOfMonth()->subMonths(2);
-        $to = $request->filled('to') ? Carbon::parse($request->input('to'))->endOfDay() : now()->endOfDay();
+        $from = \App\Support\RequestDate::get($request, 'from')?->startOfDay() ?? now()->startOfMonth()->subMonths(2);
+        $to = \App\Support\RequestDate::get($request, 'to')?->endOfDay() ?? now()->endOfDay();
         $tab = in_array($request->input('tab'), ['summary', 'output', 'input', 'missing'], true) ? $request->input('tab') : 'summary';
 
         $output = $this->outputTax($from, $to);

@@ -2955,7 +2955,8 @@ class ServiceRequestController extends Controller
                     ], 422);
                 }
             } else {
-                if (! in_array($serviceRequest->status, ['active', 'admin_approved', 'engineer_not_approved', 'in_transfer', 'escalated'])) {
+                // 'pending': a field engineer can be sent directly, without a remote support job first.
+                if (! in_array($serviceRequest->status, ['pending', 'active', 'admin_approved', 'engineer_not_approved', 'in_transfer', 'escalated'])) {
                     return response()->json([
                         'success' => false,
                         'message' => 'Engineer can only be assigned to approved requests.',

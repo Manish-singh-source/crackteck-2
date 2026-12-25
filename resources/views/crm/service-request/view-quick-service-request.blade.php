@@ -1025,17 +1025,17 @@ $isProcessed = in_array($currentStatus, [
                         )
                         <div class="card">
                             <div class="card-header border-bottom-dashed">
-                                <h5 class="card-title mb-0">Assign Remote Engineer</h5>
+                                <h5 class="card-title mb-0">Assign Engineer</h5>
                             </div>
                             <div class="card-body">
-                                <form method="POST" action="{{ route('service-request.assign-quick-service-remote-engineer') }}" >
+                                <form method="POST" id="assignRemoteOrFieldForm" action="{{ route('service-request.assign-quick-service-remote-engineer') }}">
                                     @csrf   
                                     <input type="hidden" name="service_request_id" value="{{ $request->id }}">
                                     <input type="hidden" name="request_type" value="{{ $request->service_type }}">
                                     
                                     <div id="individualSection">
                                         <div class="mb-3">
-                                            <label for="engineer_id" class="form-label">Select Remote Engineer</label>
+                                            <label for="engineer_id" class="form-label">Assign Remote Engineer</label>
                                             <select name="engineer_id" id="engineer_id" class="form-select">
                                                 <option value="">--Select Remote Engineer--</option>
                                                 @foreach ($remoteEngineers as $engineer)
@@ -1046,6 +1046,21 @@ $isProcessed = in_array($currentStatus, [
                                             </select>
                                         </div>
                                     </div>
+                                    @if ($request->service_type !== 'amc')
+                                        <div class="text-center text-muted small mb-2">OR</div>
+                                        <div class="mb-3">
+                                            <label for="field_engineer_id" class="form-label">Assign Field Engineer</label>
+                                            <select id="field_engineer_id" class="form-select">
+                                                <option value="">--Select Field Engineer--</option>
+                                                @foreach ($engineers as $engineer)
+                                                    <option value="{{ $engineer->id }}">
+                                                        {{ $engineer->first_name }} {{ $engineer->last_name }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                            <small class="text-muted">Choose only one: remote support or a field visit.</small>
+                                        </div>
+                                    @endif
                                     <button type="submit" class="btn btn-primary">
                                         <i class="mdi mdi-account-plus"></i> Assign Engineer
                                     </button>
@@ -2109,6 +2124,49 @@ $isProcessed = in_array($currentStatus, [
                 });
             });
             
+            // Remote or field engineer: choosing one clears the other
+            const remoteOrFieldForm = $('#assignRemoteOrFieldForm');
+            const remoteSelect = remoteOrFieldForm.find('#engineer_id');
+            const fieldSelect = remoteOrFieldForm.find('#field_engineer_id');
+            remoteSelect.change(function() {
+                if ($(this).val()) fieldSelect.val('');
+            });
+            fieldSelect.change(function() {
+                if ($(this).val()) remoteSelect.val('');
+            });
+
+            remoteOrFieldForm.submit(function(e) {
+                if (!remoteSelect.val() && !fieldSelect.val()) {
+                    e.preventDefault();
+                    alert('Please select a remote engineer or a field engineer');
+                    return;
+                }
+                if (!fieldSelect.val()) return; // remote engineer: normal submit, same flow as before
+
+                // Field engineer: straight to the field visit flow, no remote support job
+                e.preventDefault();
+                const button = remoteOrFieldForm.find('button[type="submit"]').prop('disabled', true);
+                $.ajax({
+                    url: '{{ route('service-request.assign-quick-service-engineer') }}',
+                    method: 'POST',
+                    data: {
+                        _token: '{{ csrf_token() }}',
+                        service_request_id: '{{ $request->id }}',
+                        service_type: '{{ $request->service_type }}',
+                        assignment_type: 'individual',
+                        engineer_id: fieldSelect.val()
+                    },
+                    success: function(response) {
+                        alert(response.message);
+                        location.reload();
+                    },
+                    error: function(xhr) {
+                        button.prop('disabled', false);
+                        alert(xhr.responseJSON?.message || 'Error assigning engineer. Please try again.');
+                    }
+                });
+            });
+
             // Form submission New
             $('#assignRemoteEngineerForm').submit(function(e) {
                 e.preventDefault();

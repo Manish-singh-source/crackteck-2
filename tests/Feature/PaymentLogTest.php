@@ -30,7 +30,7 @@ class PaymentLogTest extends TestCase
             'service_requests' => ['customer_id', 'request_id'],
             'payments' => ['order_id', 'gateway_payment_id', 'gateway_order_id', 'captured_at', 'failed_at', 'authorized_at', 'created_at', 'amount', 'currency', 'method', 'status', 'gateway'],
             'order_payments' => ['order_id', 'payment_id', 'transaction_id', 'processed_at', 'created_at', 'deleted_at', 'amount', 'currency', 'payment_method', 'status', 'payment_gateway'],
-            'remote_amc_payments' => ['customer_id', 'amc_plan_id', 'payment_reference', 'paid_at', 'failed_at', 'created_at', 'amount', 'currency', 'method', 'status', 'gateway', 'gateway_payment_id'],
+            'remote_amc_payments' => ['customer_id', 'amc_id', 'amc_plan_id', 'payment_reference', 'paid_at', 'failed_at', 'created_at', 'amount', 'currency', 'method', 'status', 'gateway', 'gateway_payment_id'],
             'service_request_payments' => ['service_request_id', 'transaction_id', 'payment_date', 'created_at', 'deleted_at', 'total_amount', 'payment_method', 'payment_status', 'payment_gateway'],
         ];
         foreach ($tables as $name => $columns) {

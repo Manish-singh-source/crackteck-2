@@ -19,6 +19,10 @@ class InvoiceItem extends Model
         'unit_price',
         'tax_rate',
         'line_total',
+        'unit',
+        'discount_amount',
+        'tax_amount',
+        'serial_ids',
     ];
 
     public function invoice()

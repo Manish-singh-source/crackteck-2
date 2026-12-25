@@ -256,6 +256,67 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         });
     });
 
+    // ------------------------------------------------------------ Accounts module (7 menu items) -------------------------------------------------------------
+    Route::prefix('/crm/accounts')->name('accounts.')->group(function () {
+        $id = '[0-9]{1,18}';
+        $sale = 'order|service|part|amc|invoice|manual';
+
+        Route::controller(\App\Http\Controllers\Accounts\DashboardController::class)->group(function () {
+            Route::get('/dashboard', 'index')->name('dashboard');
+            Route::get('/branch-setup', 'settings')->name('settings');
+            Route::post('/branch-setup', 'saveSettings')->name('settings.save');
+            Route::post('/record-branch', 'recordBranch')->name('record-branch');
+        });
+        Route::controller(\App\Http\Controllers\Accounts\InvoiceController::class)->prefix('/invoices')->name('invoices.')->group(function () use ($id, $sale) {
+            Route::get('/', 'index')->name('index');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::get('/draft/{id}', 'edit')->where('id', $id)->name('edit');
+            Route::put('/draft/{id}', 'update')->where('id', $id)->name('update');
+            Route::get('/{type}/{id}', 'show')->where(['type' => $sale, 'id' => $id])->name('show');
+            Route::post('/{type}/{id}/pay', 'pay')->where(['type' => $sale, 'id' => $id])->name('pay');
+            Route::post('/{type}/{id}/cancel', 'cancel')->where(['type' => $sale, 'id' => $id])->name('cancel');
+            Route::post('/{type}/{id}/refund', 'refund')->where(['type' => $sale, 'id' => $id])->name('refund');
+            Route::post('/refunds/{refund}/decide', 'decideRefund')->where('refund', $id)->name('refund-decide');
+            Route::post('/refunds/{refund}/pay', 'payRefund')->where('refund', $id)->name('refund-pay');
+            Route::get('/{type}/{id}/download', 'download')->where(['type' => $sale, 'id' => $id])->name('download');
+        });
+        Route::controller(\App\Http\Controllers\Accounts\PurchaseController::class)->prefix('/purchases')->name('purchases.')->group(function () use ($id) {
+            Route::get('/', 'index')->name('index');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{id}', 'show')->where('id', $id)->name('show');
+            Route::get('/{id}/edit', 'edit')->where('id', $id)->name('edit');
+            Route::put('/{id}', 'update')->where('id', $id)->name('update');
+            Route::post('/{id}/decide', 'decide')->where('id', $id)->name('decide');
+            Route::post('/{id}/pay', 'pay')->where('id', $id)->name('pay');
+            Route::post('/{id}/return', 'returnGoods')->where('id', $id)->name('return');
+            Route::post('/returns/{return}/decide', 'decideReturn')->where('return', $id)->name('return-decide');
+        });
+        Route::controller(\App\Http\Controllers\Accounts\ReceiptController::class)->prefix('/receipts')->name('receipts.')->group(function () use ($id) {
+            Route::get('/', 'index')->name('index');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::post('/app/{id}/decide', 'decideApp')->where('id', $id)->name('app-decide');
+            Route::post('/cash/{id}/handover', 'handover')->where('id', $id)->name('handover');
+            Route::get('/{origin}/{id}', 'show')->where(['origin' => '[a-z_]+', 'id' => '[0-9-]{1,40}'])->name('show');
+            Route::get('/{origin}/{id}/download', 'download')->where(['origin' => '[a-z_]+', 'id' => '[0-9-]{1,40}'])->name('download');
+        });
+        Route::controller(\App\Http\Controllers\Accounts\ExpenseController::class)->prefix('/expenses')->name('expenses.')->group(function () use ($id) {
+            Route::get('/', 'index')->name('index');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::post('/expense/{id}/submit', 'submit')->where('id', $id)->name('submit');
+            Route::get('/{type}/{id}', 'show')->where(['type' => 'expense|reimbursement|payout|commission', 'id' => $id])->name('show');
+            Route::post('/{type}/{id}/decide', 'decide')->where(['type' => 'expense|reimbursement|payout', 'id' => $id])->name('decide');
+            Route::post('/{type}/{id}/pay', 'pay')->where(['type' => 'expense|reimbursement|payout', 'id' => $id])->name('pay');
+        });
+        Route::get('/outstanding', [\App\Http\Controllers\Accounts\OutstandingController::class, 'index'])->name('outstanding.index');
+        Route::get('/outstanding/{type}/{id}/statement', [\App\Http\Controllers\Accounts\OutstandingController::class, 'statement'])->where(['type' => 'customer|vendor', 'id' => $id])->name('outstanding.statement');
+        Route::get('/reports', [\App\Http\Controllers\Accounts\ReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/export', [\App\Http\Controllers\Accounts\ReportController::class, 'export'])->name('reports.export');
+    });
+
     // ------------------------------------------------------------ Accounts Page -------------------------------------------------------------
 
     // Transactions Page

@@ -134,6 +134,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/service-request-invoice/{id}/accept', 'acceptInvoice'); // Accept a generated service request invoice
             Route::post('/service-request-invoice/{id}/reject', 'rejectInvoice'); // Reject a generated service request invoice
             Route::post('/invoice-payment/{id}', 'payInvoice'); // Record payment against a service request invoice
+            Route::get('/payment-history', 'paymentHistory'); // Bills, payments and outstanding balance of the customer
             Route::post('/give-feedback', 'giveFeedback'); // Submit customer feedback after service completion
             Route::get('/get-all-feedback', 'getAllFeedback'); // List customer feedback entries
             Route::get('/get-feedback/{feedback_id}', 'getFeedback'); // Get one feedback entry by id

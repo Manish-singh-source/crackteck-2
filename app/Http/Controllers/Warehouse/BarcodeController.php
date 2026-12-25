@@ -101,6 +101,7 @@ class BarcodeController extends Controller
     /** Row 238: every serial-tracked unit with its barcode, product, warehouse and state. */
     public function report(Request $request)
     {
+        \App\Support\RequestText::clean($request);
         $query = ProductSerial::query()->from('product_serials as s')
             ->join('products as p', 'p.id', '=', 's.product_id')
             ->leftJoin('warehouses as w', 'w.id', '=', 's.warehouse_id')

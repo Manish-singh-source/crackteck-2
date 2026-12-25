@@ -105,6 +105,41 @@ class CashReceivedController extends Controller
                 }
             }
 
+            // Sales invoice: customer, salesperson and balance come from the invoice
+            $quotationInvoiceId = $request->input('quotation_invoice_id');
+            if ($quotationInvoiceId) {
+                $invoice = \App\Models\QuotationInvoice::whereNotIn('status', ['draft', 'rejected', 'cancelled'])->lockForUpdate()->find($quotationInvoiceId);
+                if (!$invoice) {
+                    DB::rollBack();
+                    return response()->json(['success' => false, 'message' => 'This invoice cannot take a payment.'], 422);
+                }
+                $customerId = $invoice->customer_id;
+                $staffId = $staffId ?? $invoice->staff_id;
+                $waiting = (float) CashReceived::where('quotation_invoice_id', $invoice->id)->where('status', CashReceived::STATUS_CUSTOMER_PAID)->sum('amount');
+                $balance = round((float) $invoice->grand_total - (float) $invoice->paid_amount - $waiting, 2);
+                $amount = $amount ?: $balance;
+            }
+
+            // An offline app may send the same collection again: give back the saved entry instead of a second one.
+            if ($orderId) {
+                Order::whereKey($orderId)->lockForUpdate()->first();
+            } elseif ($serviceRequestId) {
+                ServiceRequest::whereKey($serviceRequestId)->lockForUpdate()->first();
+            }
+            $cashReceived = null;
+            if ($amount > 0) {
+                $sameBill = CashReceived::where('order_id', $orderId)->where('service_request_id', $serviceRequestId)->where('quotation_invoice_id', $quotationInvoiceId);
+                $billTotal = $orderId ? (float) $order->total_amount : ($quotationInvoiceId ? (float) $invoice->grand_total : (float) (\App\Models\ServiceRequestQuotation::where('request_id', $serviceRequestId)->value('grand_total') ?? 0));
+                if (round((clone $sameBill)->sum('amount') + $amount, 2) > $billTotal) {
+                    $cashReceived = (clone $sameBill)->where('staff_id', $staffId)->where('amount', $amount)->latest('id')->first();
+                }
+            }
+            $repeat = (bool) $cashReceived;
+            if ($quotationInvoiceId && !$repeat && $amount > $balance) {
+                DB::rollBack();
+                return response()->json(['success' => false, 'message' => 'Amount is more than the balance due ('.number_format($balance, 2).').'], 422);
+            }
+
             // Validate that we have all required data
             if (!$customerId) {
                 return response()->json([
@@ -128,13 +163,15 @@ class CashReceivedController extends Controller
             }
 
             // Create the cash received entry
-            $cashReceived = CashReceived::create([
+            $cashReceived ??= CashReceived::create([
                 'customer_id' => $customerId,
                 'staff_id' => $staffId,
                 'order_id' => $orderId,
                 'service_request_id' => $serviceRequestId,
+                'quotation_invoice_id' => $quotationInvoiceId,
                 'amount' => $amount,
-                'status' => $request->input('status', CashReceived::STATUS_CUSTOMER_PAID),
+                // The app only reports a collection; Accounts confirms the handover.
+                'status' => $quotationInvoiceId ? CashReceived::STATUS_CUSTOMER_PAID : $request->input('status', CashReceived::STATUS_CUSTOMER_PAID),
             ]);
 
             // Update payment status when staff receives cash
@@ -147,7 +184,7 @@ class CashReceivedController extends Controller
                 }
             }
 
-            if ($serviceRequestId) {
+            if ($serviceRequestId && !$repeat) {
                 // For Service Request: Update service_request_payments
                 $servicePayment = \App\Models\ServiceRequestPayment::where('service_request_id', $serviceRequestId)
                     ->where('payment_status', '!=', 'completed')
@@ -193,11 +230,12 @@ class CashReceivedController extends Controller
                     'order_id' => $cashReceived->order_id,
                     'order' => $orderData,
                     'service_request_id' => $cashReceived->service_request_id,
+                    'quotation_invoice_id' => $cashReceived->quotation_invoice_id,
                     'amount' => (float) $cashReceived->amount,
                     'status' => $cashReceived->status,
                     'created_at' => $cashReceived->created_at->toISOString(),
                 ],
-            ], 201);
+            ], $repeat ? 200 : 201);
         } catch (\Illuminate\Validation\ValidationException $e) {
             DB::rollBack();
             return response()->json([

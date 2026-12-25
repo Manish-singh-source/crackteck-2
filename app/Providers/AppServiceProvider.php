@@ -56,6 +56,10 @@ class AppServiceProvider extends ServiceProvider
         ServiceRequestProduct::observe(ServiceRequestProductObserver::class);
         ServiceRequestProductRequestPart::observe(ServiceRequestProductRequestPartObserver::class);
         CouponUsage::observe(CouponUsageObserver::class);
+        // Accounts audit log: changes made by the apps, the gateway and the older pages
+        foreach (array_keys(\App\Observers\AccountsAuditObserver::TYPES) as $model) {
+            $model::observe(\App\Observers\AccountsAuditObserver::class);
+        }
 
         Gate::before(function ($user, $ability) {
             return \App\Support\PanelPermission::isSuperAdmin($user) ? true : null;

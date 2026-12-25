@@ -29,6 +29,8 @@ class StoreCashReceivedRequest extends FormRequest
             // Either order_id OR service_request_id is required (mutually exclusive)
             'order_id' => ['nullable', 'integer', 'exists:orders,id'],
             'service_request_id' => ['nullable', 'integer', 'exists:service_requests,id'],
+            // Cash a salesperson collects against a sales (quotation) invoice
+            'quotation_invoice_id' => ['nullable', 'integer', 'exists:quotation_invoices,id', 'prohibits:order_id,service_request_id'],
             
             // These are optional - will be derived from order/service request if not provided
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
@@ -54,7 +56,7 @@ class StoreCashReceivedRequest extends FormRequest
             }
 
             // Check that at least one of order_id or service_request_id is provided
-            if (!$orderId && !$serviceRequestId) {
+            if (!$orderId && !$serviceRequestId && !$this->input('quotation_invoice_id')) {
                 $validator->errors()->add('order_id', 'Either order_id or service_request_id is required.');
                 $validator->errors()->add('service_request_id', 'Either order_id or service_request_id is required.');
             }

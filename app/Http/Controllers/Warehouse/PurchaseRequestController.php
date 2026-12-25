@@ -19,6 +19,7 @@ class PurchaseRequestController extends Controller
 {
     public function index(Request $request)
     {
+        \App\Support\RequestText::clean($request);
         $status = $request->input('status');
         $q = trim((string) $request->input('q'));
         $requests = PurchaseRequest::with(['product', 'requestPart.serviceRequest', 'vendor', 'vendorBill', 'requester', 'handler', 'warehouse'])

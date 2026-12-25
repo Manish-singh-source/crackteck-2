@@ -24,6 +24,7 @@ class CreditorsReportController extends Controller
 
     public function index(Request $request)
     {
+        \App\Support\RequestText::clean($request);
         $query = VendorPurchaseOrder::with('vendor')
             ->where('po_amount_pending', '>', 0)
             ->whereNotIn('po_status', ['rejected', 'cancelled']);

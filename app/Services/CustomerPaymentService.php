@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AccountPayment;
 use App\Models\Amc;
 use App\Models\Order;
 use App\Models\OrderPayment;
@@ -59,10 +60,10 @@ class CustomerPaymentService
     }
 
     /** @param array{type:string,id:int,amount:float,method:string,reference:?string,paid_on:string} $data */
-    public function record(array $data): void
+    public function record(array $data): \Illuminate\Database\Eloquent\Model
     {
-        DB::transaction(function () use ($data) {
-            match ($data['type']) {
+        return DB::transaction(function () use ($data) {
+            return match ($data['type']) {
                 'service' => $this->recordService($data),
                 'order' => $this->recordOrder($data),
                 'amc' => $this->recordAmc($data),
@@ -71,7 +72,7 @@ class CustomerPaymentService
         });
     }
 
-    private function recordService(array $data): void
+    private function recordService(array $data): ServiceRequestPayment
     {
         // Locking the bill stops two entries from both passing the balance check
         $case = ServiceRequest::whereNull('deleted_at')->lockForUpdate()->findOrFail($data['id']);
@@ -79,11 +80,12 @@ class CustomerPaymentService
         $paid = max((float) $quotation?->paid_amount, (float) ServiceRequestPayment::where('service_request_id', $case->id)->where('payment_status', 'completed')->sum('total_amount'));
         $this->assertWithinDue($data['amount'], $this->due($quotation?->grand_total, $paid));
 
-        ServiceRequestPayment::create([
+        $payment = ServiceRequestPayment::create([
             'service_request_id' => $case->id,
             'transaction_id' => $this->transactionId(ServiceRequestPayment::class, $data['reference']),
             'total_amount' => $data['amount'],
             'payment_method' => $data['method'],
+            'payment_gateway' => $data['gateway'] ?? null,
             'payment_status' => 'completed',
             'payment_date' => $data['paid_on'],
         ]);
@@ -97,19 +99,22 @@ class CustomerPaymentService
                 'paid_at' => $data['paid_on'],
             ]);
         }
+
+        return $payment;
     }
 
-    private function recordOrder(array $data): void
+    private function recordOrder(array $data): OrderPayment
     {
         $order = Order::whereNotIn('status', ['cancelled', 'returned'])->lockForUpdate()->findOrFail($data['id']);
         $paid = (float) OrderPayment::where('order_id', $order->id)->where('status', 'completed')->sum('amount');
         $this->assertWithinDue($data['amount'], $this->due($order->total_amount, $paid));
 
-        OrderPayment::create([
+        $payment = OrderPayment::create([
             'order_id' => $order->id,
             'payment_id' => 'MAN-'.Str::ulid(),
             'transaction_id' => $this->transactionId(OrderPayment::class, $data['reference']),
             'payment_method' => $data['method'],
+            'payment_gateway' => $data['gateway'] ?? null,
             'amount' => $data['amount'],
             'currency' => 'INR',
             'status' => 'completed',
@@ -128,9 +133,11 @@ class CustomerPaymentService
                     $placeholder->delete();
                 });
         }
+
+        return $payment;
     }
 
-    private function recordInvoice(array $data): void
+    private function recordInvoice(array $data): AccountPayment
     {
         $invoice = QuotationInvoice::whereNotIn('status', ['draft', 'rejected', 'cancelled'])->lockForUpdate()->findOrFail($data['id']);
         $this->assertWithinDue($data['amount'], $this->due($invoice->grand_total, $invoice->paid_amount));
@@ -143,16 +150,23 @@ class CustomerPaymentService
             'paid_at' => $data['paid_on'],
             'notes' => trim($invoice->notes."\nPayment ".number_format($data['amount'], 2).' on '.$data['paid_on'].' via '.(self::METHODS[$data['method']] ?? $data['method']).($data['reference'] ? ' (ref '.$data['reference'].')' : '')),
         ]);
+
+        // Payment history shown in Accounts (this table only keeps the running total).
+        return AccountPayment::create([
+            'direction' => 'in', 'record_type' => 'invoice', 'record_id' => $invoice->id, 'amount' => $data['amount'],
+            'mode' => $data['gateway'] ?? $data['method'], 'reference' => $data['reference'], 'paid_on' => $data['paid_on'],
+            'employee_id' => $data['employee_id'] ?? null, 'remarks' => $data['remarks'] ?? null,
+        ]);
     }
 
-    private function recordAmc(array $data): void
+    private function recordAmc(array $data): RemoteAmcPayment
     {
         $amc = Amc::where('status', '!=', 'cancelled')->lockForUpdate()->findOrFail($data['id']);
         $paid = (float) RemoteAmcPayment::where('amc_id', $amc->id)->where('status', 'captured')->sum('amount') / 100;
         $due = $amc->payment_status === 'paid' ? 0.0 : $this->due($amc->payment_amount, $paid);
         $this->assertWithinDue($data['amount'], $due);
 
-        RemoteAmcPayment::create([
+        $payment = RemoteAmcPayment::create([
             'amc_id' => $amc->id,
             'customer_id' => $amc->customer_id,
             'amc_plan_id' => $amc->amc_plan_id,
@@ -160,13 +174,15 @@ class CustomerPaymentService
             'amount' => (int) round($data['amount'] * 100), // stored in paise
             'currency' => 'INR',
             'status' => 'captured',
-            'method' => $data['method'],
+            'method' => $data['gateway'] ?? $data['method'],
             'paid_at' => $data['paid_on'],
         ]);
 
         if ($due === null || round($data['amount'], 2) >= $due) {
             Amc::whereKey($amc->id)->update(['payment_status' => 'paid', 'paid_at' => $data['paid_on']]);
         }
+
+        return $payment;
     }
 
     private function target(string $type, int $id, ?string $number, $customer, ?float $due): array

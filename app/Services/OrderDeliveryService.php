@@ -190,15 +190,7 @@ class OrderDeliveryService
 
         DB::transaction(function () use ($entries) {
             foreach ($entries as $entry) {
-                $entry->update(['status' => CashReceived::STATUS_RECEIVED]);
-                if ($entry->order_id) {
-                    // COD money arrives when the customer pays the delivery person, not when the order
-                    // was placed: date the payment by the collection so revenue and statements book it then.
-                    OrderPayment::where('order_id', $entry->order_id)->where('payment_method', 'cod')
-                        ->update(['status' => 'completed', 'processed_at' => $entry->created_at ?? now()]);
-                } elseif ($entry->service_request_id) {
-                    \App\Models\ServiceRequestPayment::where('service_request_id', $entry->service_request_id)->update(['payment_status' => 'completed']);
-                }
+                app(\App\Services\Accounts\AccountsEntry::class)->settleCash($entry->id);
             }
         });
 

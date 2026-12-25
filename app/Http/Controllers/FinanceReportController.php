@@ -109,7 +109,7 @@ class FinanceReportController extends Controller
             ->whereBetween(DB::raw('COALESCE(si.scrapped_at, si.created_at)'), [$from, $to])
             ->sum(DB::raw('si.quantity_scrapped * COALESCE(p.cost_price, 0)'));
         $staffExpenses = (float) DB::table('staff_wallet')->whereIn('status', ['admin_approved', 'paid'])->whereBetween('created_at', [$from, $to])->sum('amount');
-        $company = CompanyExpense::whereBetween('expense_date', [$from->toDateString(), $to->toDateString()])
+        $company = CompanyExpense::where('approval_status', 'approved')->whereBetween('expense_date', [$from->toDateString(), $to->toDateString()])
             ->get()->groupBy('category')->map(fn ($g) => (float) $g->sum('amount'));
 
         // Paid out in the period (same cash basis as income). Expense claims are reimbursed through the

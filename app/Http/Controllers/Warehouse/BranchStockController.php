@@ -56,6 +56,7 @@ class BranchStockController extends Controller
     /** Row 115: stock of every product in every warehouse, grouped by branch. */
     public function stock(Request $request)
     {
+        \App\Support\RequestText::clean($request);
         $branchId = $request->integer('branch_id') ?: null;
         $search = trim((string) $request->input('q'));
         $warehouses = Warehouse::with('branch')->when($branchId, fn ($q) => $q->where('branch_id', $branchId))

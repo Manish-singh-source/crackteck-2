@@ -52,6 +52,7 @@ class WarrantyController extends Controller
     /** Row 127: every warranty claim in one list, with turnaround and overdue tracking. */
     public function claims(Request $request)
     {
+        \App\Support\RequestText::clean($request);
         $status = $request->get('status');
         $search = trim((string) $request->get('q'));
         $all = WarrantyClaim::with(['warranty.product'])->latest('id')->get();

@@ -99,7 +99,7 @@ class WithdrawController extends Controller
         return redirect()->route('withdraw')->with('success', 'Payout request '.$withdrawal->withdrawal_no.' is now '.$withdrawal->status.'.');
     }
 
-    private function notifyStaff(WithdrawalRequest $withdrawal): void
+    public function notifyStaff(WithdrawalRequest $withdrawal): void
     {
         try {
             $staff = $withdrawal->staff;

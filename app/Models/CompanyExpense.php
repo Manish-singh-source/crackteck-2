@@ -18,7 +18,7 @@ class CompanyExpense extends Model
 
     public const MODES = ['cash' => 'Cash', 'bank_transfer' => 'Bank transfer', 'upi' => 'UPI', 'card' => 'Card', 'cheque' => 'Cheque'];
 
-    protected $fillable = ['expense_date', 'category', 'amount', 'payee', 'payment_mode', 'reference', 'notes', 'created_by'];
+    protected $fillable = ['expense_date', 'category', 'amount', 'payee', 'payment_mode', 'reference', 'notes', 'created_by', 'approval_status', 'payment_status', 'attachment'];
 
     protected $casts = ['expense_date' => 'date', 'amount' => 'decimal:2'];
 

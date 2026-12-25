@@ -26,6 +26,7 @@ class CashReceived extends Model
         'staff_id',
         'order_id',
         'service_request_id',
+        'quotation_invoice_id',
         'amount',
         'status',
     ];

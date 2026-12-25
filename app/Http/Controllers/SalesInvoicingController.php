@@ -403,7 +403,7 @@ class SalesInvoicingController extends Controller
         return redirect()->route('sales.show', $invoice->id)->with('success', "Return {$return->return_number} created and stock updated.");
     }
 
-    private function changeStock(Product $product, int $delta, string $type, $reference, string $notes): void
+    public function changeStock(Product $product, int $delta, string $type, $reference, string $notes): void
     {
         $before = (int) $product->stock_quantity;
         $after = $before + $delta;

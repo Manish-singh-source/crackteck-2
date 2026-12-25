@@ -15,6 +15,7 @@ class DeliveryBoardController extends Controller
 
     public function index(Request $request)
     {
+        \App\Support\RequestText::clean($request);
         $stage = $request->query('stage', 'active');
         $search = trim((string) $request->query('q'));
         $staffId = $request->query('staff_id');

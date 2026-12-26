@@ -236,13 +236,14 @@ class OrderController extends Controller
             OrderPayment::create([
                 'order_id' => $order->id,
                 'payment_id' => 'PMT-' . strtoupper(uniqid()),
-                'transaction_id' => 'TXN-' . strtoupper(uniqid()),
+                // Paid only after /checkout/orders/{order}/razorpay and /checkout/razorpay/verify.
+                'transaction_id' => null,
                 'payment_method' => 'online',
                 'payment_gateway' => 'razorpay',
-                'amount' => $total,
+                'amount' => $order->total_amount,
                 'currency' => 'INR',
-                'status' => 'Completed',
-                'processed_at' => now(),
+                'status' => 'pending',
+                'processed_at' => null,
             ]);
 
             // if ($customer->devices()->first()?->fcm_token) {

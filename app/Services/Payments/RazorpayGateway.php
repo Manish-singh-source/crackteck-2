@@ -29,6 +29,22 @@ class RazorpayGateway implements PaymentGatewayInterface
         return $this->api->order->create($payload)->toArray();
     }
 
+    public function createBillOrder(int $amountPaise, string $receipt, array $notes = []): array
+    {
+        return $this->api->order->create([
+            'amount' => $amountPaise,
+            'currency' => config('services.razorpay.currency', 'INR'),
+            'receipt' => $receipt,
+            'payment_capture' => config('services.razorpay.auto_capture', true) ? 1 : 0,
+            'notes' => $notes,
+        ])->toArray();
+    }
+
+    public function fetchOrderPayments(string $gatewayOrderId): array
+    {
+        return $this->api->order->fetch($gatewayOrderId)->payments()->toArray()['items'] ?? [];
+    }
+
     public function fetchPayment(string $gatewayPaymentId): array
     {
         return $this->api->payment->fetch($gatewayPaymentId)->toArray();

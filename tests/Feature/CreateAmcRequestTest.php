@@ -23,8 +23,8 @@ class CreateAmcRequestTest extends TestCase
         $tables = [
             'customers' => ['email', 'deleted_at'],
             'customer_address_details' => ['customer_id', 'address1', 'city', 'state', 'pincode'],
-            'amc_plans' => ['duration', 'total_visits', 'support_type', 'deleted_at'],
-            'amcs' => ['request_id', 'service_type', 'amc_type', 'customer_id', 'customer_address_id', 'amc_plan_id', 'request_date', 'request_source', 'status', 'created_by', 'admin_viewed_at'],
+            'amc_plans' => ['duration', 'total_visits', 'support_type', 'total_cost', 'deleted_at'],
+            'amcs' => ['request_id', 'service_type', 'amc_type', 'customer_id', 'customer_address_id', 'amc_plan_id', 'payment_amount', 'request_date', 'request_source', 'status', 'created_by', 'admin_viewed_at'],
             'amc_schedule_meetings' => ['amc_id', 'service_request_id', 'scheduled_at', 'completed_at', 'remarks', 'report', 'visits_count', 'status'],
             'amc_products' => ['amc_id', 'name', 'type', 'model_no', 'mac_address', 'sku', 'hsn', 'purchase_date', 'brand', 'description', 'images'],
             'device_specific_diagnoses' => ['device_type'],
@@ -46,7 +46,7 @@ class CreateAmcRequestTest extends TestCase
         }
         DB::table('customers')->insert(['id' => 1, 'email' => 'amc@example.test']);
         DB::table('customer_address_details')->insert(['id' => 1, 'customer_id' => 1]);
-        DB::table('amc_plans')->insert(['id' => 1, 'duration' => 12, 'total_visits' => 2, 'support_type' => 'remote']);
+        DB::table('amc_plans')->insert(['id' => 1, 'duration' => 12, 'total_visits' => 2, 'support_type' => 'remote', 'total_cost' => 590]);
     }
 
     public function test_creates_amc_products_and_visits_without_a_service_request(): void
@@ -139,6 +139,7 @@ class CreateAmcRequestTest extends TestCase
 
         $this->assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         $this->assertSame(1, DB::table('amcs')->count());
+        $this->assertEquals(590, DB::table('amcs')->first()->payment_amount);
         $this->assertSame(1, DB::table('service_requests')->count());
 
         $serviceRequest = DB::table('service_requests')->first();

@@ -6,7 +6,7 @@
 
 ## Result
 
-All 7 Accounts screens in the md file are built and pass their tests. What remains needs the mobile apps or a payment gateway connection; it is listed under "Not done".
+All 7 Accounts screens in the md file are built and pass their tests. Razorpay is now connected to Accounts for website orders, app orders, service bills, invoices and AMCs. What remains needs the mobile apps or the live server; it is listed under "Not done".
 
 ## What was checked
 
@@ -28,6 +28,13 @@ All 7 Accounts screens in the md file are built and pass their tests. What remai
 | Problem | Now |
 |---|---|
 | Service bill and invoice payments sent by the Customer App were marked paid without any check | They show as **Pending Confirmation**. Accounts checks the bank or gateway, then confirms or rejects |
+| App orders were recorded as paid before the customer paid | They stay unpaid until Razorpay confirms the payment |
+| AMCs bought on the website were saved in paise, so ₹590 would show as ₹59,000 | Saved in rupees. The update also corrects old ones |
+| AMCs booked in the app had no price, so Accounts never showed them as due | The plan price is saved and shown in Outstanding until paid |
+| If a customer closed the page after paying, the order or AMC could stay unpaid | Razorpay's own message (webhook) and a check every 10 minutes record the payment, once only |
+| A late "failed" message could change a paid order to failed | A paid payment stays paid |
+| The app could refund a delivered order without approval | Only the payment of a cancelled order can be refunded there |
+| The Cash & Bank report did not show the opening balance | New Opening Balance box |
 | A part payment from the app marked the whole invoice as paid | The balance stays due |
 | Refunds had no approval step | Request, approve, pay. Totals change only after payment |
 | Purchase returns were not in Accounts | After approval the amount payable goes down |
@@ -55,7 +62,8 @@ The 22 tests that cannot run are the cart, checkout and coupon tests. They were 
 
 | Point | Needed |
 |---|---|
-| Automatic check of app payments with the gateway | A PhonePe or Razorpay connection for service bills and invoices. Until then Accounts confirms them by hand |
+| Razorpay on the live site | Keys and webhook secret in the live `.env` file. No real payment has been made yet |
+| Automatic confirmation in the app | The app must use the two `bill-payment` calls below. Payments sent the old way still wait for Accounts to confirm them |
 | Payment history screen in the Customer App | The server part is ready (see below); the app needs the screen |
 | Working without internet | Must be built in the apps. The server already accepts repeated requests safely |
 | Salesperson cash against an invoice | The app must send `quotation_invoice_id` |
@@ -64,6 +72,10 @@ The 22 tests that cannot run are the cart, checkout and coupon tests. They were 
 
 All calls are under `/api/v1` with the login token.
 
+- **Pay a bill with Razorpay (confirmed automatically):**
+  1. `POST /bill-payment/razorpay` with `role_id=4`, `user_id`, `type` (`service`, `invoice` or `amc`), `bill_id` and optional `amount` in rupees (default: full balance; an AMC must be paid in full). For `service`, `bill_id` is the service quotation id. The reply has `data.razorpay` (`key_id`, `order_id`, `amount` in paise, `currency`) for the Razorpay SDK.
+  2. After success, `POST /bill-payment/razorpay/verify` with `role_id`, `user_id`, `razorpay_order_id`, `razorpay_payment_id` and `razorpay_signature`.
+- **Product order:** `POST /buy-product/{id}` now creates an unpaid order. Then call `POST /checkout/orders/{order}/razorpay` and `POST /checkout/razorpay/verify`.
 - `POST /invoice-payment/{id}` and `POST /service-request-quotation-payment`: send the gateway's `transaction_id` too (optional, up to 100 characters). Send the same one when retrying. The reply has `confirmation_status`: `pending`, `confirmed` or `rejected`. While pending, `payment_status` is not `paid`, so show "waiting for confirmation". An amount above the balance returns 422.
 - `GET /payment-history?role_id=4&user_id={customer id}`: returns `outstanding`, `invoices` and `payments`.
 - `POST /cash-received` from the Sales Person App: send `quotation_invoice_id` for cash collected on an invoice.
@@ -71,6 +83,7 @@ All calls are under `/api/v1` with the login token.
 ## Before using it live
 
 1. Back up the live database, then update the code.
-2. Run `php artisan migrate --force` and `php artisan optimize:clear`.
-3. Tell the app developer about the payment change above **before** updating the live site.
-4. In Accounts > Dashboard > Branch Setup, set each employee's branch and the opening cash and bank balances.
+2. Add the Razorpay keys to the live `.env` file, and the webhook `/api/v1/webhooks/razorpay` in the Razorpay dashboard.
+3. Run `php artisan migrate --force` and `php artisan optimize:clear`.
+4. Tell the app developer about the payment changes above **before** updating the live site.
+5. In Accounts > Dashboard > Branch Setup, set each employee's branch and the opening cash and bank balances.

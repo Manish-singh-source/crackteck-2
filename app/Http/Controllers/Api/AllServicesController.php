@@ -357,6 +357,7 @@ class AllServicesController extends Controller
                         'customer_id' => $request->user_id,
                         'customer_address_id' => $request->customer_address_id,
                         'amc_plan_id' => $request->amc_plan_id,
+                        'payment_amount' => (int) round((float) AmcPlan::whereKey($request->amc_plan_id)->value('total_cost')), // shown as due in Accounts until paid
                         'request_date' => now(),
                         'request_source' => 'customer',
                         'status' => 'pending',

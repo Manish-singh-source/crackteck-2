@@ -7,7 +7,10 @@ use App\Models\AccountRecord;
 use App\Models\Amc;
 use App\Models\AmcPlan;
 use App\Models\AmcProduct;
+use App\Models\BillGatewayPayment;
 use App\Models\QuotationInvoice;
+use App\Models\RemoteAmcPayment;
+use App\Models\ServiceRequest;
 use App\Models\ServiceRequestPayment;
 use App\Models\ServiceRequestQuotation;
 use App\Services\CustomerPaymentService;
@@ -23,8 +26,39 @@ class AppPayments
 {
     public function __construct(private CustomerPaymentService $payments) {}
 
+    /** What the customer can still pay on their own live bill (null = no such bill). */
+    public function payable(string $type, int $id, int $customerId): ?float
+    {
+        if ($type === 'amc') {
+            $amc = Amc::whereKey($id)->where('customer_id', $customerId)->where('status', '!=', 'cancelled')->first();
+            $paid = (float) RemoteAmcPayment::where('amc_id', $id)->where('status', 'captured')->sum('amount') / 100;
+
+            return ! $amc ? null : ($amc->payment_status === 'paid' ? 0.0 : max(0, round((float) $amc->payment_amount - $paid, 2)));
+        }
+        $bill = $type === 'service'
+            ? ServiceRequestQuotation::whereKey($id)->whereIn('request_id', ServiceRequest::where('customer_id', $customerId)->select('id'))->first()
+            : QuotationInvoice::whereKey($id)->where('customer_id', $customerId)->whereNotIn('status', ['draft', 'rejected', 'cancelled'])->first();
+        if (! $bill) {
+            return null;
+        }
+        $waiting = (float) AccountAppPayment::where('record_type', $type)->where('record_id', $id)->where('status', 'pending')->sum('amount');
+
+        return max(0, round((float) $bill->grand_total - $this->paid($type, $bill) - $waiting, 2));
+    }
+
+    /** Razorpay has the money, so nobody needs to confirm it by hand. Returns the app payment id. */
+    public function settleGateway(BillGatewayPayment $payment): int
+    {
+        $entry = $this->report($payment->record_type, $payment->record_id, $payment->customer_id, $payment->amount / 100, $payment->gateway_payment_id, false);
+        if ($entry->status === 'pending') {
+            $this->confirm($entry->id, 'razorpay');
+        }
+
+        return $entry->id;
+    }
+
     /** Saves the payment as pending. The same payment sent again returns the entry already saved. */
-    public function report(string $type, int $id, int $customerId, float $amount, ?string $reference): AccountAppPayment
+    public function report(string $type, int $id, int $customerId, float $amount, ?string $reference, bool $alert = true): AccountAppPayment
     {
         $amount = round($amount, 2);
         $entry = DB::transaction(function () use ($type, $id, $customerId, $amount, $reference) {
@@ -42,7 +76,7 @@ class AppPayments
             return AccountAppPayment::create(['record_type' => $type, 'record_id' => $id, 'customer_id' => $customerId, 'amount' => $amount, 'reference' => $reference, 'status' => 'pending']);
         });
 
-        if ($entry->wasRecentlyCreated) {
+        if ($entry->wasRecentlyCreated && $alert) {
             AccountsEntry::log('app_payments', $entry->id, 'Payment of ₹'.number_format($amount, 2).' reported by the Customer App, waiting for confirmation');
             StaffAlert::send('App payment to confirm', 'A customer paid ₹'.number_format($amount, 2).' in the app. Check the bank or gateway, then confirm it.', 'payment', 'accounts.receipts.show', ['app_payments', $entry->id]);
         }
@@ -50,15 +84,15 @@ class AppPayments
         return $entry;
     }
 
-    public function confirm(int $id): void
+    public function confirm(int $id, string $gateway = 'phonepe'): void
     {
-        DB::transaction(function () use ($id) {
+        DB::transaction(function () use ($id, $gateway) {
             $entry = $this->pending($id);
             $bill = $this->bill($entry->record_type, $entry->record_id);
             $service = $entry->record_type === 'service';
             $payment = $this->payments->record([
-                'type' => $entry->record_type, 'id' => $service ? $bill->request_id : $bill->id, 'amount' => (float) $entry->amount, 'method' => 'online', 'gateway' => $service ? 'phonepe' : null,
-                'reference' => $entry->reference ?: 'APP-'.$entry->id, 'paid_on' => $entry->created_at->toDateString(), 'remarks' => 'Paid in the Customer App',
+                'type' => $entry->record_type, 'id' => $service ? $bill->request_id : $bill->id, 'amount' => (float) $entry->amount, 'method' => 'online', 'gateway' => $service ? $gateway : null,
+                'reference' => $entry->reference ?: 'APP-'.$entry->id, 'paid_on' => $entry->created_at->toDateString(), 'remarks' => $gateway === 'razorpay' ? 'Paid in the Customer App (Razorpay)' : 'Paid in the Customer App',
             ]);
             AccountRecord::put($service ? 'service_request_payments' : 'account_payments', $payment->id, ['source' => 'customer_app']);
             $entry->update(['status' => 'confirmed', 'decided_by' => auth('staff_web')->id()]);

@@ -126,6 +126,9 @@ class ReportController extends AccountsController
         }
         if ($key === 'cash-bank') {
             $b = $ledger->balances($f['to'] ? Carbon::parse($f['to']) : null, $f['branch']);
+            // Balance at the start of the period: opening + in - out = balance.
+            $start = $f['from'] ? $ledger->balances(Carbon::parse($f['from'])->subDay(), $f['branch']) : ['cash' => $b['opening_cash'], 'bank' => $b['opening_bank']];
+            $boxes[] = ['Opening Balance', round(($f['account'] !== 'bank' ? $start['cash'] : 0) + ($f['account'] !== 'cash' ? $start['bank'] : 0), 2), false];
             if ($f['account'] !== 'bank') {
                 $boxes[] = ['Cash Balance', $b['cash'], false];
             }

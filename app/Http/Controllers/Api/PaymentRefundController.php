@@ -34,6 +34,14 @@ class PaymentRefundController extends Controller
             ], 404);
         }
 
+        // Delivered or running orders go through the return process, not straight to a refund.
+        if ($payment->order->status !== 'cancelled' || ! in_array($payment->status, ['authorized', 'captured'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only the payment of a cancelled order can be refunded here.',
+            ], 422);
+        }
+
         try {
             $refund = $action->execute($payment, $request->integer('amount_paise') ?: null);
 

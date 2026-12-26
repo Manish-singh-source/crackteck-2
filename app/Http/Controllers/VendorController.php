@@ -48,9 +48,13 @@ class VendorController extends Controller
 
     public function view($id)
     {
-        $vendor = Vendor::find($id);
+        $vendor = Vendor::findOrFail($id);
+        $orders = \App\Models\PurchaseOrder::where('vendor_id', $id)->latest('id')->get();
+        // An invoice entered for a purchase order is the same purchase.
+        $bills = \App\Models\VendorPurchaseOrder::where('vendor_id', $id)->whereNull('deleted_at')->latest('purchase_date')->get();
+        $receipts = \App\Models\StockReceipt::with(['items.product', 'warehouse'])->where('vendor_id', $id)->where('status', 'submitted')->latest('received_at')->limit(50)->get();
 
-        return view('warehouse/vendor/view', compact('vendor'));
+        return view('warehouse/vendor/view', compact('vendor', 'orders', 'bills', 'receipts'));
     }
 
     public function edit($id)
@@ -82,6 +86,9 @@ class VendorController extends Controller
         }
         if ($vendor->products_count > 0) {
             return back()->with('error', 'Cannot delete vendor with associated products.');
+        }
+        if (\App\Models\PurchaseOrder::where('vendor_id', $id)->exists() || \App\Models\VendorPurchaseOrder::where('vendor_id', $id)->exists() || \App\Models\StockReceipt::where('vendor_id', $id)->exists()) {
+            return back()->with('error', 'This vendor has purchases, so it cannot be deleted. Set the vendor to Inactive instead.');
         }
         $vendor->delete();
 

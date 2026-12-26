@@ -3,38 +3,26 @@
 @section('content')
 <div class="content"><div class="container-fluid">
     <div class="py-3"><h4 class="fs-18 fw-semibold m-0">New Stock Transfer</h4>
-        <p class="text-muted mb-0 fs-13">Pick the source and destination. Only stock that is in the source warehouse can be sent.</p></div>
-
+        <p class="text-muted mb-0 fs-13">The transfer number is created automatically. Only available stock at the source can be sent. Serial numbers are entered at dispatch.</p></div>
     @include('crm.partials.flash')
-
     <form method="POST" action="{{ route('stock-transfers.store') }}" class="card"><div class="card-body">
         @csrf
         <div class="row g-3 mb-3">
-            <div class="col-md-5"><label class="form-label">From warehouse *</label>
-                <select name="from_warehouse_id" id="from_wh" class="form-select" required><option value="">Select…</option>
-                    @foreach ($warehouses as $w)<option value="{{ $w->id }}" data-branch="{{ $w->branch_id }}" @selected(old('from_warehouse_id') == $w->id)>{{ $w->name }} · {{ $w->branch?->name ?? 'no branch' }}</option>@endforeach</select></div>
-            <div class="col-md-5"><label class="form-label">To warehouse *</label>
-                <select name="to_warehouse_id" id="to_wh" class="form-select" required><option value="">Select…</option>
-                    @foreach ($warehouses as $w)<option value="{{ $w->id }}" data-branch="{{ $w->branch_id }}" @selected(old('to_warehouse_id') == $w->id)>{{ $w->name }} · {{ $w->branch?->name ?? 'no branch' }}</option>@endforeach</select></div>
-            <div class="col-md-2 d-flex align-items-end"><span id="transfer_type" class="badge bg-light text-dark border p-2 w-100"></span></div>
-        </div>
-
-        <table class="table table-sm align-middle" id="lines">
-            <thead><tr><th>Product</th><th style="width:160px">Available at source</th><th style="width:140px">Quantity</th><th style="width:50px"></th></tr></thead>
-            <tbody>
-            @foreach (old('lines', [['product_id' => '', 'quantity' => '']]) as $i => $line)
-                <tr>
-                    <td><select name="lines[{{ $i }}][product_id]" class="form-select form-select-sm product"><option value="">Select…</option>@foreach ($products as $p)<option value="{{ $p->id }}" @selected(($line['product_id'] ?? '') == $p->id)>{{ $p->product_name }} ({{ $p->sku }})</option>@endforeach</select></td>
-                    <td class="avail text-muted">—</td>
-                    <td><input type="number" min="1" name="lines[{{ $i }}][quantity]" value="{{ $line['quantity'] ?? '' }}" class="form-control form-control-sm"></td>
-                    <td><button type="button" class="btn btn-sm btn-light remove">&times;</button></td>
-                </tr>
+            @foreach (['from' => 'From Warehouse / Branch / Engineer', 'to' => 'To Warehouse / Branch / Engineer'] as $name => $label)
+                <div class="col-md-5"><label class="form-label" for="{{ $name }}">{{ $label }} *</label>
+                    <select name="{{ $name }}" id="{{ $name }}" class="form-select" required><option value="">Select…</option>
+                        @foreach ($places as $group => $list)<optgroup label="{{ $group }}">@foreach ($list as $v => $n)<option value="{{ $v }}" @selected(old($name) === $v)>{{ $n }}</option>@endforeach</optgroup>@endforeach
+                    </select>@error($name)<div class="text-danger small">{{ $message }}</div>@enderror</div>
             @endforeach
-            </tbody>
+            <div class="col-md-2"><label class="form-label" for="transfer_date">Transfer Date *</label><input type="date" name="transfer_date" id="transfer_date" class="form-control" required value="{{ old('transfer_date', now()->toDateString()) }}"></div>
+        </div>
+        <table class="table table-sm align-middle" id="lines">
+            <thead><tr><th>Product</th><th style="width:160px">Available Quantity</th><th style="width:140px">Transfer Quantity</th><th style="width:50px"></th></tr></thead>
+            <tbody></tbody>
         </table>
         <button type="button" id="add_line" class="btn btn-sm btn-outline-secondary mb-3"><i class="mdi mdi-plus"></i> Add product</button>
-
-        <div class="mb-3"><label class="form-label">Notes</label><textarea name="notes" class="form-control" rows="2" maxlength="1000" placeholder="Why is the stock moving?">{{ old('notes') }}</textarea></div>
+        <p id="empty" class="text-muted small d-none">The source has no available stock.</p>
+        <div class="mb-3"><label class="form-label" for="notes">Remarks</label><textarea name="notes" id="notes" class="form-control" rows="2" maxlength="1000">{{ old('notes') }}</textarea></div>
         <button class="btn btn-primary">Request transfer</button>
         <a href="{{ route('stock-transfers.index') }}" class="btn btn-light">Cancel</a>
     </div></form>
@@ -42,27 +30,30 @@
 @endsection
 
 @section('scripts')
+@include('warehouse.module._scripts')
 <script>
 (function () {
-    const stock = @json($stock);
-    const from = document.getElementById('from_wh'), to = document.getElementById('to_wh'), tbody = document.querySelector('#lines tbody');
-    function refresh() {
-        const s = stock[from.value] || {};
-        tbody.querySelectorAll('tr').forEach(tr => {
-            const pid = tr.querySelector('.product').value;
-            tr.querySelector('.avail').textContent = from.value && pid ? (s[pid] || 0) : '—';
-        });
-        const fb = from.selectedOptions[0]?.dataset.branch, tb = to.selectedOptions[0]?.dataset.branch;
-        document.getElementById('transfer_type').textContent = from.value && to.value ? (fb && fb === tb ? 'Between warehouses' : 'Between branches') : '';
+    const stock = @json((object) $stock), products = @json((object) $products), from = document.getElementById('from'), body = document.querySelector('#lines tbody'); let n = 0;
+    const have = () => stock[from.value] || {};
+    function fill(tr, value) {
+        const sel = tr.querySelector('select'); sel.length = 1;
+        Object.entries(products).filter(([id]) => have()[id]).sort((a, b) => a[1].localeCompare(b[1])).forEach(([id, name]) => sel.add(new Option(name, id, false, id === String(value ?? ''))));
+        limit(tr);
     }
-    document.getElementById('add_line').addEventListener('click', () => {
-        const i = tbody.querySelectorAll('tr').length, tr = tbody.querySelector('tr').cloneNode(true);
-        tr.querySelectorAll('select, input').forEach(el => { el.name = el.name.replace(/lines\[\d+\]/, 'lines[' + i + ']'); el.value = ''; });
-        tbody.appendChild(tr); refresh();
-    });
-    tbody.addEventListener('click', e => { if (e.target.classList.contains('remove') && tbody.rows.length > 1) { e.target.closest('tr').remove(); } });
-    tbody.addEventListener('change', refresh); from.addEventListener('change', refresh); to.addEventListener('change', refresh);
-    refresh();
+    function limit(tr) {
+        const q = have()[tr.querySelector('select').value];
+        tr.querySelector('.avail').textContent = q ?? '—'; q ? tr.querySelector('input').max = q : tr.querySelector('input').removeAttribute('max');
+    }
+    function add(line) {
+        const i = n++, tr = document.createElement('tr');
+        tr.innerHTML = `<td><select name="lines[${i}][product_id]" class="form-select form-select-sm" required><option value="">Select…</option></select></td><td class="avail text-muted">—</td><td><input type="number" min="1" name="lines[${i}][quantity]" class="form-control form-control-sm" required></td><td><button type="button" class="btn btn-sm btn-light x" aria-label="Remove">&times;</button></td>`;
+        tr.querySelector('input').value = line.quantity ?? ''; body.appendChild(tr); fill(tr, line.product_id);
+        tr.querySelector('select').addEventListener('change', () => limit(tr));
+        tr.querySelector('.x').addEventListener('click', () => { if (body.rows.length > 1) { tr.remove(); } });
+    }
+    from.addEventListener('change', () => { [...body.rows].forEach(tr => fill(tr, tr.querySelector('select').value)); document.getElementById('empty').classList.toggle('d-none', !from.value || Object.keys(have()).length > 0); });
+    document.getElementById('add_line').addEventListener('click', () => add({}));
+    Object.values(@json(old('lines', [[]]))).forEach(add);
 })();
 </script>
 @endsection

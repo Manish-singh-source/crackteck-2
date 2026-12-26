@@ -60,7 +60,9 @@
                                                                 <th>Type</th>
                                                                 <th>Address</th>
                                                                 <th>Contact Person</th>
-                                                                <th>Contact Detail</th>
+                                                                <th>Contact Number</th>
+                                                                <th>Total Products</th>
+                                                                <th>Total Stock Quantity</th>
                                                                 <th>Default</th>
                                                                 <th>Verified</th>
                                                                 <th>Status</th>
@@ -100,11 +102,13 @@
                                                                         {{ $loop->iteration }}
                                                                     </td>
                                                                     <td>{{ $warehouse->warehouse_code }}</td>
-                                                                    <td>{{ $warehouse->name }}</td>
+                                                                    <td>{{ $warehouse->name }}@if ($warehouse->branch)<div class="small text-muted">{{ $warehouse->branch->name }}</div>@endif</td>
                                                                     <td>{{ $warehouse->type == '0' ? 'N/A' : $warehouse->type }}</td>
-                                                                    <td>{{ $warehouse->address1 }}</td>
+                                                                    <td>{{ implode(', ', array_filter([$warehouse->address1, $warehouse->city])) }}</td>
                                                                     <td>{{ $warehouse->contact_person_name }}</td>
                                                                     <td>{{ $warehouse->phone_number }}</td>
+                                                                    <td>{{ $warehouse->stocked_products }}</td>
+                                                                    <td>{{ (int) $warehouse->stock_units }}</td>
                                                                     <td>
                                                                         <span
                                                                             class="badge {{ $defaultBadge[$warehouse->default_warehouse] }} fw-semibold">{{ $default[$warehouse->default_warehouse] }}</span>
@@ -134,6 +138,15 @@
                                                                             <i
                                                                                 class="mdi mdi-pencil-outline fs-14 text-warning"></i>
                                                                         </a>
+                                                                        @canroute('stock.index')<a href="{{ route('stock.index', ['warehouse_id' => $warehouse->id]) }}" class="btn btn-sm btn-light">Stock</a>@endcanroute
+                                                                        @canroute('stock.history')<a href="{{ route('stock.history', ['warehouse_id' => $warehouse->id]) }}" class="btn btn-sm btn-light">History</a>@endcanroute
+                                                                        @canroute('warehouse.updateStatus')
+                                                                        <form style="display: inline-block" action="{{ route('warehouse.updateStatus', $warehouse->id) }}" method="POST">
+                                                                            @csrf @method('PUT')
+                                                                            <input type="hidden" name="default_warehouse" value="{{ $warehouse->default_warehouse }}"><input type="hidden" name="verification_status" value="{{ $warehouse->verification_status }}"><input type="hidden" name="status" value="{{ $warehouse->status === 'active' ? 'inactive' : 'active' }}">
+                                                                            <button class="btn btn-sm btn-light">{{ $warehouse->status === 'active' ? 'Deactivate' : 'Activate' }}</button>
+                                                                        </form>
+                                                                        @endcanroute
                                                                         <form style="display: inline-block"
                                                                             action="{{ route('warehouse.delete', $warehouse->id) }}"
                                                                             method="POST"

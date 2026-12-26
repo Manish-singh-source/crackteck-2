@@ -118,6 +118,8 @@ class ProductController extends Controller
         // Create stock in hand request in service_request_product_request_parts table
 
         $stockInHandRequest = ServiceRequestProductRequestPart::where('engineer_id', $request->user_id)
+            // Only add to a request the warehouse has not handled yet; an issued or closed one is history.
+            ->where('request_type', 'stock_in_hand')->whereNull('request_id')->whereNull('issued_at')->where('status', 'pending')
             ->where('part_id', $request->part_id)->first();
         if ($stockInHandRequest) {
             $stockInHandRequest->requested_quantity = $stockInHandRequest->requested_quantity + $request->requested_quantity;

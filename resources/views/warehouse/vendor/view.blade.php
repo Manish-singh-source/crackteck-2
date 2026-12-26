@@ -109,6 +109,21 @@
                             </ul>
                         </div>
                     </div>
+
+                    @canroute('purchases.index')
+                    <div class="card mt-3"><div class="card-header border-bottom-dashed"><h5 class="card-title mb-0">Purchase History</h5></div><div class="card-body table-responsive">
+                        <table class="table table-sm align-middle"><thead><tr><th>Date</th><th>Type</th><th>Number</th><th class="text-end">Total</th><th class="text-end">Paid</th><th>Status</th></tr></thead><tbody>
+                            @foreach ($orders as $o)<tr><td>{{ $o->po_date->format('d M Y') }}</td><td>Purchase order</td><td><a href="{{ route('purchases.orders.show', $o->id) }}">{{ $o->po_number }}</a></td><td class="text-end">₹{{ number_format($o->total_amount, 2) }}</td><td class="text-end">—</td><td>{{ \App\Models\PurchaseOrder::STATUSES[$o->status][0] }}</td></tr>@endforeach
+                            @foreach ($bills as $b)<tr><td>{{ \Carbon\Carbon::parse($b->purchase_date)->format('d M Y') }}</td><td>Invoice{{ $b->po_number ? ' for '.$b->po_number : '' }}</td><td><a href="{{ route('purchases.direct.show', $b->id) }}">{{ $b->invoice_number }}</a></td><td class="text-end">₹{{ number_format($b->po_amount, 2) }}</td><td class="text-end">₹{{ number_format($b->po_amount_paid, 2) }}</td><td>{{ ucfirst($b->po_status) }}</td></tr>@endforeach
+                            @if ($orders->isEmpty() && $bills->isEmpty())<tr><td colspan="6" class="text-center text-muted">No purchases yet.</td></tr>@endif
+                        </tbody></table>
+                        <h6 class="fw-semibold mt-3">Goods received</h6>
+                        <table class="table table-sm align-middle mb-0"><thead><tr><th>Date</th><th>GRN</th><th>Products</th><th>Warehouse</th></tr></thead><tbody>
+                            @forelse ($receipts as $r)<tr><td>{{ $r->received_at->format('d M Y') }}</td><td><a href="{{ route('grn.show', $r->id) }}">{{ $r->receipt_number }}</a></td><td>{{ $r->items->map(fn ($i) => $i->quantity.' × '.$i->product?->product_name)->implode(', ') }}</td><td>{{ $r->warehouse?->name }}</td></tr>
+                            @empty<tr><td colspan="4" class="text-center text-muted">Nothing received yet.</td></tr>@endforelse
+                        </tbody></table>
+                    </div></div>
+                    @endcanroute
                 </div>
             </div>
 

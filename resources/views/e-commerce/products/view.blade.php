@@ -775,7 +775,7 @@
                     <div class="modal-body" style="background-color: #fff; padding: 20px;">
                         <div class="alert alert-warning">
                             <i class="mdi mdi-alert-circle-outline me-2"></i>
-                            <strong>Warning:</strong> This action will permanently scrap the selected serial number.
+                            The unit leaves available stock now. It is scrapped after someone approves it in Damaged Stock.
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Serial Number</label>

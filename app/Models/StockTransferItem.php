@@ -6,9 +6,15 @@ use Illuminate\Database\Eloquent\Model;
 
 class StockTransferItem extends Model
 {
-    protected $fillable = ['stock_transfer_id', 'product_id', 'quantity', 'serial_ids'];
+    protected $fillable = ['stock_transfer_id', 'product_id', 'quantity', 'received_quantity', 'damaged_quantity', 'missing_quantity', 'serial_ids'];
 
     protected $casts = ['serial_ids' => 'array'];
+
+    /** Dispatched and not yet accounted for at the destination. */
+    public function outstanding(): int
+    {
+        return (int) $this->quantity - (int) $this->received_quantity - (int) $this->damaged_quantity - (int) $this->missing_quantity;
+    }
 
     public function transfer()
     {

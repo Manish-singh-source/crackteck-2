@@ -8,15 +8,22 @@
             <div class="py-3 d-flex align-items-sm-center flex-sm-row flex-column">
                 <div class="flex-grow-1">
                     <h4 class="fs-18 fw-semibold m-0">Product Details & Serial Numbers</h4>
-                    <p class="text-muted">Showing {{ $product->stock_quantity ?? 0 }} items based on stock quantity</p>
+                    <p class="text-muted">{{ (int) $product->stock_quantity }} {{ $product->unit }} in stock · {{ \App\Models\Product::TYPES[$product->product_type] }}</p>
                 </div>
                 <div>
                     <a href="{{ route('product-list.edit', $product->id) }}" class="btn btn-primary">Edit Product</a>
+                    @canroute('stock.show')<a href="{{ route('stock.show', $product->id) }}" class="btn btn-outline-primary">Stock Details</a>@endcanroute
+                    @canroute('serials.index')@if ($product->isSerialized())<a href="{{ route('serials.index', ['product_id' => $product->id]) }}" class="btn btn-outline-primary">Serials &amp; Warranty</a>@endif @endcanroute
+                    @canroute('product-list.destroy')
+                        <form action="{{ route('product-list.destroy', $product->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this product?')">@csrf @method('DELETE')<button class="btn btn-outline-danger">Delete</button></form>
+                    @endcanroute
                     <a href="{{ route('products.index') }}" class="btn btn-secondary">Back to List</a>
                 </div>
             </div>
 
-            <div class="row">   
+            @include('crm.partials.flash')
+
+            <div class="row">
                 <div class="col-lg-8">
                     <!-- Vendor Information -->
                     <div class="card">
@@ -360,8 +367,8 @@
                                                 'low_stock' => 'bg-warning-subtle text-warning',
                                                 'scrap' => 'bg-secondary-subtle text-secondary',
                                             ];
-                                            $stockStatus = $status[$product->stock_status];
-                                            $badgeClass = $badgeClasses[$product->stock_status];
+                                            $stockStatus = $status[$product->stock_status] ?? null;
+                                            $badgeClass = $badgeClasses[$product->stock_status] ?? 'bg-secondary-subtle text-secondary';
                                         @endphp
                                         <p class="text-muted">
                                             <span
@@ -369,7 +376,12 @@
                                         </p>
                                     </div>
                                 </div>
+                                <div class="col-md-6"><label class="fw-semibold">Unit:</label><p class="text-muted">{{ $product->unit }}</p></div>
+                                <div class="col-md-6"><label class="fw-semibold">Minimum Stock Alert:</label><p class="text-muted">{{ $product->alertLevel() }}</p></div>
                             </div>
+                            @foreach ($product->warehouseStocks->where('quantity', '!=', 0) as $ws)
+                                <div class="d-flex justify-content-between border-top py-1"><span>{{ $ws->warehouse?->name }}</span><strong>{{ $ws->quantity }}</strong></div>
+                            @endforeach
                         </div>
                     </div>
 
@@ -635,7 +647,7 @@
                             <div class="col-md-6">
                                 <div class="mb-3">
                                     <label class="form-label">Status <span class="text-danger">*</span></label>
-                                    <select class="form-select" id="editStatus" name="status" required>
+                                    <select class="form-select" id="editStatus" disabled title="The status follows the stock steps: issue, transfer, damage, sale">
                                         <option value="inactive">Inactive</option>
                                         <option value="active">Active</option>
                                         <option value="sold">Sold</option>
@@ -701,7 +713,7 @@
                     <div class="modal-body" style="background-color: #fff; padding: 20px;">
                         <div class="alert alert-warning">
                             <i class="mdi mdi-alert-circle-outline me-2"></i>
-                            <strong>Warning:</strong> This action will permanently scrap the selected serial number.
+                            The unit leaves available stock now. It is scrapped after someone approves it in Damaged Stock.
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Serial Number</label>

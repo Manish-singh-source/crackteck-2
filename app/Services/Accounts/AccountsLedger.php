@@ -570,7 +570,10 @@ class AccountsLedger
             return $this->memo['allBills'];
         }
         $returns = $this->adjustments()->where('kind', 'purchase_return')->groupBy('record_id');
-        $grns = DB::table('stock_receipts')->orderBy('id')->get(['vendor_purchase_order_id', 'receipt_number'])->groupBy('vendor_purchase_order_id');
+        // GRNs made on the bill itself, and those made on the purchase order the bill is for.
+        $grns = DB::table('stock_receipts as r')->leftJoin('purchase_orders as o', 'o.id', '=', 'r.purchase_order_id')
+            ->leftJoin('vendor_purchase_orders as x', fn ($j) => $j->on('x.po_number', '=', 'o.po_number')->on('x.vendor_id', '=', 'o.vendor_id'))
+            ->where('r.status', 'submitted')->orderBy('r.id')->get([DB::raw('COALESCE(r.vendor_purchase_order_id, x.id) as vendor_purchase_order_id'), 'r.receipt_number'])->groupBy('vendor_purchase_order_id');
 
         return $this->memo['allBills'] = DB::table('vendor_purchase_orders as b')->leftJoin('vendors as v', 'v.id', '=', 'b.vendor_id')->whereNull('b.deleted_at')
             ->get(['b.*', 'v.company_name', 'v.first_name', 'v.last_name', 'v.gst_no', 'v.phone'])->map(function ($b) use ($grns, $returns) {

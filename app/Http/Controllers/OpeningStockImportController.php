@@ -204,6 +204,8 @@ class OpeningStockImportController extends Controller
             'selling_price' => $values->get('selling_price'),
             'tax' => is_numeric($values->get('tax')) ? $values->get('tax') : 0,
             'final_price' => $values->get('selling_price'),
+            // One serial number is created per unit below.
+            'product_type' => 'serialized',
             'stock_quantity' => (int) $values->get('opening_quantity'),
             'stock_status' => $stockStatus,
             'status' => $status,

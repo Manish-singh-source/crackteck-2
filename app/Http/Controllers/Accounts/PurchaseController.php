@@ -77,12 +77,12 @@ class PurchaseController extends AccountsController
         }
         $history = AccountsEntry::history('bill', $id);
         $items = VendorBillItem::where('vendor_purchase_order_id', $id)->get();
-        $canReceive = ! $r['has_grn'] && $r['approval'] === 'approved' && PanelPermission::allowsRoute('vendor.view');
+        $canReceive = ! $r['has_grn'] && $r['approval'] === 'approved' && PanelPermission::allowsRoute('grn.create');
 
         return view('crm.accounts.module.show', [
             'heading' => 'Vendor Bill '.$r['number'], 'back' => $this->back('purchases'), 'status' => new \Illuminate\Support\HtmlString(self::badge($r['approval'], $r['approval_label']).' '.$this->invoiceBadges($r)),
             'boxes' => [['Bill Amount', $r['total']], ['Paid', $r['paid']], ['Balance Payable', $r['balance']]],
-            'returns' => $returns, 'links' => $r['approval'] === 'draft' && PanelPermission::allowsRoute('accounts.purchases.edit') ? [['Edit Draft', route('accounts.purchases.edit', $id)]] : ($canReceive ? [['Receive Goods (GRN)', route('vendor.view', $id)]] : []),
+            'returns' => $returns, 'links' => $r['approval'] === 'draft' && PanelPermission::allowsRoute('accounts.purchases.edit') ? [['Edit Draft', route('accounts.purchases.edit', $id)]] : ($canReceive ? [['Receive Goods (GRN)', route('grn.create', ['bill' => $id])]] : []),
             'modals' => array_merge($modals, $this->branchModal('bill', $id, $r['branch_id'])),
             'sections' => [
                 'Bill Details' => ['Vendor Invoice No.' => $r['number'], 'PO No.' => $r['po_number'], 'Purchase Request' => PurchaseRequest::where('vendor_purchase_order_id', $id)->pluck('pr_number')->implode(', '), 'GRN No.' => $r['grn'], 'Goods Received' => $r['has_grn'] ? 'Yes, by GRN' : 'No GRN yet (stock is not changed by the bill)', 'Purchase Date' => $r['date']->format('d M Y'), 'Due Date' => $r['due_date']->format('d M Y'), 'Branch' => $r['branch'], 'Source' => 'CRM', 'Entered By' => $r['employee'] ?: '—', 'Bill before returns' => $r['returned'] > 0 ? self::money($r['gross']) : null, 'Purchase Returns' => $r['returned'] > 0 ? self::money($r['returned']) : null],

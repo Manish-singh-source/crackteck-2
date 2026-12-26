@@ -52,7 +52,7 @@
         <table class="table table-sm align-middle">
             <thead><tr><th>Barcode / serial</th><th>Label</th><th>Product</th><th>Status</th><th>Warehouse</th><th>Added</th></tr></thead>
             <tbody>
-            @php $st = ['active' => ['In stock', 'success'], 'sold' => ['Sold / issued', 'info'], 'scrap' => ['Scrapped', 'danger'], 'inactive' => ['In transit', 'warning']]; @endphp
+            @php $st = \App\Models\ProductSerial::STATUSES; @endphp
             @forelse ($rows as $r)
                 @php $code = $r->manual_serial ?: $r->auto_generated_serial; @endphp
                 <tr>

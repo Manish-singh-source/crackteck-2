@@ -123,6 +123,7 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::get('/opening-stock/import', 'create')->name('opening-stock.create');
         Route::get('/opening-stock/template', 'downloadTemplate')->name('opening-stock.template');
         Route::post('/opening-stock/import', 'store')->name('opening-stock.store');
+        Route::delete('/opening-stock/import', 'destroy')->name('opening-stock.destroy');
     });
 
     Route::get('/warehouse-dependent', [WarehouseRackController::class, 'getDependentData']);

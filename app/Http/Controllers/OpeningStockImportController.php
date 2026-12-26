@@ -10,10 +10,13 @@ use App\Models\SubCategory;
 use App\Models\Vendor;
 use App\Models\VendorPurchaseOrder;
 use App\Models\Warehouse;
+use App\Services\BranchStockService;
+use App\Services\Warehouse\OpeningStockImports;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Spatie\SimpleExcel\SimpleExcelReader;
 use Spatie\SimpleExcel\SimpleExcelWriter;
 
@@ -27,7 +30,26 @@ class OpeningStockImportController extends Controller
 
     public function create()
     {
-        return view('warehouse.opening-stock.create');
+        return view('warehouse.opening-stock.create', ['imports' => OpeningStockImports::list()]);
+    }
+
+    /** Remove products that were imported by mistake. */
+    public function destroy(Request $request): RedirectResponse
+    {
+        // One comma-separated field, because PHP drops form fields after the first 1000.
+        $request->validate(['product_ids' => ['required', 'string', 'regex:/^\d+(,\d+)*$/']], ['product_ids.*' => 'Select at least one product to delete.']);
+
+        try {
+            $count = OpeningStockImports::delete(array_map('intval', explode(',', $request->input('product_ids'))));
+        } catch (ValidationException $exception) {
+            return redirect()->route('opening-stock.create')->with('delete_error', $exception->getMessage());
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return redirect()->route('opening-stock.create')->with('delete_error', 'The imported stock could not be deleted. Nothing was deleted.');
+        }
+
+        return redirect()->route('opening-stock.create')->with('deleted', "{$count} imported product(s) deleted with their stock, serial numbers and barcodes.");
     }
 
     public function downloadTemplate()
@@ -85,12 +107,13 @@ class OpeningStockImportController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($preparedRows) {
+            $note = OpeningStockImports::newNote($file->getClientOriginalName());
+            BranchStockService::using(null, fn () => DB::transaction(function () use ($preparedRows) {
                 foreach ($preparedRows as $data) {
                     $product = Product::create($data);
                     $this->createSerialsAndBarcodes($product);
                 }
-            });
+            }), $note);
         } catch (\Throwable $exception) {
             report($exception);
 

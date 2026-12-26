@@ -63,6 +63,110 @@
                     </div>
                 </div>
             </div>
+
+            <div class="card" id="imported-stock">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">Imported Stock</h5>
+                    <p class="text-muted mb-0">Uploaded a wrong file? Delete it here. Products already sold, moved or used cannot be deleted.</p>
+                </div>
+                <div class="card-body">
+                    @if (session('deleted'))
+                        <div class="alert alert-success">{{ session('deleted') }}</div>
+                    @endif
+                    @if (session('delete_error') || $errors->has('product_ids'))
+                        <div class="alert alert-danger">{{ session('delete_error') ?? $errors->first('product_ids') }}</div>
+                    @endif
+
+                    @forelse ($imports as $import)
+                        <details class="border rounded p-3 mb-2" @if ($loop->first) open @endif>
+                            <summary>
+                                <strong>{{ $import['imported_at']?->format('d M Y, h:i A') }}</strong>
+                                &middot; {{ $import['items']->count() }} product(s), {{ $import['items']->sum('quantity') }} unit(s)
+                                @if ($import['file']) &middot; {{ $import['file'] }} @endif
+                                @if ($import['staff']) &middot; by {{ $import['staff'] }} @endif
+                            </summary>
+                            <form action="{{ route('opening-stock.destroy') }}" method="POST" class="mt-3 js-delete-import">
+                                @csrf
+                                @method('DELETE')
+                                <input type="hidden" name="product_ids">
+                                <div class="table-responsive" style="max-height: 400px">
+                                    <table class="table table-sm align-middle">
+                                        <thead>
+                                            <tr>
+                                                @canroute('opening-stock.destroy')
+                                                    <th><input type="checkbox" class="form-check-input js-all" aria-label="Select all products" checked></th>
+                                                @endcanroute
+                                                <th>SKU</th>
+                                                <th>Product</th>
+                                                <th>Quantity</th>
+                                                <th>Can be deleted?</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($import['items'] as $item)
+                                                <tr>
+                                                    @canroute('opening-stock.destroy')
+                                                        <td><input type="checkbox" class="form-check-input js-item" value="{{ $item->product_id }}"
+                                                                aria-label="Select {{ $item->sku }}" @if ($item->blocked) disabled @else checked @endif></td>
+                                                    @endcanroute
+                                                    <td>{{ $item->sku }}</td>
+                                                    <td>{{ $item->name }}</td>
+                                                    <td>{{ $item->quantity }}</td>
+                                                    <td>
+                                                        @if ($item->blocked)
+                                                            <span class="text-danger">No: {{ $item->blocked }}</span>
+                                                        @else
+                                                            <span class="text-success">Yes</span>
+                                                        @endif
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                                @canroute('opening-stock.destroy')
+                                    <button type="submit" class="btn btn-danger mt-2">
+                                        <i class="mdi mdi-delete me-1"></i>Delete Selected (<span class="js-count">0</span>)
+                                    </button>
+                                @endcanroute
+                            </form>
+                        </details>
+                    @empty
+                        <p class="text-muted mb-0">No imported stock found.</p>
+                    @endforelse
+                </div>
+            </div>
         </div>
     </div>
+
+    <script>
+        document.querySelectorAll('.js-delete-import').forEach(function (form) {
+            const all = form.querySelector('.js-all');
+            const button = form.querySelector('button[type="submit"]');
+            if (!all || !button) return;
+            const items = Array.from(form.querySelectorAll('.js-item:not(:disabled)'));
+            const selected = () => items.filter(item => item.checked);
+            const refresh = function () {
+                const count = selected().length;
+                form.querySelector('.js-count').textContent = count;
+                button.disabled = count === 0;
+                all.checked = count > 0 && count === items.length;
+                all.disabled = items.length === 0;
+            };
+            all.addEventListener('change', function () {
+                items.forEach(item => item.checked = all.checked);
+                refresh();
+            });
+            items.forEach(item => item.addEventListener('change', refresh));
+            form.addEventListener('submit', function (event) {
+                const ids = selected().map(item => item.value);
+                if (!confirm('Permanently delete ' + ids.length + ' product(s) with all their stock, serial numbers and barcodes? This cannot be undone.')) {
+                    event.preventDefault();
+                    return;
+                }
+                form.querySelector('input[name="product_ids"]').value = ids.join(',');
+            });
+            refresh();
+        });
+    </script>
 @endsection

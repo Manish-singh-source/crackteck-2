@@ -25,8 +25,8 @@
             </div></div></div></div>
         </div>
         <div class="card"><div class="card-body"><h5 class="card-title">Items</h5>
-            @include('crm.accounts.module._items', ['qtyStep' => 1, 'withUnit' => true, 'paidLabel' => 'Received (₹)', 'rows' => $invoice?->items->map(fn ($i) => ['product_id' => $i->product_id, 'description' => $i->item_description, 'quantity' => $i->quantity, 'unit' => $i->unit, 'serials' => \App\Http\Controllers\Accounts\InvoiceController::serialNumbers($i->serial_ids), 'unit_price' => $i->unit_price, 'discount' => $i->discount_amount, 'tax_rate' => $i->tax_rate])->all()])
-            <div class="form-text">Stock of the chosen products goes down when the invoice is generated, not when it is saved as a draft.</div>
+            @include('crm.accounts.module._items', ['qtyStep' => 1, 'withUnit' => true, 'paidLabel' => 'Received (₹)', 'rows' => $invoice?->items->map(fn ($i) => ['product_id' => $i->product_id, 'description' => $i->item_description, 'quantity' => $i->quantity, 'unit' => $i->unit, 'warehouse_id' => $i->warehouse_id, 'serials' => \App\Models\ProductSerial::whereIn('id', \App\Services\Warehouse\InvoiceStock::serialIds($i))->pluck('auto_generated_serial')->implode("\n"), 'unit_price' => $i->unit_price, 'discount' => $i->discount_amount, 'tax_rate' => $i->tax_rate])->all()])
+            <div class="form-text">Generating the invoice reserves the chosen units. Stock goes down when they are dispatched. A draft reserves nothing.</div>
         </div></div>
         <div class="row">
             <div class="col-lg-6"><div class="card"><div class="card-body"><h5 class="card-title">Payment Details</h5><div class="row g-2">

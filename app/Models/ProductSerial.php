@@ -5,7 +5,7 @@ namespace App\Models;
 use App\Helpers\FileUpload;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
 use Milon\Barcode\Facades\DNS1DFacade;
 
 class ProductSerial extends Model
@@ -14,6 +14,7 @@ class ProductSerial extends Model
     protected $fillable = [
         'product_id',
         'warehouse_id',
+        'warehouse_rack_id',
         'auto_generated_serial',
         'manual_serial',
         'cost_price',
@@ -35,9 +36,16 @@ class ProductSerial extends Model
     ];
 
     public const STATUSES = [
-        'active' => ['In stock', 'success'], 'in_transit' => ['In transit', 'primary'], 'with_engineer' => ['With engineer', 'info'], 'used' => ['Used on service', 'secondary'],
+        'active' => ['In stock', 'success'], 'reserved' => ['Reserved', 'info'], 'dispatched' => ['Out for delivery', 'primary'], 'delivered' => ['Delivered', 'secondary'], 'installed' => ['Installed', 'secondary'],
+        'returned' => ['Returned, inspection pending', 'warning'], 'in_transit' => ['In transit', 'primary'], 'with_engineer' => ['With engineer', 'info'], 'used' => ['Used on service', 'secondary'],
         'sold' => ['Sold', 'secondary'], 'damaged' => ['Damaged', 'warning'], 'scrap' => ['Scrapped', 'danger'], 'lost' => ['Missing / removed', 'danger'], 'inactive' => ['Inactive', 'secondary'],
     ];
+
+    /** Good units on the warehouse shelf. Only these have a rack. */
+    public const ON_SHELF = ['active', 'reserved'];
+
+    /** Units a customer has, or is about to get. */
+    public const WITH_CUSTOMER = ['sold', 'delivered', 'installed'];
 
     protected $casts = [
         'additional_product_images' => 'array',
@@ -57,6 +65,23 @@ class ProductSerial extends Model
                     ?? \App\Services\BranchStockService::defaultWarehouseId();
             }
         });
+        // A unit that leaves the shelf or the warehouse also leaves its rack.
+        static::saving(function (ProductSerial $serial) {
+            if (! in_array($serial->status, self::ON_SHELF, true) || ($serial->exists && $serial->isDirty('warehouse_id') && ! $serial->isDirty('warehouse_rack_id'))) {
+                $serial->warehouse_rack_id = null;
+            }
+        });
+        static::saved(function (ProductSerial $serial) {
+            if ($serial->wasRecentlyCreated || $serial->wasChanged('warehouse_rack_id')) {
+                WarehouseRack::recount([$serial->warehouse_rack_id, $serial->getOriginal('warehouse_rack_id')]);
+            }
+        });
+        static::deleted(fn (ProductSerial $serial) => WarehouseRack::recount([$serial->warehouse_rack_id]));
+    }
+
+    public function rack()
+    {
+        return $this->belongsTo(WarehouseRack::class, 'warehouse_rack_id');
     }
 
     public function product()
@@ -115,20 +140,18 @@ class ProductSerial extends Model
     //     }
     // }
 
-    public static function generateAutoSerial(string $sku)
+    /** Next SRB serial number (SRB-000001). A number is never used twice, also not after its unit is deleted. */
+    public static function generateAutoSerial(): string
     {
-        do {
-            // 4-character random alphanumeric
-            $random = strtoupper(Str::random(4));
+        return DB::transaction(function () {
+            do {
+                $next = (int) DB::table('warehouse_counters')->where('name', 'srb_serial')->lockForUpdate()->value('value') + 1;
+                DB::table('warehouse_counters')->updateOrInsert(['name' => 'srb_serial'], ['value' => $next]);
+                $serial = 'SRB-'.str_pad((string) $next, 6, '0', STR_PAD_LEFT);
+            } while (self::code($serial)->exists());
 
-            // Build final serial
-            $serial = 'PRO-' . $sku . '-' . $random;
-
-            // Ensure uniqueness
-            $exists = ProductSerial::where('auto_generated_serial', $serial)->exists();
-        } while ($exists);
-
-        return $serial;
+            return $serial;
+        });
     }
 
     public static function generateBarcode(string $serial)
@@ -156,7 +179,7 @@ class ProductSerial extends Model
 
     public function getFinalSerialAttribute()
     {
-        return $this->manual_serial ?? $this->auto_generated_serial;
+        return $this->auto_generated_serial ?: $this->manual_serial;
     }
 
     public function getIsManualAttribute()

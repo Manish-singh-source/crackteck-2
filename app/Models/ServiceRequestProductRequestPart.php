@@ -66,6 +66,8 @@ class ServiceRequestProductRequestPart extends Model
         'justification',
         'request_photos',
         'warehouse_id',
+        'required_date',
+        'rejection_reason',
     ];
 
     /** Usage recorded on the case (web panel or engineer app) comes off the engineer's stock. */
@@ -89,6 +91,7 @@ class ServiceRequestProductRequestPart extends Model
         'quote_sent_at' => 'datetime',
         'paid_at' => 'datetime',
         'request_photos' => 'array',
+        'required_date' => 'date',
         'issued_at' => 'datetime',
         'issued_serials' => 'array',
         'customer_approved_at' => 'datetime',
@@ -145,6 +148,11 @@ class ServiceRequestProductRequestPart extends Model
     public function requestedPart()
     {
         return $this->belongsTo(ProductSerial::class, 'part_id');
+    }
+
+    public function warehouse()
+    {
+        return $this->belongsTo(Warehouse::class);
     }
 
     public function product()

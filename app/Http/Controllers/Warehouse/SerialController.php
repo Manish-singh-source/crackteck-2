@@ -3,12 +3,11 @@
 namespace App\Http\Controllers\Warehouse;
 
 use App\Http\Controllers\Controller;
-use App\Models\DamagedStock;
-use App\Models\EngineerStockLog;
 use App\Models\Product;
 use App\Models\ProductSerial;
-use App\Models\StockTransferItem;
 use App\Services\BranchStockService;
+use App\Services\Warehouse\InvoiceStock;
+use App\Services\Warehouse\SerialHistory;
 use App\Services\Warehouse\Serials;
 use App\Support\PanelPermission;
 use Illuminate\Http\Request;
@@ -20,14 +19,6 @@ class SerialController extends Controller
 {
     use Listing;
 
-    /** Where the unit is now. */
-    private static function location(ProductSerial $s): string
-    {
-        return match ($s->status) {
-            'with_engineer' => self::person($s->engineerStock?->engineer).' (engineer)', 'in_transit' => 'In transit', default => $s->warehouse && in_array($s->status, ['active', 'damaged'], true) ? $s->warehouse->name.($s->warehouse->branch ? ' · '.$s->warehouse->branch->name : '') : '—',
-        };
-    }
-
     /** The customer's warranty once the unit is sold, else the vendor's. @return array{0:mixed,1:mixed} */
     private static function warranty(ProductSerial $s): array
     {
@@ -37,28 +28,59 @@ class SerialController extends Controller
     public function index(Request $request)
     {
         \App\Support\RequestText::clean($request);
-        $like = self::like($request);
-        $status = $request->input('status');
         $excess = $this->mismatches();
+        $invoice = self::like($request, 'invoice');
+        $soldOn = $invoice ? \App\Models\InvoiceItem::whereHas('invoice', fn ($q) => $q->where('invoice_number', 'like', $invoice)->where('status', '!=', 'cancelled'))->pluck('serial_ids')
+            ->concat(\App\Models\OrderItem::whereHas('order', fn ($q) => $q->where('order_number', 'like', $invoice))->get()->map(fn ($i) => json_encode($i->serialIds())))->flatMap(fn ($j) => json_decode($j ?? '[]', true) ?: [])->all() : [];
 
         return $this->listing($request, [
-            'title' => 'Serial Number & Warranty', 'subtitle' => 'Track each serialized unit and its warranty.', 'export' => 'serial-numbers',
-            'buttons' => [['Add Serial Number', route('serials.create'), 'serials.create'], ['Warranty Master', route('warranty-master.index'), 'warranty-master.index'], ['Warranty Claims', route('warranty-master.claims'), 'warranty-master.claims'], ['Barcode Scan', route('barcode.scan'), 'barcode.scan']],
-            'rows' => ProductSerial::with(['product', 'vendor', 'warehouse.branch', 'engineerStock.engineer', 'customerWarranty'])->whereNull('deleted_at')
-                ->when($like, fn ($q) => $q->where(fn ($w) => $w->where('auto_generated_serial', 'like', $like)->orWhere('manual_serial', 'like', $like)->orWhereHas('product', fn ($p) => $p->where('product_name', 'like', $like)->orWhere('sku', 'like', $like))))
-                ->when(isset(ProductSerial::STATUSES[$status]), fn ($q) => $q->where('status', $status))->when($request->integer('product_id'), fn ($q, $v) => $q->where('product_id', $v))->when($request->integer('warehouse_id'), fn ($q, $v) => $q->where('warehouse_id', $v))->when($request->integer('vendor_id'), fn ($q, $v) => $q->where('vendor_id', $v))->latest('id'),
-            'filters' => ['q' => ['Search', 'text', 'Serial, product or SKU'], 'product_id' => ['Product', 'select', self::products()], 'status' => ['Status', 'select', array_map(fn ($s) => $s[0], ProductSerial::STATUSES)], 'warehouse_id' => ['Warehouse', 'select', self::warehouses(false)], 'vendor_id' => ['Vendor', 'select', self::vendors()]],
-            'columns' => ['Product Name' => fn ($s) => $s->product?->product_name, 'SKU' => fn ($s) => $s->product?->sku, 'Serial Number' => fn ($s) => self::link(route('serials.show', $s->id), $s->final_serial), 'Purchase Date' => fn ($s) => self::date($s->purchase_date), 'Vendor' => fn ($s) => $s->vendor?->displayName() ?? '—', 'Warehouse / Branch' => fn ($s) => self::location($s),
-                'Current Status' => fn ($s) => self::badge(ProductSerial::STATUSES, $s->status), 'Warranty Start Date' => fn ($s) => self::date(self::warranty($s)[0]), 'Warranty End Date' => fn ($s) => self::date(self::warranty($s)[1])],
-            'actions' => fn ($s) => [['View', route('serials.show', $s->id)]],
+            'title' => 'Serial Number & Barcode', 'subtitle' => 'One record for every serialized unit, from receipt to its last status.', 'export' => 'serial-numbers',
+            'buttons' => [['Print Labels', route('barcode.labels', $request->only(['srb', 'manufacturer', 'q', 'grn', 'product_id', 'warehouse_id', 'status'])), 'barcode.labels'], ['Add Serial Number', route('serials.create'), 'serials.create'], ['Track Product', route('track-product.index'), 'track-product.index'], ['Barcode Scan', route('barcode.scan'), 'barcode.scan']],
+            'rows' => self::search($request)->with(['product', 'vendor', 'warehouse.branch', 'rack', 'receipt', 'engineerStock.engineer', 'customerWarranty'])
+                ->when($invoice, fn ($q) => $q->whereIn('id', $soldOn ?: [0]))->latest('id'),
+            'filters' => ['srb' => ['SRB Serial', 'text', 'SRB-000001'], 'manufacturer' => ['Manufacturer Serial', 'text', ''], 'q' => ['Product / SKU', 'text', ''], 'grn' => ['GRN Number', 'text', ''], 'invoice' => ['Invoice / Order Number', 'text', ''], 'warehouse_id' => ['Warehouse', 'select', self::warehouses(false)], 'status' => ['Status', 'select', array_map(fn ($s) => $s[0], ProductSerial::STATUSES)]],
+            'columns' => ['SRB Serial' => fn ($s) => self::link(route('serials.show', $s->id), $s->final_serial), 'Manufacturer Serial' => fn ($s) => $s->manual_serial ?? '—', 'Product' => fn ($s) => $s->product?->product_name, 'SKU' => fn ($s) => $s->product?->sku, 'GRN' => fn ($s) => $s->receipt?->receipt_number ?? '—', 'Warehouse / Holder' => fn ($s) => SerialHistory::custodian($s), 'Rack / Bin' => fn ($s) => $s->rack?->label() ?? '—',
+                'Status' => fn ($s) => self::badge(ProductSerial::STATUSES, $s->status), 'Warranty until' => fn ($s) => self::date(self::warranty($s)[1])],
+            'actions' => fn ($s) => [['Track', route('serials.show', $s->id)], PanelPermission::allowsRoute('barcode.labels') ? ['Barcode', route('barcode.labels', ['serial' => $s->id]), true] : null],
             'note' => $excess ? 'Serial numbers in stock do not match the stock quantity: '.implode('; ', $excess).'. Open a unit that is no longer in the warehouse and use "Not in the warehouse", or add the missing serial numbers.' : null,
         ]);
+    }
+
+    /** Units matching the search boxes of the register. The label sheet uses the same search. */
+    public static function search(Request $request)
+    {
+        $status = $request->input('status');
+        [$srb, $maker, $product, $grn] = array_map(fn ($k) => self::like($request, $k), ['srb', 'manufacturer', 'q', 'grn']);
+
+        return ProductSerial::query()->whereNull('deleted_at')
+            ->when($srb, fn ($q) => $q->where('auto_generated_serial', 'like', $srb))->when($maker, fn ($q) => $q->where('manual_serial', 'like', $maker))
+            ->when($product, fn ($q) => $q->whereHas('product', fn ($p) => $p->where('product_name', 'like', $product)->orWhere('sku', 'like', $product)))
+            ->when($grn, fn ($q) => $q->whereHas('receipt', fn ($r) => $r->where('receipt_number', 'like', $grn)))
+            ->when(isset(ProductSerial::STATUSES[$status]), fn ($q) => $q->where('status', $status))->when($request->integer('product_id'), fn ($q, $v) => $q->where('product_id', $v))->when($request->integer('warehouse_id'), fn ($q, $v) => $q->where('warehouse_id', $v))->when($request->integer('vendor_id'), fn ($q, $v) => $q->where('vendor_id', $v));
+    }
+
+    /** "Validate serials" buttons. */
+    public function check(Request $request)
+    {
+        $d = $request->validate(['codes' => 'required|string|max:100000', 'mode' => 'required|in:new,stock', 'product_id' => 'nullable|integer', 'warehouse_id' => 'nullable|integer']);
+        $codes = Serials::parse($d['codes']);
+        abort_if(count($codes) > 2000, 422, 'Check at most 2000 numbers at a time.');
+
+        return response()->json(['results' => Serials::check(empty($d['product_id']) ? null : Product::find($d['product_id']), $codes, $d['mode'], (int) ($d['warehouse_id'] ?? 0) ?: null)]);
+    }
+
+    /** Free units for the "choose from stock" lists. */
+    public function units(Request $request)
+    {
+        $d = $request->validate(['product_id' => 'required|integer', 'warehouse_id' => 'required|integer']);
+
+        return response()->json(['units' => Serials::free((int) $d['product_id'], (int) $d['warehouse_id'])]);
     }
 
     /** @return string[] products whose in-stock serials differ from the warehouse quantity */
     private function mismatches(): array
     {
-        $serials = DB::table('product_serials')->where('status', 'active')->whereNull('deleted_at')->whereNotNull('warehouse_id')->groupBy('product_id', 'warehouse_id')->selectRaw("CONCAT(product_id, ':', warehouse_id) k, COUNT(*) n")->pluck('n', 'k');
+        $serials = DB::table('product_serials')->whereIn('status', ProductSerial::ON_SHELF)->whereNull('deleted_at')->whereNotNull('warehouse_id')->groupBy('product_id', 'warehouse_id')->selectRaw("CONCAT(product_id, ':', warehouse_id) k, COUNT(*) n")->pluck('n', 'k');
         $stock = DB::table('warehouse_stocks as s')->join('products as p', 'p.id', '=', 's.product_id')->where('p.product_type', 'serialized')->selectRaw("CONCAT(s.product_id, ':', s.warehouse_id) k, s.quantity n")->pluck('n', 'k');
         $products = Product::pluck('product_name', 'id');
         $warehouses = self::warehouses(false);
@@ -72,7 +94,7 @@ class SerialController extends Controller
 
     private static function inStock(int $productId, int $warehouseId): int
     {
-        return ProductSerial::where('product_id', $productId)->where('warehouse_id', $warehouseId)->where('status', 'active')->whereNull('deleted_at')->count();
+        return ProductSerial::where('product_id', $productId)->where('warehouse_id', $warehouseId)->whereIn('status', ProductSerial::ON_SHELF)->whereNull('deleted_at')->count();
     }
 
     public function create()
@@ -113,24 +135,7 @@ class SerialController extends Controller
 
     public function show(ProductSerial $serial)
     {
-        $serial->load(['product.brand', 'vendor', 'warehouse.branch', 'engineerStock.engineer', 'customerWarranty', 'receipt']);
         $cw = $serial->customerWarranty;
-        $events = collect();
-        if ($serial->receipt) {
-            $events->push([$serial->receipt->received_at, 'Received', $serial->receipt->receipt_number]);
-        }
-        foreach (EngineerStockLog::with(['stock.engineer', 'serviceRequest'])->whereJsonContains('serial_ids', $serial->id)->get() as $l) {
-            $events->push([$l->created_at, EngineerStockController::TYPES[$l->type].($l->type === 'issue' ? ' to ' : ' by ').self::person($l->stock?->engineer), $l->stock?->issue_number.($l->serviceRequest ? ', service request '.$l->serviceRequest->request_id : '')]);
-        }
-        foreach (StockTransferItem::with('transfer')->whereJsonContains('serial_ids', $serial->id)->get() as $i) {
-            $events->push([$i->transfer->dispatched_at, 'Transferred: '.$i->transfer->fromName().' → '.$i->transfer->toName(), $i->transfer->transfer_number]);
-        }
-        foreach (DamagedStock::where('product_serial_id', $serial->id)->get() as $m) {
-            $events->push([$m->created_at, 'Damaged: '.$m->reason, $m->damage_number.', '.DamagedStock::STATUSES[$m->status][0]]);
-        }
-        if ($cw) {
-            $events->push([$cw->created_at, 'Sold with warranty', $cw->warranty_number.($cw->customer_name ? ', '.$cw->customer_name : '')]);
-        }
         $extra = $serial->status === 'active' && $serial->warehouse_id && self::inStock($serial->product_id, $serial->warehouse_id) > BranchStockService::quantity($serial->product_id, $serial->warehouse_id);
         $forms = PanelPermission::allowsRoute('serials.update') ? [['title' => 'Purchase and vendor warranty', 'action' => route('serials.update', $serial->id), 'submit' => 'Save', 'fields' => [
             'vendor_id' => ['label' => 'Vendor', 'type' => 'select', 'options' => self::vendors(), 'value' => $serial->vendor_id], 'purchase_date' => ['label' => 'Purchase Date', 'type' => 'date', 'value' => $serial->purchase_date], 'warranty_start_date' => ['label' => 'Warranty Start Date', 'type' => 'date', 'value' => $serial->warranty_start_date], 'warranty_end_date' => ['label' => 'Warranty End Date', 'type' => 'date', 'value' => $serial->warranty_end_date],
@@ -139,13 +144,29 @@ class SerialController extends Controller
             $forms[] = ['title' => 'Not in the warehouse', 'action' => route('serials.remove', $serial->id), 'submit' => 'Mark as sold', 'color' => 'outline-danger', 'fields' => [], 'text' => 'This warehouse has more serial numbers than units. If this unit was sold without its serial number, take it off the in-stock list. The stock quantity does not change.'];
         }
 
-        return view('warehouse.module.show', [
-            'heading' => $serial->final_serial, 'status' => self::badge(ProductSerial::STATUSES, $serial->status), 'back' => route('serials.index'),
-            'links' => [PanelPermission::allowsRoute('product-list.view') ? ['Product Details', route('product-list.view', $serial->product_id)] : null, $cw && PanelPermission::allowsRoute('warranty-master.show') ? ['Warranty Details', route('warranty-master.show', $cw->id)] : null],
-            'facts' => ['Product Name' => $serial->product?->product_name, 'SKU' => $serial->product?->sku, 'Brand' => $serial->product?->brand?->name, 'Current location' => self::location($serial), 'Vendor' => $serial->vendor?->displayName(), 'Purchase Date' => $serial->purchase_date ? self::date($serial->purchase_date) : null, 'Vendor warranty' => $serial->warranty_end_date ? self::date($serial->warranty_start_date).' to '.self::date($serial->warranty_end_date) : null,
-                'Customer warranty' => $cw ? self::date($cw->start_date).' to '.self::date($cw->end_date) : null, 'Generated code' => $serial->manual_serial ? $serial->auto_generated_serial : null],
-            'tables' => [['History', ['Date', 'Event', 'Reference'], $events->sortBy(fn ($e) => $e[0])->map(fn ($e) => [self::date($e[0], 'd M Y, h:i A'), $e[1], $e[2]])]], 'forms' => $forms,
-        ]);
+        return view('warehouse.module.show', self::page($serial, route('serials.index')) + ['forms' => $forms]);
+    }
+
+    /** The full record of one unit. Also shown by Track Product. */
+    public static function page(ProductSerial $serial, string $back): array
+    {
+        $serial->load(['product.brand', 'vendor', 'warehouse.branch', 'rack', 'engineerStock.engineer', 'customerWarranty.claims', 'receipt.purchaseOrder', 'receipt.order', 'receipt.warehouse', 'receipt.receiver']);
+        [$cw, $grn, $sale] = [$serial->customerWarranty, $serial->receipt, InvoiceStock::saleOf($serial)];
+        $may = fn (string $r) => PanelPermission::allowsRoute($r);
+        $sold = $sale['invoice'] ? ($may('accounts.invoices.show') ? self::link(route('accounts.invoices.show', ['manual', $sale['invoice']->id]), $sale['invoice']->invoice_number) : $sale['invoice']->invoice_number) : $sale['order']?->order_number;
+
+        return [
+            'heading' => $serial->final_serial, 'status' => self::badge(ProductSerial::STATUSES, $serial->status), 'back' => $back,
+            'links' => [$may('barcode.labels') ? ['Print Barcode', route('barcode.labels', ['serial' => $serial->id]), true] : null, $may('track-product.show') && ! request()->routeIs('track-product.show') ? ['View in Track Product', route('track-product.show', $serial->id)] : null, $may('product-list.view') ? ['Product Details', route('product-list.view', $serial->product_id)] : null, $cw && $may('warranty-master.show') ? ['Warranty Details', route('warranty-master.show', $cw->id)] : null],
+            'sections' => [
+                'Product Information' => ['Product Name' => $serial->product?->product_name, 'Brand / Model' => implode(' / ', array_filter([$serial->product?->brand?->name, $serial->product?->model_no])), 'SKU' => $serial->product?->sku, 'SRB Serial Number' => $serial->auto_generated_serial, 'Manufacturer Serial Number' => $serial->manual_serial ?? 'None',
+                    'Barcode' => new \Illuminate\Support\HtmlString(\Milon\Barcode\Facades\DNS1DFacade::getBarcodeSVG($serial->final_serial, 'C128', 1.3, 36, 'black', false)), 'QR Code' => new \Illuminate\Support\HtmlString(\Milon\Barcode\Facades\DNS2DFacade::getBarcodeSVG($serial->final_serial, 'QRCODE', 3, 3))],
+                'Purchase & Receiving' => ['Vendor' => $serial->vendor?->displayName() ?? $grn?->vendor?->displayName(), 'Vendor Invoice' => $grn?->purchaseOrder ? ($may('purchases.direct.show') ? self::link(route('purchases.direct.show', $grn->vendor_purchase_order_id), $grn->purchaseOrder->invoice_number) : $grn->purchaseOrder->invoice_number) : null, 'PO Number' => $grn?->order?->po_number, 'Purchase Date' => $serial->purchase_date ? self::date($serial->purchase_date) : null,
+                    'GRN Number' => $grn ? ($may('grn.show') ? self::link(route('grn.show', $grn->id), $grn->receipt_number) : $grn->receipt_number) : 'Added without GRN', 'Received Warehouse' => $grn?->warehouse?->name, 'Initial Rack / Bin' => SerialHistory::firstRack($serial), 'Vendor Warranty' => $serial->warranty_end_date ? self::date($serial->warranty_start_date).' to '.self::date($serial->warranty_end_date) : null],
+                'Current Status' => ['Status' => self::badge(ProductSerial::STATUSES, $serial->status), 'Current Owner / Custodian' => SerialHistory::custodian($serial), 'Current Rack / Bin' => $serial->rack?->label(), 'Sales Invoice / Order' => $sold, 'Customer Warranty' => $cw ? $cw->warranty_number.', '.self::date($cw->start_date).' to '.self::date($cw->end_date) : null, 'Repairs' => $cw?->repair_count ?: null],
+            ],
+            'tables' => [['Movement Timeline', ['Date', 'Event', 'Details', 'By'], SerialHistory::of($serial)->map(fn ($e) => [$e['at']->format($e['at']->format('H:i') === '00:00' ? 'd M Y' : 'd M Y, h:i A'), $e['event'], $e['details'], $e['by']])]],
+        ];
     }
 
     public function update(Request $request, ProductSerial $serial)

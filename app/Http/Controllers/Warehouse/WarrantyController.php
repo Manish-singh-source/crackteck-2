@@ -27,6 +27,7 @@ class WarrantyController extends Controller
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('serial_number', 'like', "%{$search}%")
+                        ->orWhereHas('unit', fn ($u) => $u->where('manual_serial', 'like', "%{$search}%")->orWhere('auto_generated_serial', 'like', "%{$search}%"))
                         ->orWhere('original_serial_number', 'like', "%{$search}%")
                         ->orWhere('warranty_number', 'like', "%{$search}%")
                         ->orWhere('customer_name', 'like', "%{$search}%")
@@ -93,7 +94,7 @@ class WarrantyController extends Controller
 
     public function show($id)
     {
-        $warranty = Warranty::with(['product', 'customer', 'order', 'claims.scrapItem'])->findOrFail($id);
+        $warranty = Warranty::with(['product', 'customer', 'order', 'invoice.deliveries', 'unit', 'claims.scrapItem'])->findOrFail($id);
         $barcode = $this->serialBarcode($warranty->serial_number);
 
         // In-stock units of the same product that can replace a unit that cannot be repaired
@@ -305,17 +306,15 @@ class WarrantyController extends Controller
             Auth::id()
         );
 
-        return back()->with('success', "Unit {$claim->old_serial_number} moved to Scrap Items and replaced with {$claim->new_serial_number}. Warranty still valid until {$claim->warranty->end_date->format('d M Y')}.");
+        return back()->with('success', "Unit {$claim->old_serial_number} sent for scrap approval and replaced with {$claim->new_serial_number}. Warranty still valid until {$claim->warranty->end_date->format('d M Y')}.");
     }
 
-    /** Repair done: assign the new serial; warranty keeps its original end date. */
+    /** Repair done: the unit keeps its serial number and the warranty its end date. */
     public function completeRepair(Request $request, $claimId)
     {
         $claim = WarrantyClaim::with('warranty')->findOrFail($claimId);
 
         $data = $request->validate([
-            'serial_mode' => 'required|in:manual,auto',
-            'new_serial_number' => 'required_if:serial_mode,manual|nullable|string|max:255',
             'repaired_date' => 'required|date|before_or_equal:today',
             'repair_notes' => 'nullable|string|max:2000',
         ]);
@@ -326,12 +325,11 @@ class WarrantyController extends Controller
 
         $claim = $this->warranties->completeRepair(
             $claim,
-            $data['serial_mode'] === 'manual' ? $data['new_serial_number'] : null,
             $data['repair_notes'] ?? null,
             $data['repaired_date'],
             Auth::id()
         );
 
-        return back()->with('success', "Repair completed. Serial changed from {$claim->old_serial_number} to {$claim->new_serial_number}. Warranty still valid until {$claim->warranty->end_date->format('d M Y')}.");
+        return back()->with('success', "Repair completed. The unit keeps serial number {$claim->old_serial_number}. Warranty still valid until {$claim->warranty->end_date->format('d M Y')}.");
     }
 }

@@ -435,6 +435,23 @@ Route::prefix('v1')->group(function () {
             Route::get('/replacement-requests/{id}', 'show');
         });
 
+        // Warehouse work of engineers and delivery staff: own stock, handover OTP, installations, invoice deliveries
+        Route::controller(\App\Http\Controllers\Api\WarehouseAppController::class)->group(function () {
+            Route::get('/my-stock', 'myStock');
+            Route::get('/stock-handovers', 'handovers');
+            Route::post('/stock-handovers/{id}/confirm', 'confirmHandover')->whereNumber('id');
+            Route::get('/installations', 'installations');
+            Route::get('/installations/{id}', 'installationDetails')->whereNumber('id');
+            Route::post('/installations/{id}/scan', 'scanInstallation')->whereNumber('id');
+            Route::post('/installations/{id}/complete', 'completeInstallation')->whereNumber('id');
+            Route::get('/stock-deliveries', 'deliveries');
+            Route::get('/stock-deliveries/{id}', 'deliveryDetails')->whereNumber('id');
+            Route::post('/stock-deliveries/{id}/scan', 'scanDelivery')->whereNumber('id');
+            Route::post('/stock-deliveries/{id}/dispatch', 'dispatchDelivery')->whereNumber('id');
+            Route::post('/stock-deliveries/{id}/send-otp', 'sendDeliveryOtp')->whereNumber('id');
+            Route::post('/stock-deliveries/{id}/complete', 'completeDelivery')->whereNumber('id');
+        });
+
         // 1. Products List of all the product avialble in warehouse how status is active ( Basic Details )
         // 2. Products Detail Page ( In Details )
         // 3. Request New Product For Stock In Hand ( Product Id, quantity, user_is, role_id )

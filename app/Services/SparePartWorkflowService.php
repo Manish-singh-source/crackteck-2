@@ -20,6 +20,8 @@ use Illuminate\Validation\ValidationException;
  */
 class SparePartWorkflowService
 {
+    public function __construct(private Warehouse\Handovers $handovers) {}
+
     /** Statuses in which the customer can still be quoted / can decide. */
     private const QUOTABLE = ['pending', 'admin_approved', 'warehouse_approved'];
 
@@ -98,8 +100,8 @@ class SparePartWorkflowService
     }
 
     /**
-     * Hand the part out of the warehouse: check approvals and payment, verify the serial
-     * numbers being issued belong to this part and are in stock, then deduct stock.
+     * Hand the part out of the warehouse: check approvals and payment, verify the serial numbers
+     * and set the units aside. The engineer's OTP and the warehouse's confirmation complete it.
      *
      * @param  array<int,string>  $serials
      */
@@ -118,77 +120,15 @@ class SparePartWorkflowService
             throw ValidationException::withMessages(['issue' => 'Payment is pending. Confirm the payment before issuing the part.']);
         }
 
-        $qty = max(1, (int) $part->requested_quantity);
-        $serials = array_values(array_unique(array_filter(array_map('trim', $serials))));
-
-        DB::transaction(function () use ($part, $serials, $qty, $staffId, $warehouseId) {
-            $product = Product::whereKey($part->part_id)->lockForUpdate()->first();
-            if (! $product) {
-                throw ValidationException::withMessages(['issue' => 'The requested part no longer exists in the catalogue.']);
-            }
-            // Units promised to other approved requests or transfers are not free to hand out.
-            if ($warehouseId && ($free = Warehouse\StockFigures::available($product->id, $warehouseId, ['part' => $part->id])) < $qty) {
-                throw ValidationException::withMessages(['issue' => "Not enough free stock of {$product->product_name} in the selected warehouse: {$free} available, {$qty} needed."]);
-            }
-            if ((int) $product->stock_quantity < $qty) {
-                throw ValidationException::withMessages(['issue' => "Not enough stock for {$product->product_name}: {$product->stock_quantity} available, {$qty} needed."]);
-            }
-
-            // Serial number verification: required when the part is tracked by serial.
-            $tracked = $product->isSerialized();
-            $issued = [];
-            if ($tracked) {
-                if (count($serials) !== $qty) {
-                    throw ValidationException::withMessages(['serials' => "Scan or enter exactly {$qty} serial number(s) for {$product->product_name} (got ".count($serials).').']);
-                }
-                foreach ($serials as $sn) {
-                    $serial = ProductSerial::where(fn ($q) => $q->where('auto_generated_serial', $sn)->orWhere('manual_serial', $sn))->lockForUpdate()->first();
-                    if (! $serial) {
-                        throw ValidationException::withMessages(['serials' => "Serial {$sn} was not found in stock."]);
-                    }
-                    if ((int) $serial->product_id !== (int) $product->id) {
-                        throw ValidationException::withMessages(['serials' => "Serial {$sn} belongs to a different product, not {$product->product_name}."]);
-                    }
-                    if ($serial->status !== 'active') {
-                        throw ValidationException::withMessages(['serials' => "Serial {$sn} is not available (status: {$serial->status})."]);
-                    }
-                    if ($warehouseId && $serial->warehouse_id && (int) $serial->warehouse_id !== $warehouseId) {
-                        throw ValidationException::withMessages(['serials' => "Serial {$sn} is in ".($serial->warehouse?->name ?? 'another warehouse').', not in the warehouse issuing the part.']);
-                    }
-                    $issued[] = ['id' => $serial->id, 'serial' => $sn];
-                }
-            }
-
-            // Deduct from the right branch: the chosen warehouse, else the one the issued serials sit in.
-            $warehouseId = $warehouseId ?: BranchStockService::warehouseOfSerials(array_column($issued, 'id'));
-            if ($warehouseId && ! $tracked && BranchStockService::quantity($product->id, $warehouseId) < $qty) {
-                throw ValidationException::withMessages(['issue' => "Not enough stock of {$product->product_name} in the selected warehouse: ".BranchStockService::quantity($product->id, $warehouseId)." available, {$qty} needed."]);
-            }
-
-            $left = (int) $product->stock_quantity - $qty;
-            // update() (not a raw query) so the restock alert and branch-stock hooks on Product fire.
-            BranchStockService::using($warehouseId, fn () => $product->update(['stock_quantity' => $left, 'stock_status' => Product::stockStatusFor($left)]),
-                'Issued to service case for part request #'.$part->id);
-
-            $part->update([
-                'warehouse_id' => $warehouseId,
-                'issued_serials' => $issued ?: null,
-                'issued_at' => now(),
-                'issued_by' => $staffId,
-                // Issuing is the warehouse's approval; the status stays where it is so the
-                // existing "assign to engineer / delivery man" step (needs customer_approved) still follows.
-                'warehouse_approved_at' => $part->warehouse_approved_at ?? now(),
-            ]);
-
-            // From here the units are on the engineer's account until they are used on the case or returned.
-            if ($engineerId = $part->engineer_id ?: ($part->assigned_person_type === 'engineer' ? $part->assigned_person_id : null)) {
-                app(Warehouse\EngineerStockService::class)->hold((int) $engineerId, $product, $qty, ProductSerial::whereIn('id', array_column($issued, 'id'))->get(), [
-                    'warehouse_id' => $warehouseId, 'request_part_id' => $part->id, 'remarks' => 'Spare part request #'.$part->id,
-                ]);
-            } else {
-                ProductSerial::whereIn('id', array_column($issued, 'id'))->update(['status' => 'sold']);
-            }
-        });
+        $personId = (int) ($part->engineer_id ?: $part->assigned_person_id);
+        if (! $personId) {
+            throw ValidationException::withMessages(['issue' => 'Assign an engineer first: the handover is confirmed with the engineer\'s OTP.']);
+        }
+        $product = Product::find($part->part_id) ?? throw ValidationException::withMessages(['issue' => 'The requested part no longer exists in the catalogue.']);
+        $codes = Warehouse\Serials::parse(implode("\n", $serials));
+        $warehouseId = $warehouseId ?: ProductSerial::where('product_id', $product->id)->where('status', 'active')->when($codes, fn ($q) => $q->code($codes[0]))->value('warehouse_id') ?: $product->warehouse_id ?: BranchStockService::defaultWarehouseId();
+        // Stock moves only after the engineer confirmed the OTP and the warehouse confirmed the issue.
+        $this->handovers->prepare($personId, $product, (int) $warehouseId, max(1, (int) $part->requested_quantity), $codes, ['created_by' => $staffId, 'remarks' => 'Spare part request #'.$part->id], $part);
 
         return $part->fresh();
     }

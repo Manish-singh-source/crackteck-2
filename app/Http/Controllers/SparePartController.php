@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Warehouse\PartRequestController;
 use App\Models\ServiceRequestProductRequestPart;
 use App\Models\Staff;
 use App\Services\SparePartWorkflowService;
@@ -40,10 +41,6 @@ class SparePartController extends Controller
 
         if ($request->is('demo/crm/spare-parts-requests')) {
             return view('crm.spare-parts-requests.index', compact('stockRequests'));
-        }
-
-        if ($request->is('demo/warehouse/spare-parts')) {
-            return view('warehouse.spare-parts-requests.index', compact('stockRequests'));
         }
 
         abort(404);
@@ -95,10 +92,6 @@ class SparePartController extends Controller
         if ($request->routeIs('spare-parts-requests.view')) {
             return view('crm.spare-parts-requests.view', compact('stockRequests', 'deliveryMen', 'engineers'));
         }
-
-        if ($request->routeIs('spare-parts.view')) {
-            return view('warehouse.spare-parts-requests.view', compact('stockRequests', 'deliveryMen', 'engineers'));
-        }
     }
 
     public function assignPerson(Request $request, $id)
@@ -145,7 +138,7 @@ class SparePartController extends Controller
             return null;
         }
 
-        $available = (int) $part->product->stock_quantity;
+        $available = \App\Services\Warehouse\StockFigures::free($part->product, ['part' => $part->id]);
         $needed = max(1, (int) $part->requested_quantity);
 
         return $available < $needed
@@ -197,34 +190,12 @@ class SparePartController extends Controller
     {
         $request->validate([
             'warehouse_status' => 'required|in:warehouse_approved,warehouse_rejected',
-        ]);
+            'rejection_reason' => 'nullable|string|max:500|required_if:warehouse_status,warehouse_rejected',
+        ], ['rejection_reason.required_if' => 'Give a reason for rejecting the request.']);
+        $approve = $request->warehouse_status === 'warehouse_approved';
 
-        $sparePartRequest = ServiceRequestProductRequestPart::with('product')->findOrFail($id);
-
-        if ($sparePartRequest->issued_at || in_array($sparePartRequest->status, ['admin_rejected', 'customer_rejected', 'picked', 'in_transit', 'delivered', 'used'], true)) {
-            return redirect()->route('spare-parts-requests.view', $id)->with('error', 'The warehouse decision can no longer be changed (status: '.str_replace('_', ' ', $sparePartRequest->status).').');
-        }
-
-        if ($request->warehouse_status === 'warehouse_approved' && ($shortage = $this->stockShortage($sparePartRequest))) {
-            return redirect()->route('spare-parts-requests.view', $id)->with('error', $shortage);
-        }
-
-        if ($request->warehouse_status === 'warehouse_approved') {
-            $data = [
-                'status' => 'warehouse_approved',
-                'warehouse_approved_at' => now(),
-            ];
-        } else {
-            $data = [
-                'status' => 'warehouse_rejected',
-                'warehouse_rejected_at' => now(),
-            ];
-        }
-
-        $sparePartRequest->update($data);
-
-        return redirect()->route('spare-parts-requests.view', $id)
-            ->with('success', 'Request '.str_replace('_', ' ', $request->warehouse_status).' successfully.');
+        return $this->workflow($id, fn () => PartRequestController::settle(ServiceRequestProductRequestPart::findOrFail($id), $approve, null, $request->input('rejection_reason')),
+            $approve ? 'Approved by the warehouse, pending issue.' : 'Rejected by the warehouse.');
     }
 
     /**
@@ -295,7 +266,7 @@ class SparePartController extends Controller
         $serials = preg_split('/[\s,]+/', (string) ($data['serials'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
 
         return $this->workflow($id, fn (SparePartWorkflowService $s) => $s->issue($part, $serials, auth('staff_web')->id(), isset($data['warehouse_id']) ? (int) $data['warehouse_id'] : null),
-            'Part issued from the warehouse. Serials verified and stock deducted.');
+            'Units checked and set aside. The engineer has received an OTP; confirm the handover to complete the issue.');
     }
 
     private function workflow($id, callable $action, string $message)

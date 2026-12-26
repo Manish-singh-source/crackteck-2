@@ -22,6 +22,8 @@ use App\Models\VendorPurchaseOrder;
 use App\Models\WithdrawalRequest;
 use App\Services\CustomerPaymentService;
 use App\Services\SparePartWorkflowService;
+use App\Services\Warehouse\InvoiceStock;
+use App\Services\Warehouse\Serials;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -63,11 +65,11 @@ class AccountsEntry
      * @param  array{amount:float,mode:string,paid_on:string,reference:?string,employee_id:?int,remarks:?string}  $d
      * @return string key of the new receipt
      */
-    public function receive(array $sale, array $d): string
+    public function receive(array $sale, array $d, bool $anyBranch = false): string
     {
-        return DB::transaction(function () use ($sale, $d) {
+        return DB::transaction(function () use ($sale, $d, $anyBranch) {
             DB::table(self::SALE_TABLES[$sale['type']])->where('id', $sale['id'])->lockForUpdate()->first();
-            $sale = app(AccountsLedger::class)->invoices()->get($sale['key']) ?? abort(404);
+            $sale = ($anyBranch ? app(AccountsLedger::class)->invoice($sale['key']) : app(AccountsLedger::class)->invoices()->get($sale['key'])) ?? abort(404);
             $amount = round((float) $d['amount'], 2);
             if ($sale['state'] !== 'open') {
                 $this->fail('amount', 'Payment cannot be recorded: this invoice is '.strtolower($sale['status_label']).'.');
@@ -245,7 +247,7 @@ class AccountsEntry
             $discount = round((float) ($i['discount'] ?? 0), 2);
             $tax = round(($gross - $discount) * (float) ($i['tax_rate'] ?? 0) / 100, 2);
 
-            return ['product_id' => ($i['product_id'] ?? null) ?: null, 'description' => $i['description'], 'quantity' => $i['quantity'], 'unit' => $i['unit'] ?? null, 'serials' => $i['serials'] ?? null, 'unit_price' => round((float) $i['unit_price'], 2),
+            return ['product_id' => ($i['product_id'] ?? null) ?: null, 'description' => $i['description'], 'quantity' => $i['quantity'], 'unit' => $i['unit'] ?? null, 'serials' => $i['serials'] ?? null, 'warehouse_id' => ($i['warehouse_id'] ?? null) ?: null, 'unit_price' => round((float) $i['unit_price'], 2),
                 'discount' => $discount, 'tax_rate' => (float) ($i['tax_rate'] ?? 0), 'tax' => $tax, 'gross' => $gross, 'total' => round($gross - $discount + $tax, 2)];
         }, array_values($items));
         foreach ($rows as $n => $r) {
@@ -258,7 +260,7 @@ class AccountsEntry
         return ['rows' => $rows, 'subtotal' => $sum('gross'), 'discount' => $sum('discount'), 'tax' => $sum('tax'), 'total' => $sum('total')];
     }
 
-    /** Create a CRM invoice, or finish a saved draft. Stock leaves only when the invoice is generated. */
+    /** Create a CRM invoice, or finish a saved draft. Generating it reserves the exact units; stock leaves when they are dispatched. */
     public function saveInvoice(array $d, ?int $draftId, ?int $branchId, bool $draft): Invoice
     {
         return DB::transaction(function () use ($d, $draftId, $branchId, $draft) {
@@ -276,13 +278,15 @@ class AccountsEntry
             }
 
             $invoice->items()->delete();
+            $codes = [];
             foreach ($sum['rows'] as $r) {
-                $serials = $this->serials($r, ! $draft);
-                $invoice->items()->create(['serial_ids' => $serials ? json_encode($serials) : null, 'product_id' => $r['product_id'], 'item_description' => $r['description'], 'quantity' => $r['quantity'], 'returned_quantity' => 0, 'unit' => $r['unit'], 'unit_price' => $r['unit_price'],
+                $serials = $draft ? $this->serials($r) : [];
+                $item = $invoice->items()->create(['serial_ids' => $serials ? json_encode($serials) : null, 'warehouse_id' => $r['product_id'] ? $r['warehouse_id'] : null, 'product_id' => $r['product_id'], 'item_description' => $r['description'], 'quantity' => $r['quantity'], 'returned_quantity' => 0, 'unit' => $r['unit'], 'unit_price' => $r['unit_price'],
                     'discount_amount' => $r['discount'], 'tax_rate' => $r['tax_rate'], 'tax_amount' => $r['tax'], 'line_total' => $r['gross']]);
-                if (! $draft && $r['product_id']) {
-                    $this->moveStock((int) $r['product_id'], -(int) $r['quantity'], 'sale', $invoice, 'CRM invoice generated');
-                }
+                $codes[$item->id] = Serials::parse($r['serials']);
+            }
+            if (! $draft) {
+                app(InvoiceStock::class)->reserve($invoice, $codes);
             }
 
             $old = AccountRecord::for('manual', $invoice->id);
@@ -300,8 +304,8 @@ class AccountsEntry
         });
     }
 
-    /** @return int[] ids of the serial numbers typed for a row; they are marked sold when the invoice is generated */
-    private function serials(array $r, bool $issue): array
+    /** @return int[] ids of the serial numbers typed on a draft row; they are reserved when the invoice is generated */
+    private function serials(array $r): array
     {
         $typed = collect(preg_split('/[,\s]+/', (string) $r['serials'], -1, PREG_SPLIT_NO_EMPTY))->unique()->values();
         if ($typed->isEmpty()) {
@@ -317,9 +321,6 @@ class AccountsEntry
                 $this->fail('items', "Serial number {$number} of {$r['description']} is not in stock.");
             }
             $ids[] = $serial->id;
-            if ($issue) {
-                $serial->update(['status' => 'sold']);
-            }
         }
 
         return $ids;
@@ -351,11 +352,15 @@ class AccountsEntry
             if ($sale['type'] === 'manual') {
                 $invoice = Invoice::with('items')->findOrFail($sale['id']);
                 if ($sale['state'] === 'open') {
+                    app(InvoiceStock::class)->release($invoice);
+                }
+                // Invoices from before deliveries were tracked took their stock when they were made.
+                if ($sale['state'] === 'open' && $invoice->fulfilment === 'legacy') {
                     foreach ($invoice->items->whereNotNull('product_id') as $item) {
                         if (($back = (int) $item->quantity - (int) $item->returned_quantity) > 0) {
                             $this->moveStock((int) $item->product_id, $back, 'sales_return', $invoice, 'CRM invoice cancelled');
                         }
-                        ProductSerial::whereIn('id', json_decode($item->serial_ids ?? '[]', true))->where('status', 'sold')->update(['status' => 'active']);
+                        ProductSerial::whereIn('id', json_decode($item->serial_ids ?? '[]', true))->where('status', 'sold')->get()->each(fn ($s) => $s->update(['status' => 'active']));
                     }
                 }
                 $invoice->update(['status' => 'cancelled']);
@@ -395,6 +400,11 @@ class AccountsEntry
                 'vendor_id' => $d['vendor_id'], 'invoice_number' => $d['invoice_number'], 'po_number' => $d['po_number'] ?? null, 'purchase_date' => $d['purchase_date'], 'po_amount_due_date' => $d['due_date'],
                 'po_amount' => $sum['total'], 'po_amount_pending' => $sum['total'], 'taxable_amount' => round($sum['subtotal'] - $sum['discount'], 2), 'tax_amount' => $sum['tax'], 'vendor_gstin' => $d['gstin'] ?? null, 'po_status' => 'pending',
             ]);
+            foreach (['purchase_order_id', 'warehouse_id'] as $link) {
+                if (array_key_exists($link, $d)) {
+                    $bill->$link = $d[$link] ?: null;
+                }
+            }
             if (! empty($d['file'])) {
                 $bill->invoice_pdf = $d['file'];
             }

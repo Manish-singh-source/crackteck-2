@@ -24,7 +24,15 @@ class ScrapItem extends Model
         'photos',
         'scrapped_by',
         'scrapped_at',
+        'scrap_type',
+        'approved_by',
+        'loss_value',
     ];
+
+    public function approver()
+    {
+        return $this->belongsTo(Staff::class, 'approved_by');
+    }
 
     protected $casts = [
         'photos' => 'array',
@@ -50,6 +58,6 @@ class ScrapItem extends Model
     public function getDisplaySerialAttribute(): ?string
     {
         return $this->serial_number
-            ?: ($this->productSerial ? ($this->productSerial->manual_serial ?: $this->productSerial->auto_generated_serial) : null);
+            ?: ($this->productSerial ? $this->productSerial->final_serial : null);
     }
 }

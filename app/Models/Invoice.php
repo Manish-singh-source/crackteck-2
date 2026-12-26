@@ -32,7 +32,16 @@ class Invoice extends Model
         'sent_at',
         'viewed_at',
         'paid_at',
+        'fulfilment',
     ];
+
+    /** What happened to the goods. 'legacy' = stock was taken when the invoice was made (before deliveries were tracked). */
+    public const FULFILMENT = ['reserved' => ['Serials reserved, to dispatch', 'warning'], 'dispatched' => ['Out for delivery', 'primary'], 'delivered' => ['Delivered', 'success'], 'legacy' => ['Delivered', 'secondary']];
+
+    public function deliveries()
+    {
+        return $this->hasMany(StockDelivery::class);
+    }
 
     public function order()
     {

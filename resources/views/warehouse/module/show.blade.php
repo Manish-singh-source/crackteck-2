@@ -14,10 +14,15 @@
     @isset($notice)<div class="alert alert-info">{{ $notice }}</div>@endisset
     <div class="row">
         <div class="{{ empty($forms) ? 'col-12' : 'col-lg-8' }}">
-            <div class="card"><div class="card-body"><div class="row g-3">
-                @foreach ($facts as $label => $value)@continue($value === null || $value === '')<div class="col-6 col-md-4"><div class="text-muted small">{{ $label }}</div><div class="fw-semibold text-break">{{ $value }}</div></div>@endforeach
+            @foreach ($sections ?? [] as $name => $list)
+                <div class="card"><div class="card-body"><h6 class="fw-semibold">{{ $name }}</h6><div class="row g-3">
+                    @foreach ($list as $label => $value)@continue($value === null || $value === '')<div class="col-6 col-md-4"><div class="text-muted small">{{ $label }}</div><div class="fw-semibold text-break">{{ $value }}</div></div>@endforeach
+                </div></div></div>
+            @endforeach
+            @if (! empty($facts) || ! empty($files))<div class="card"><div class="card-body"><div class="row g-3">
+                @foreach ($facts ?? [] as $label => $value)@continue($value === null || $value === '')<div class="col-6 col-md-4"><div class="text-muted small">{{ $label }}</div><div class="fw-semibold text-break">{{ $value }}</div></div>@endforeach
                 @foreach ($files ?? [] as $f)<div class="col-6 col-md-4"><div class="text-muted small">{{ $f[0] }}</div><a href="{{ $f[1] }}" target="_blank" rel="noopener">Open file</a></div>@endforeach
-            </div></div></div>
+            </div></div></div>@endif
             @foreach ($tables ?? [] as [$title, $heads, $rows])
                 <div class="card"><div class="card-body"><h6 class="fw-semibold">{{ $title }}</h6><div class="table-responsive">
                     <table class="table table-sm align-middle mb-0"><thead><tr>@foreach ($heads as $h)<th>{{ $h }}</th>@endforeach</tr></thead><tbody>

@@ -160,8 +160,10 @@ class OrderController extends Controller
             if (! $product->warehouseProduct) {
                 return response()->json(['message' => 'Product not found'], 404);
             }
-            if ($quantity < 1 || (int) $product->warehouseProduct->stock_quantity < $quantity) {
-                return response()->json(['success' => false, 'message' => 'Only '.(int) $product->warehouseProduct->stock_quantity.' unit(s) in stock.'], 422);
+            // Units reserved for an invoice, transfer or engineer cannot be sold here.
+            $free = \App\Services\Warehouse\StockFigures::free($product->warehouseProduct);
+            if ($quantity < 1 || $free < $quantity) {
+                return response()->json(['success' => false, 'message' => 'Only '.$free.' unit(s) in stock.'], 422);
             }
             $price = $product->warehouseProduct->final_price;
             $total = $quantity * $price;

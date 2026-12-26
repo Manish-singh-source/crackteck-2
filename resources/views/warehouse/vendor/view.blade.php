@@ -64,6 +64,7 @@
                                     <span class="fw-semibold text-break">Status :</span>
                                     <span>{{ ucfirst($vendor->status ?? 'N/A') }}</span>
                                 </li>
+                                @if ($vendor->remarks)<li class="list-group-item"><span class="fw-semibold">Remarks :</span> {{ $vendor->remarks }}</li>@endif
                             </ul>
                         </div>
                     </div>

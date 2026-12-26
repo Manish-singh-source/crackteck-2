@@ -34,150 +34,8 @@ use Tests\TestCase;
  *
  *   WAREHOUSE_TEST_DB=crackteck_wh_test php artisan test tests/Feature/WarehouseModuleTest.php
  */
-class WarehouseModuleTest extends TestCase
+class WarehouseModuleTest extends WarehouseTestCase
 {
-    use DatabaseTransactions;
-
-    private Staff $admin;
-
-    private Staff $other;
-
-    private Staff $engineer;
-
-    private Vendor $vendor;
-
-    private int $wh;
-
-    private int $wh2;
-
-    private int $n = 0;
-
-    public function createApplication()
-    {
-        $app = parent::createApplication();
-        if ($db = getenv('WAREHOUSE_TEST_DB')) {
-            $app['config']->set(['database.default' => 'mysql', 'database.connections.mysql.database' => $db]);
-        }
-
-        return $app;
-    }
-
-    protected function setUp(): void
-    {
-        if (! getenv('WAREHOUSE_TEST_DB')) {
-            $this->markTestSkipped('Set WAREHOUSE_TEST_DB to a migrated copy of the MySQL database.');
-        }
-        parent::setUp();
-        Storage::fake('public');
-        \Illuminate\Support\Facades\Bus::fake([\App\Jobs\SendFcmNotification::class]); // no push messages from tests
-        $this->seed(PermissionSeeder::class);
-        $this->admin = $this->staff('Asha')->assignRole('Admin');
-        $this->other = $this->staff('Bina')->assignRole('Admin');
-        $this->engineer = $this->staff('Eng', 'engineer');
-        $this->vendor = Vendor::create(['vendor_code' => 'VT-1', 'company_name' => 'Test Vendor', 'first_name' => 'V', 'last_name' => 'T', 'phone' => '9000000001', 'email' => 'vt@example.test', 'address1' => 'x', 'city' => 'x', 'state' => 'x', 'country' => 'x', 'pincode' => '400001', 'pan_no' => 'ABCDE1234F', 'gst_no' => '27ABCDE1234F1Z5', 'status' => 'active']);
-        [$this->wh, $this->wh2] = Warehouse::where('status', 'active')->whereNotNull('branch_id')->orderBy('id')->limit(2)->pluck('id')->all();
-        $this->be($this->admin, 'staff_web');
-    }
-
-    protected function tearDown(): void
-    {
-        // Every new serial number writes a label image, which the database rollback does not remove.
-        array_map('unlink', glob(public_path('uploads/products/barcodes/barcode_PRO-TST-SKU-*')) ?: []);
-        parent::tearDown();
-    }
-
-    /** A server error must fail the test with its message, not look like a redirect without errors. */
-    public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)
-    {
-        $r = parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
-        if ($r->getStatusCode() >= 500) {
-            $this->fail("{$method} {$uri}: ".$r->exception?->getMessage().' at '.$r->exception?->getFile().':'.$r->exception?->getLine());
-        }
-
-        return $r;
-    }
-
-    /** The page library turns success and error messages into toasts. */
-    private function assertToast(string $type, \Illuminate\Testing\TestResponse $response): void
-    {
-        $response->assertRedirect();
-        $last = collect(session('flasher::envelopes'))->last();
-        $this->assertSame($type, $last?->getType(), (string) $last?->getMessage());
-    }
-
-    private function staff(string $name, string $role = 'staff'): Staff
-    {
-        $n = ++$this->n;
-
-        return Staff::forceCreate(['staff_code' => "TST-{$n}", 'staff_role' => $role, 'first_name' => $name, 'last_name' => 'Test', 'email' => "tst{$n}@example.test", 'phone' => "80000000{$n}", 'status' => 'active']);
-    }
-
-    private function product(string $type = 'serialized', array $extra = []): Product
-    {
-        $like = Product::first();
-
-        return Product::create($extra + ['brand_id' => $like->brand_id, 'parent_category_id' => $like->parent_category_id, 'warehouse_id' => $this->wh, 'product_name' => 'Test '.$type.' '.(++$this->n), 'hsn_code' => '8471', 'sku' => 'TST-SKU-'.$this->n, 'model_no' => 'M1', 'unit' => 'Piece', 'product_type' => $type,
-            'brand_warranty' => '1 year', 'weight' => '1kg', 'cod' => 'no', 'installation' => 'no', 'cost_price' => 100, 'selling_price' => 150, 'tax' => 18, 'final_price' => 150, 'stock_quantity' => 0, 'stock_status' => 'out_of_stock', 'status' => 'active']);
-    }
-
-    private function order(array $lines): PurchaseOrder
-    {
-        $this->post(route('purchases.orders.store'), ['vendor_id' => $this->vendor->id, 'po_date' => today()->toDateString(), 'warehouse_id' => $this->wh, 'save_as' => 'submit', 'items' => array_map(fn ($l) => ['product_id' => $l[0]->id, 'quantity' => $l[1], 'rate' => 100, 'gst_rate' => 18], $lines)])->assertSessionHasNoErrors();
-
-        return PurchaseOrder::latest('id')->first();
-    }
-
-    private function receive(array $source, Product $p, int $accepted, array $codes = [], int $damaged = 0, string $as = 'submit', array $extra = [])
-    {
-        return $this->post(route('grn.store'), $source + ['warehouse_id' => $this->wh, 'received_date' => today()->toDateString(), 'save_as' => $as, 'items' => [['product_id' => $p->id, 'received_quantity' => $accepted + $damaged, 'quantity' => $accepted, 'damaged_quantity' => $damaged, 'serials' => implode("\n", $codes)] + $extra]]);
-    }
-
-    /** Product with $qty units in the first warehouse, serials {sku}-1..n. */
-    private function stocked(int $qty, string $type = 'serialized', array $extra = []): Product
-    {
-        $p = $this->product($type, $extra);
-        $o = $this->order([[$p, $qty]]);
-        $this->receive(['po' => $o->id], $p, $qty, $type === 'serialized' ? array_map(fn ($i) => $p->sku.'-'.$i, range(1, $qty)) : [])->assertSessionHasNoErrors();
-        $this->check($p, $qty);
-
-        return $p->refresh();
-    }
-
-    private function at(Product $p, int $wh): int
-    {
-        return (int) DB::table('warehouse_stocks')->where(['product_id' => $p->id, 'warehouse_id' => $wh])->value('quantity');
-    }
-
-    /** Company total, warehouse rows, movements and serial numbers must all agree. */
-    private function check(Product $p, int $total): void
-    {
-        $p->refresh();
-        $transit = (int) DB::table('stock_transfer_items as i')->join('stock_transfers as t', 't.id', '=', 'i.stock_transfer_id')->whereIn('t.status', ['dispatched', 'partial'])->whereNotNull('t.from_warehouse_id')->whereNotNull('t.to_warehouse_id')->where('i.product_id', $p->id)->sum(DB::raw('i.quantity - i.received_quantity - i.damaged_quantity - i.missing_quantity'));
-        $rows = DB::table('warehouse_stocks')->where('product_id', $p->id)->pluck('quantity', 'warehouse_id');
-        $this->assertSame($total, (int) $p->stock_quantity, 'company total');
-        $this->assertSame($total, (int) $rows->sum() + $transit, 'warehouses + in transit');
-        $this->assertSame(Product::stockStatusFor($total, $p->alertLevel()), $p->stock_status);
-        foreach ($rows as $wh => $q) {
-            $this->assertGreaterThanOrEqual(0, $q);
-            $this->assertSame((int) $q, (int) DB::table('stock_movements')->where(['product_id' => $p->id, 'warehouse_id' => $wh])->selectRaw('SUM(CAST(stock_after AS SIGNED) - CAST(stock_before AS SIGNED)) q')->value('q'), 'movements of warehouse '.$wh);
-            if ($p->isSerialized()) {
-                $this->assertSame((int) $q, ProductSerial::where(['product_id' => $p->id, 'warehouse_id' => $wh, 'status' => 'active'])->count(), 'serials in warehouse '.$wh);
-            }
-        }
-    }
-
-    private function serial(string $code): ProductSerial
-    {
-        return ProductSerial::code($code)->firstOrFail();
-    }
-
-    private function serviceRequest(): ServiceRequest
-    {
-        $c = Customer::forceCreate(['customer_code' => 'CT-'.(++$this->n), 'first_name' => 'Cust', 'email' => "c{$this->n}@example.test"]);
-
-        return ServiceRequest::forceCreate(['request_id' => 'SR-T'.$this->n, 'customer_id' => $c->id, 'request_date' => today(), 'request_source' => 'system', 'status' => 'active']);
-    }
-
     public function test_adding_or_editing_a_product_never_changes_stock(): void
     {
         $like = Product::first();
@@ -204,7 +62,7 @@ class WarehouseModuleTest extends TestCase
     {
         $p = $this->product();
         $loose = $this->product('non_serialized');
-        $this->post(route('purchases.orders.store'), ['vendor_id' => $this->vendor->id, 'po_date' => today()->toDateString(), 'save_as' => 'draft', 'items' => [['product_id' => $p->id, 'quantity' => 5, 'rate' => 100, 'gst_rate' => 18], ['product_id' => $loose->id, 'quantity' => 10, 'rate' => 7.5, 'gst_rate' => 0]]])->assertSessionHasNoErrors();
+        $this->post(route('purchases.orders.store'), ['vendor_id' => $this->vendor->id, 'po_date' => today()->toDateString(), 'warehouse_id' => $this->wh, 'save_as' => 'draft', 'items' => [['product_id' => $p->id, 'quantity' => 5, 'rate' => 100, 'gst_rate' => 18], ['product_id' => $loose->id, 'quantity' => 10, 'rate' => 7.5, 'gst_rate' => 0]]])->assertSessionHasNoErrors();
         $o = PurchaseOrder::latest('id')->first();
         $this->assertSame(['draft', 665.0], [$o->status, (float) $o->total_amount]);
         $this->receive(['po' => $o->id], $p, 1, ['X1'])->assertSessionHasErrors();
@@ -242,11 +100,11 @@ class WarehouseModuleTest extends TestCase
     public function test_direct_purchase_is_a_bill_and_changes_stock_only_through_the_grn(): void
     {
         $p = $this->product('non_serialized');
-        $this->post(route('purchases.direct.store'), ['vendor_id' => $this->vendor->id, 'invoice_number' => 'INV-T1', 'purchase_date' => today()->toDateString(), 'items' => [['product_id' => $p->id, 'quantity' => 4, 'rate' => 50, 'gst_rate' => 18]]])->assertSessionHasNoErrors();
+        $this->post(route('purchases.direct.store'), ['vendor_id' => $this->vendor->id, 'warehouse_id' => $this->wh, 'invoice_number' => 'INV-T1', 'purchase_date' => today()->toDateString(), 'items' => [['product_id' => $p->id, 'quantity' => 4, 'rate' => 50, 'gst_rate' => 18]]])->assertSessionHasNoErrors();
         $bill = VendorPurchaseOrder::where('invoice_number', 'INV-T1')->sole();
         $this->assertSame([236.0, 'pending'], [(float) $bill->po_amount, $bill->po_status]);
         $this->check($p, 0);
-        $this->post(route('purchases.direct.store'), ['vendor_id' => $this->vendor->id, 'invoice_number' => 'INV-T1', 'purchase_date' => today()->toDateString(), 'items' => [['product_id' => $p->id, 'quantity' => 4, 'rate' => 50]]])->assertSessionHasErrors('invoice_number');
+        $this->post(route('purchases.direct.store'), ['vendor_id' => $this->vendor->id, 'warehouse_id' => $this->wh, 'invoice_number' => 'INV-T1', 'purchase_date' => today()->toDateString(), 'items' => [['product_id' => $p->id, 'quantity' => 4, 'rate' => 50]]])->assertSessionHasErrors('invoice_number');
         foreach (['purchases.direct.edit', 'purchases.direct.show', 'purchases.direct.print'] as $r) {
             $this->get(route($r, $bill->id))->assertOk();
         }
@@ -278,26 +136,14 @@ class WarehouseModuleTest extends TestCase
         $this->check($p, 5);
     }
 
-    private function transfer(string $from, string $to, Product $p, int $qty): StockTransfer
-    {
-        $this->post(route('stock-transfers.store'), ['from' => $from, 'to' => $to, 'transfer_date' => today()->toDateString(), 'lines' => [['product_id' => $p->id, 'quantity' => $qty]]])->assertSessionHasNoErrors();
-        $t = StockTransfer::latest('id')->first();
-        $this->post(route('stock-transfers.approve', $t->id), ['decision' => 'approve'])->assertSessionHasErrors();
-        $this->be($this->other, 'staff_web');
-        $this->post(route('stock-transfers.approve', $t->id), ['decision' => 'approve'])->assertSessionHasNoErrors();
-        $this->be($this->admin, 'staff_web');
-
-        return $t->refresh();
-    }
-
     public function test_transfer_with_partial_damaged_and_missing_units(): void
     {
         $p = $this->stocked(6);
         $s = fn (int $i) => $p->sku.'-'.$i;
-        $t = $this->transfer("w:{$this->wh}", "w:{$this->wh2}", $p, 5);
+        $t = $this->transfer("w:{$this->wh}", "w:{$this->wh2}", $p, 5, array_map($s, range(1, 5)));
         // Approved stock is reserved: it is still on the shelf but not available.
         $this->assertSame([6, 1], [$this->at($p, $this->wh), StockFigures::available($p->id, $this->wh)]);
-        $this->post(route('stock-transfers.store'), ['from' => "w:{$this->wh}", 'to' => "w:{$this->wh2}", 'transfer_date' => today()->toDateString(), 'lines' => [['product_id' => $p->id, 'quantity' => 2]]])->assertSessionHasErrors();
+        $this->post(route('stock-transfers.store'), ['reason' => 'Restock', 'from' => "w:{$this->wh}", 'to' => "w:{$this->wh2}", 'transfer_date' => today()->toDateString(), 'lines' => [['product_id' => $p->id, 'quantity' => 2]]])->assertSessionHasErrors();
         $this->post(route('damaged-stock.store'), ['product_id' => $p->id, 'warehouse_id' => $this->wh, 'quantity' => 2, 'serials' => $s(5).' '.$s(6), 'damage_date' => today()->toDateString(), 'reason' => 'x'])->assertSessionHasErrors();
 
         $item = $t->items()->first();
@@ -324,17 +170,18 @@ class WarehouseModuleTest extends TestCase
     public function test_transfer_to_and_from_an_engineer(): void
     {
         $p = $this->stocked(3);
-        $t = $this->transfer("w:{$this->wh}", "e:{$this->engineer->id}", $p, 2);
+        $t = $this->transfer("w:{$this->wh}", "e:{$this->engineer->id}", $p, 2, ["{$p->sku}-1", "{$p->sku}-2"]);
         $item = $t->items()->first();
         $this->post(route('stock-transfers.dispatch', $t->id), ['serials' => [$item->id => "{$p->sku}-1 {$p->sku}-2"]])->assertSessionHasNoErrors();
         $this->check($p, 1);
-        $this->post(route('stock-transfers.receive', $t->id), ['items' => [$item->id => ['received' => 2]]])->assertSessionHasNoErrors();
+        $this->post(route('stock-transfers.receive', $t->id), ['items' => [$item->id => ['received' => 2]]])->assertSessionHasErrors();
+        $this->post(route('stock-transfers.receive', $t->id), ['items' => [$item->id => ['received' => 2, 'serials' => "{$p->sku}-1 {$p->sku}-2"]]])->assertSessionHasNoErrors();
         $this->assertSame(2, EngineerStock::where('engineer_id', $this->engineer->id)->sole()->held());
 
         $back = $this->transfer("e:{$this->engineer->id}", "w:{$this->wh2}", $p, 1);
         $item = $back->items()->first();
         $this->post(route('stock-transfers.dispatch', $back->id), ['serials' => [$item->id => "{$p->sku}-2"]])->assertSessionHasNoErrors();
-        $this->post(route('stock-transfers.receive', $back->id), ['items' => [$item->id => ['received' => 1]]])->assertSessionHasNoErrors();
+        $this->post(route('stock-transfers.receive', $back->id), ['items' => [$item->id => ['received' => 1, 'serials' => "{$p->sku}-2"]]])->assertSessionHasNoErrors();
         $this->check($p, 2);
         $this->assertSame([1, 1], [$this->at($p, $this->wh2), EngineerStock::where('engineer_id', $this->engineer->id)->sole()->held()]);
         $this->get(route('stock-transfers.create'))->assertOk();
@@ -347,6 +194,10 @@ class WarehouseModuleTest extends TestCase
         $issue = ['engineer_id' => $this->engineer->id, 'product_id' => $p->id, 'warehouse_id' => $this->wh, 'quantity' => 4, 'issue_date' => today()->toDateString()];
         $this->post(route('engineer-stock.store'), $issue)->assertSessionHasErrors();
         $this->post(route('engineer-stock.store'), ['serials' => implode(' ', array_map($s, range(1, 4)))] + $issue)->assertSessionHasNoErrors();
+        // Set aside: still in the warehouse, but reserved until the engineer confirms the OTP.
+        $this->check($p, 5);
+        $this->assertSame([1, 'reserved'], [StockFigures::available($p->id, $this->wh), $this->serial($s(1))->status]);
+        $this->handOver();
         $this->check($p, 1);
         $stock = EngineerStock::latest('id')->first();
         $sr = $this->serviceRequest();
@@ -358,7 +209,7 @@ class WarehouseModuleTest extends TestCase
         $this->check($p, 1); // not before the warehouse verified it
         $this->post(route('engineer-stock.return', $stock->id), ['warehouse_id' => $this->wh, 'quantity' => 2, 'serials' => $s(3).' '.$s(4)])->assertSessionHasErrors();
         $log = EngineerStockLog::where('type', 'return')->latest('id')->first();
-        $this->get(route('engineer-stock.verify-form', $log->id))->assertOk()->assertSee($s(2));
+        $this->get(route('engineer-stock.verify-form', $log->id))->assertOk()->assertSee($this->serial($s(2))->final_serial);
         $this->post(route('engineer-stock.verify', $log->id), ['decision' => 'accept', 'damaged' => 1, 'damaged_serials' => $s(3), 'note' => 'Burnt'])->assertSessionHasNoErrors();
         $this->check($p, 2);
         $stock->refresh();
@@ -366,7 +217,7 @@ class WarehouseModuleTest extends TestCase
         $this->assertSame(['active', 'damaged', 'with_engineer'], [$this->serial($s(2))->status, $this->serial($s(3))->status, $this->serial($s(4))->status]);
         $this->post(route('engineer-stock.verify', $log->id), ['decision' => 'accept', 'damaged' => 0])->assertSessionHasErrors();
         $this->get(route('engineer-stock.show', $stock->id))->assertOk()->assertSee($sr->request_id);
-        $this->get(route('serials.show', $this->serial($s(1))->id))->assertOk()->assertSee('Consumed');
+        $this->get(route('serials.show', $this->serial($s(1))->id))->assertOk()->assertSee('Used on service');
     }
 
     public function test_engineer_stock_request_is_listed_issued_and_declined(): void
@@ -379,6 +230,8 @@ class WarehouseModuleTest extends TestCase
         $d = ['request' => $r->id, 'engineer_id' => $this->engineer->id, 'product_id' => $p->id, 'warehouse_id' => $this->wh, 'issue_date' => today()->toDateString()];
         $this->post(route('engineer-stock.store'), ['quantity' => 4] + $d)->assertSessionHasErrors();
         $this->post(route('engineer-stock.store'), ['quantity' => 3] + $d)->assertSessionHasNoErrors();
+        $this->check($p, 5);
+        $this->handOver();
         $this->check($p, 2);
         $this->assertNotNull($r->refresh()->issued_at);
         $this->post(route('engineer-stock.store'), ['quantity' => 1] + $d)->assertNotFound();
@@ -390,14 +243,14 @@ class WarehouseModuleTest extends TestCase
         $this->assertSame('warehouse_rejected', $r2->refresh()->status);
     }
 
-    public function test_damage_repair_scrap_approval_and_restore(): void
+    public function test_damage_repair_scrap_approval_and_no_way_back(): void
     {
         $p = $this->stocked(4);
         $s = fn (int $i) => $p->sku.'-'.$i;
         $this->post(route('damaged-stock.store'), ['product_id' => $p->id, 'warehouse_id' => $this->wh, 'quantity' => 2, 'serials' => $s(1).' '.$s(2), 'damage_date' => today()->toDateString(), 'reason' => 'Water'])->assertSessionHasNoErrors();
         $this->check($p, 2);
         [$a, $b] = DamagedStock::where('product_id', $p->id)->orderBy('id')->get()->all();
-        $move = fn (DamagedStock $d, string $to) => $this->post(route('damaged-stock.move', $d->id), ['to' => $to, 'note' => 'n']);
+        $move = fn (DamagedStock $d, string $to) => $this->post(route('damaged-stock.move', $d->id), ['to' => $to, 'note' => 'n', 'scrap_type' => 'not_repairable']);
         $move($a, 'scrapped')->assertSessionHasErrors();
         $move($a, 'repair')->assertSessionHasNoErrors();
         $move($a, 'restored')->assertSessionHasNoErrors();
@@ -409,11 +262,13 @@ class WarehouseModuleTest extends TestCase
         $this->check($p, 3);
         $scrap = ScrapItem::where('product_id', $p->id)->sole();
         $this->assertSame('scrap', $this->serial($s(2))->status);
-        $this->assertToast('success', $this->post(route('scrap-items.remove-from-scrap', $scrap->id)));
-        $this->check($p, 4);
+        $this->assertSame([100.0, $this->other->id], [(float) $scrap->loss_value, $scrap->approved_by]);
+        // Scrap is final.
+        $this->assertFalse(Route::has('scrap-items.remove-from-scrap'));
+        $move($b, 'restored')->assertSessionHasErrors();
         // Scrap from the product page also waits for approval.
         $this->postJson(route('scrap-items.add-to-scrap'), ['serial_ids' => $s(3), 'reason' => 'Dead'])->assertOk()->assertJson(['success' => true]);
-        $this->check($p, 3);
+        $this->check($p, 2);
         $this->assertSame('scrap_requested', DamagedStock::where('product_id', $p->id)->latest('id')->value('status'));
         $this->postJson(route('scrap-items.add-to-scrap'), ['serial_ids' => $s(3), 'reason' => 'Dead'])->assertStatus(400);
     }
@@ -432,18 +287,22 @@ class WarehouseModuleTest extends TestCase
         $this->post(route('serials.store'), $d)->assertSessionHasNoErrors();
         $this->check($p, 2);
         $this->post(route('product-list.save-serial'), ['serial_id' => $this->serial('NEW-1')->id, 'manual_serial' => $p->sku.'-2'])->assertStatus(422);
-        $this->post(route('product-list.save-serial'), ['serial_id' => $this->serial('NEW-1')->id, 'manual_serial' => 'NEW-2'])->assertOk();
-        $this->assertSame('NEW-2', $this->serial('NEW-2')->final_serial);
+        $this->post(route('product-list.save-serial'), ['serial_id' => $this->serial('NEW-1')->id, 'manual_serial' => 'NEW-2'])->assertStatus(422); // a number on the unit does not change
+        $this->receive(['po' => $this->order([[$p, 1]])->id], $p, 1, [], 0, 'submit', ['auto_serials' => 1])->assertSessionHasNoErrors();
+        $bare = ProductSerial::where('product_id', $p->id)->whereNull('manual_serial')->latest('id')->first();
+        $this->post(route('product-list.save-serial'), ['serial_id' => $bare->id, 'manual_serial' => 'NEW-2'])->assertOk();
+        $this->assertSame($bare->auto_generated_serial, $this->serial('NEW-2')->final_serial);
     }
 
     public function test_every_page_and_export_opens(): void
     {
         $p = $this->stocked(3, 'serialized', ['min_stock_alert' => 5]);
         $this->post(route('engineer-stock.store'), ['engineer_id' => $this->engineer->id, 'product_id' => $p->id, 'warehouse_id' => $this->wh, 'quantity' => 1, 'issue_date' => today()->toDateString(), 'serials' => $p->sku.'-1']);
+        $this->handOver();
         $this->post(route('damaged-stock.store'), ['product_id' => $p->id, 'warehouse_id' => $this->wh, 'quantity' => 1, 'serials' => $p->sku.'-2', 'damage_date' => today()->toDateString(), 'reason' => 'x']);
         $this->post(route('stock-adjustments.store'), ['product_id' => $p->id, 'warehouse_id' => $this->wh, 'type' => 'increase', 'quantity' => 1, 'reason' => StockAdjustment::REASONS[0]]);
         $ids = ['order' => PurchaseOrder::latest('id')->value('id'), 'receipt' => StockReceipt::latest('id')->value('id'), 'product' => $p->id, 'adjustment' => StockAdjustment::latest('id')->value('id'), 'stock' => EngineerStock::latest('id')->value('id'), 'serial' => $this->serial($p->sku.'-1')->id, 'damaged' => DamagedStock::latest('id')->value('id')];
-        $skip = ['barcode.lookup', 'grn.edit', 'purchases.orders.edit', 'engineer-stock.verify-form', 'purchases.direct.edit', 'purchases.direct.show', 'purchases.direct.print', 'stock-transfers.show', 'stock-transfers.print'];
+        $skip = ['barcode.lookup', 'grn.edit', 'purchases.orders.edit', 'engineer-stock.verify-form', 'purchases.direct.edit', 'purchases.direct.show', 'purchases.direct.print', 'stock-transfers.show', 'stock-transfers.print', 'serials.units', 'stock-deliveries.create'];
         $opened = 0;
         foreach (Route::getRoutes()->getRoutesByName() as $name => $route) {
             if (! in_array('GET', $route->methods(), true) || ! str_starts_with($route->uri(), 'demo/warehouse') || in_array($name, $skip, true) || array_diff($route->parameterNames(), array_keys($ids))) {
@@ -460,10 +319,18 @@ class WarehouseModuleTest extends TestCase
         foreach (['stock.index', 'stock.history', 'products.index', 'purchases.index', 'grn.index', 'engineer-stock.index', 'serials.index', 'damaged-stock.index', 'stock-transfers.index', 'stock-adjustments.index'] as $name) {
             $this->get(route($name, ['export' => 'excel', 'q' => 'Test']))->assertOk()->assertDownload();
         }
-        foreach (['stock', 'purchase', 'ageing', 'valuation'] as $report) {
-            $this->get(route('warehouse-reports.index', ['report' => $report, 'q' => $p->sku]))->assertOk()->assertSee($report === 'purchase' ? 'Test Vendor' : $p->sku);
+        foreach (array_keys(\App\Http\Controllers\Warehouse\ReportController::REPORTS) as $report) {
+            $all = ['report' => $report, 'from' => today()->subYear()->toDateString(), 'to' => today()->toDateString(), 'branch_id' => Warehouse::find($this->wh)->branch_id, 'warehouse_id' => $this->wh, 'product_id' => $p->id, 'category_id' => $p->parent_category_id, 'brand_id' => $p->brand_id];
+            $page = $this->get(route('warehouse-reports.index', $all))->assertOk();
+            if (in_array($report, ['stock', 'branches', 'warehouses', 'low', 'serials', 'grn', 'movements', 'engineers', 'damaged', 'ageing', 'valuation'], true)) {
+                $page->assertSee($p->sku);
+            }
+            $this->get(route('warehouse-reports.index', $all + ['vendor_id' => $this->vendor->id, 'engineer_id' => $this->engineer->id, 'serial' => 'SRB', 'status' => 'delivered']))->assertOk();
             $this->get(route('warehouse-reports.index', ['report' => $report, 'export' => 'excel']))->assertDownload();
         }
+        $this->get(route('warehouse-reports.index', ['report' => 'purchase', 'vendor_id' => $this->vendor->id]))->assertOk()->assertSee('Test Vendor');
+        $this->get(route('warehouse-reports.index', ['report' => 'serials', 'export' => 'print', 'product_id' => $p->id]))->assertOk()->assertSee($p->sku);
+        $this->get(route('warehouse-reports.index', ['report' => 'stock', 'export' => 'pdf', 'product_id' => $p->id]))->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->get(route('stock.index', ['q' => $p->sku, 'level' => 'low']))->assertOk()->assertSee($p->sku);
         $this->get(route('warehouse/index'))->assertOk()->assertSee('Pending Actions')->assertSee('Engineer-held Stock')->assertSee($p->product_name);
     }
@@ -484,7 +351,8 @@ class WarehouseModuleTest extends TestCase
             $this->assertNotSame(200, $this->get(route($name))->status(), $name);
         }
         foreach (Route::getRoutes()->getRoutesByName() as $name => $route) {
-            if (str_starts_with($route->getActionName(), 'App\Http\Controllers\Warehouse\\')) {
+            // Serial number helpers are open to all staff on purpose.
+            if (str_starts_with($route->getActionName(), 'App\Http\Controllers\Warehouse\\') && ! in_array($name, ['serials.check', 'serials.units'], true)) {
                 $this->assertNotNull(\App\Support\PanelPermission::forRoute($name, $route->methods()[0]), $name);
             }
         }

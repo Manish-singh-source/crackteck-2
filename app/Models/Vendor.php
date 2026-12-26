@@ -22,6 +22,7 @@ class Vendor extends Model
         'pincode',
         'pan_no',
         'gst_no',
+        'remarks',
         'status',
         'created_by',
     ];

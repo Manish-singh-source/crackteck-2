@@ -385,6 +385,7 @@
                                         <small class="text-muted d-block">Approved on: {{ $stockRequests->warehouse_approved_at }}</small>
                                     @elseif ($stockRequests->warehouse_rejected_at)
                                         <small class="text-muted d-block">Rejected on: {{ $stockRequests->warehouse_rejected_at }}</small>
+                                        @if ($stockRequests->rejection_reason)<div class="small">{{ $stockRequests->rejection_reason }}</div>@endif
                                     @endif
                                 </div>
                             @else
@@ -404,6 +405,10 @@
                                             <div class="invalid-feedback">{{ $message }}</div>
                                         @enderror
                                     </div>
+
+                                    <label for="rejection_reason" class="form-label">Rejection reason (when rejecting)</label>
+                                    <input name="rejection_reason" id="rejection_reason" maxlength="500" class="form-control" value="{{ old('rejection_reason') }}">
+                                    @error('rejection_reason')<div class="text-danger small">{{ $message }}</div>@enderror
 
                                     <button type="submit" class="btn btn-primary w-100 mt-3">
                                         <i class="mdi mdi-check-circle me-2"></i>Submit

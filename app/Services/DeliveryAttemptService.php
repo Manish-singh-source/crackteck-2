@@ -99,7 +99,7 @@ class DeliveryAttemptService
                 foreach ($order->orderItems as $item) {
                     $ids = array_filter((array) ($item->product_serial_ids ?: [$item->product_serial_id]));
                     if ($ids) {
-                        ProductSerial::whereIn('id', $ids)->where('status', 'sold')->update(['status' => 'active']);
+                        ProductSerial::whereIn('id', $ids)->whereIn('status', ['sold', 'dispatched'])->get()->each(fn ($s) => $s->update(['status' => 'active']));
                     }
                     $item->product_serial_id = null;
                     $item->product_serial_ids = null;

@@ -66,6 +66,12 @@ class AccountsLedger
         return $this->memo['invoices'] ??= $this->visible($this->allInvoices());
     }
 
+    /** One invoice ("type:id") for work outside Accounts, such as a delivery: not limited to the branch of the person. */
+    public function invoice(string $key): ?array
+    {
+        return $this->allInvoices()->get($key);
+    }
+
     /** Money from customers (and refunds to them), newest first, keyed "origin:id". */
     public function receipts(): Collection
     {

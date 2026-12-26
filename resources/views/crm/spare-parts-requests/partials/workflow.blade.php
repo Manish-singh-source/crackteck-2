@@ -7,7 +7,8 @@
     $catalog = $part->product;
     $qty = max(1, (int) $part->requested_quantity);
     $quotable = in_array($part->status, ['pending', 'admin_approved', 'warehouse_approved']) && ! $part->customer_approved_at && ! $part->customer_rejected_at;
-    $serialTracked = $catalog ? \App\Models\ProductSerial::where('product_id', $catalog->id)->exists() : false;
+    $serialTracked = $catalog?->isSerialized() ?? false;
+    $handover = \App\Models\EngineerHandover::where('request_part_id', $part->id)->whereIn('status', \App\Models\EngineerHandover::OPEN)->latest('id')->first();
     $availableSerials = $serialTracked ? \App\Models\ProductSerial::where('product_id', $catalog->id)->where('status', 'active')->limit(8)->get(['auto_generated_serial', 'manual_serial']) : collect();
     $steps = [
         'Quotation sent' => (bool) $part->quote_sent_at,
@@ -120,6 +121,9 @@
                 <strong>Issued</strong> {{ $part->issued_at->format('d M Y, h:i A') }} by {{ $part->issuedBy?->first_name ?? 'staff' }} · stock deducted
                 @if ($part->issued_serials)<div class="text-body">Serials: @foreach ($part->issued_serials as $s)<span class="badge bg-light text-dark border">{{ $s['serial'] }}</span> @endforeach</div>@endif
             </div>
+        @elseif ($handover)
+            <div class="small"><strong>{{ $handover->handover_number }}</strong>: {{ \App\Models\EngineerHandover::STATUSES[$handover->status][0] }}. Stock goes down when the warehouse confirms the handover.
+                @canroute('engineer-stock.handover')<a href="{{ route('engineer-stock.handover', $handover->id) }}">Open handover</a>@endcanroute</div>
         @elseif ($part->customer_approved_at && $part->payment_status !== 'pending' && ! in_array($part->status, ['customer_rejected', 'picked', 'delivered', 'used']))
             @canroute('spare-parts.issue')
                 <form method="POST" action="{{ route('spare-parts.issue', $part->id) }}" class="small">
@@ -136,11 +140,11 @@
                     @if ($serialTracked)
                         <label class="form-label mb-0">Scan / enter {{ $qty }} serial number(s) <span class="text-danger">*</span></label>
                         <textarea name="serials" class="form-control form-control-sm" rows="2" required placeholder="One per line or comma separated">{{ old('serials') }}</textarea>
-                        @if ($availableSerials->isNotEmpty())<div class="text-muted mt-1">Available e.g.: {{ $availableSerials->map(fn ($s) => $s->manual_serial ?: $s->auto_generated_serial)->implode(', ') }}</div>@endif
+                        @if ($availableSerials->isNotEmpty())<div class="text-muted mt-1">Available e.g.: {{ $availableSerials->map(fn ($s) => $s->final_serial)->implode(', ') }}</div>@endif
                     @else
                         <div class="text-muted">This part is not tracked by serial number.</div>
                     @endif
-                    <button class="btn btn-sm btn-dark w-100 mt-2"><i class="mdi mdi-barcode-scan"></i> Verify &amp; issue part</button>
+                    <button class="btn btn-sm btn-dark w-100 mt-2"><i class="mdi mdi-barcode-scan"></i> Verify serials and send handover OTP</button>
                 </form>
             @endcanroute
         @else

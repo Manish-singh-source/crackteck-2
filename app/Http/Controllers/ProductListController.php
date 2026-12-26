@@ -132,7 +132,10 @@ class ProductListController extends Controller
 
             $data['sku'] = trim((string) ($data['sku'] ?? '')) ?: self::newSku();
             // A new product has no stock: it comes in with a GRN.
-            Product::create($data + ['stock_quantity' => 0, 'stock_status' => 'out_of_stock']);
+            $data['manufacturer_serial_required'] ??= false;
+            $product = new Product($data + ['stock_quantity' => 0, 'stock_status' => 'out_of_stock']);
+            $product->applyWarrantyDuration();
+            $product->save();
 
             DB::commit();
 
@@ -270,7 +273,10 @@ class ProductListController extends Controller
                 $data['datasheet_manual'] = FileUpload::updateFileUpload($request->file('datasheet_manual'), $product->datasheet_manual, 'products/datasheets');
             }
 
-            $product->update($data);
+            $data['manufacturer_serial_required'] ??= false;
+            $product->fill($data);
+            $product->applyWarrantyDuration();
+            $product->save();
 
             DB::commit();
 
@@ -326,7 +332,7 @@ class ProductListController extends Controller
         return $sku;
     }
 
-    /** Save the printed serial number of a unit; empty goes back to the generated one. */
+    /** Add the manufacturer serial number of a unit. Once saved it stays: both numbers belong together for good. */
     public function saveSerial(Request $request): JsonResponse
     {
         $d = $request->validate(['serial_id' => 'required|exists:product_serials,id', 'manual_serial' => 'nullable|string|max:255']);
@@ -334,6 +340,9 @@ class ProductListController extends Controller
         $code = trim((string) ($d['manual_serial'] ?? '')) ?: null;
         if ($code && ProductSerial::code($code)->whereKeyNot($serial->id)->exists()) {
             return response()->json(['success' => false, 'message' => 'Serial number already exists. Please use a unique serial number.'], 422);
+        }
+        if ($serial->manual_serial && $code !== $serial->manual_serial) {
+            return response()->json(['success' => false, 'message' => 'The manufacturer serial number of a unit cannot be changed.'], 422);
         }
         $serial->update(['manual_serial' => $code]);
 
@@ -399,7 +408,12 @@ class ProductListController extends Controller
             }
 
             // The status is not edited here: it follows the stock steps (issue, transfer, damage, sale).
-            $productSerial->manual_serial = $request->manual_serial;
+            if ($productSerial->manual_serial && $request->filled('manual_serial') && trim($request->manual_serial) !== $productSerial->manual_serial) {
+                DB::rollBack();
+
+                return response()->json(['success' => false, 'message' => 'The manufacturer serial number of a unit cannot be changed.'], 422);
+            }
+            $productSerial->manual_serial = $productSerial->manual_serial ?: (trim((string) $request->manual_serial) ?: null);
             $productSerial->cost_price = $request->cost_price;
             $productSerial->selling_price = $request->selling_price;
             $productSerial->discount_price = $request->discount_price;

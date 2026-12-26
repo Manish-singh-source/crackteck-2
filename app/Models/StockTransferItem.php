@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class StockTransferItem extends Model
 {
-    protected $fillable = ['stock_transfer_id', 'product_id', 'quantity', 'received_quantity', 'damaged_quantity', 'missing_quantity', 'serial_ids'];
+    protected $fillable = ['stock_transfer_id', 'product_id', 'quantity', 'received_quantity', 'damaged_quantity', 'missing_quantity', 'serial_ids', 'warehouse_rack_id'];
 
     protected $casts = ['serial_ids' => 'array'];
 
@@ -19,6 +19,12 @@ class StockTransferItem extends Model
     public function transfer()
     {
         return $this->belongsTo(StockTransfer::class, 'stock_transfer_id');
+    }
+
+    /** Where the units are put at the destination. */
+    public function rack()
+    {
+        return $this->belongsTo(WarehouseRack::class, 'warehouse_rack_id');
     }
 
     public function product()

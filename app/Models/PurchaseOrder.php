@@ -12,7 +12,7 @@ class PurchaseOrder extends Model
         'received' => ['Received', 'success'], 'closed' => ['Closed short', 'dark'], 'cancelled' => ['Cancelled', 'danger'],
     ];
 
-    protected $fillable = ['po_number', 'vendor_id', 'warehouse_id', 'po_date', 'expected_date', 'status', 'subtotal', 'tax_amount', 'total_amount', 'remarks', 'close_reason', 'created_by', 'submitted_at'];
+    protected $fillable = ['po_number', 'vendor_id', 'warehouse_id', 'po_date', 'expected_date', 'payment_terms', 'status', 'subtotal', 'discount_amount', 'tax_amount', 'total_amount', 'remarks', 'close_reason', 'created_by', 'submitted_at'];
 
     protected $casts = ['po_date' => 'date', 'expected_date' => 'date', 'submitted_at' => 'datetime'];
 
@@ -34,6 +34,12 @@ class PurchaseOrder extends Model
     public function creator()
     {
         return $this->belongsTo(Staff::class, 'created_by');
+    }
+
+    /** Vendor invoices entered against this order. */
+    public function bills()
+    {
+        return $this->hasMany(VendorPurchaseOrder::class)->whereNull('deleted_at');
     }
 
     public function receipts()

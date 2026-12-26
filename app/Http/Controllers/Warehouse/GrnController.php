@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Warehouse;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Models\ProductSerial;
 use App\Models\PurchaseOrder;
 use App\Models\StockReceipt;
 use App\Models\VendorPurchaseOrder;
@@ -44,7 +45,7 @@ class GrnController extends Controller
             'rows' => StockReceipt::with(['order', 'purchaseOrder', 'vendor', 'warehouse', 'items', 'receiver'])
                 ->when(isset(self::STATUSES[$status]), fn ($q) => $q->where('status', $status))->when($request->integer('vendor_id'), fn ($q, $v) => $q->where('vendor_id', $v))->when($request->integer('warehouse_id'), fn ($q, $v) => $q->where('warehouse_id', $v))
                 ->when(RequestDate::get($request, 'from'), fn ($q, $d) => $q->whereDate('received_at', '>=', $d))->when(RequestDate::get($request, 'to'), fn ($q, $d) => $q->whereDate('received_at', '<=', $d))
-                ->when($like, fn ($q) => $q->where(fn ($w) => $w->where('receipt_number', 'like', $like)->orWhereHas('order', fn ($o) => $o->where('po_number', 'like', $like))->orWhereHas('purchaseOrder', fn ($o) => $o->where('invoice_number', 'like', $like))->orWhereHas('items.product', fn ($p) => $p->where('product_name', 'like', $like)->orWhere('sku', 'like', $like))))
+                ->when($like, fn ($q) => $q->where(fn ($w) => $w->where('receipt_number', 'like', $like)->orWhere('challan_number', 'like', $like)->orWhereHas('order', fn ($o) => $o->where('po_number', 'like', $like))->orWhereHas('purchaseOrder', fn ($o) => $o->where('invoice_number', 'like', $like))->orWhereHas('items.product', fn ($p) => $p->where('product_name', 'like', $like)->orWhere('sku', 'like', $like))))
                 ->latest('id'),
             'filters' => ['q' => ['Search', 'text', 'GRN, PO, invoice or product'], 'vendor_id' => ['Vendor', 'select', self::vendors()], 'warehouse_id' => ['Warehouse', 'select', self::warehouses(false)], 'status' => ['Status', 'select', ['draft' => 'Draft', 'submitted' => 'Submitted']], 'from' => ['From', 'date'], 'to' => ['To', 'date']],
             'columns' => [
@@ -62,14 +63,20 @@ class GrnController extends Controller
         $row = function ($s, bool $po) use ($grn) {
             $lines = $grn->lines($s);
 
-            return ['key' => $po ? ['po' => $s->id] : ['bill' => $s->id], 'number' => $po ? $s->po_number : $s->invoice_number, 'type' => $po ? 'Purchase order' : 'Direct purchase', 'vendor' => $s->vendor?->displayName(),
+            return ['key' => $po ? ['po' => $s->id] : ['bill' => $s->id], 'number' => $po ? $s->po_number : $s->invoice_number, 'type' => $po ? 'Purchase order' : ($s->purchase_order_id ? 'Vendor invoice for '.$s->order?->po_number : 'Vendor invoice'), 'vendor' => $s->vendor?->displayName(),
                 'date' => $po ? $s->po_date : $s->purchase_date, 'expected' => $po ? $s->expected_date : null, 'ordered' => $lines->sum('ordered'), 'pending' => $lines->sum('pending')];
         };
-        $numbers = PurchaseOrder::pluck('po_number');
+        // An order whose vendor invoice is entered is received against that invoice; the order row shows only what is not billed yet.
+        $bills = VendorPurchaseOrder::with(['vendor', 'order'])->whereNull('deleted_at')->whereNotIn('po_status', ['rejected', 'cancelled'])->whereHas('items', fn ($q) => $q->whereNotNull('product_id'))->get()->filter(fn ($b) => ! $grn->blocker($b))->map(fn ($b) => $row($b, false) + ['order' => $b->purchase_order_id])->where('pending', '>', 0);
+        $billed = $bills->whereNotNull('order')->groupBy('order')->map->sum('pending');
 
-        return PurchaseOrder::with('vendor')->whereIn('status', ['submitted', 'partial'])->orderBy('expected_date')->get()->map(fn ($o) => $row($o, true))
-            ->concat(VendorPurchaseOrder::with('vendor')->whereNull('deleted_at')->whereNotIn('po_status', ['rejected', 'cancelled'])->whereHas('items', fn ($q) => $q->whereNotNull('product_id'))
-                ->where(fn ($q) => $q->whereNull('po_number')->orWhereNotIn('po_number', $numbers))->get()->map(fn ($b) => $row($b, false)))
+        return PurchaseOrder::with('vendor')->whereIn('status', ['submitted', 'partial'])->orderBy('expected_date')->get()->map(function ($o) use ($row, $billed) {
+            $line = $row($o, true);
+            $line['pending'] -= $billed[$o->id] ?? 0;
+
+            return $line;
+        })
+            ->concat($bills)
             ->where('pending', '>', 0)->values();
     }
 
@@ -85,8 +92,8 @@ class GrnController extends Controller
     {
         $source = $request->integer('po') ? PurchaseOrder::findOrFail($request->integer('po')) : ($request->integer('bill') ? VendorPurchaseOrder::findOrFail($request->integer('bill')) : null);
         if (! $source) {
-            return $this->listing($request, ['title' => 'Create GRN', 'subtitle' => 'Choose the purchase the goods came for.', 'rows' => self::pending(), 'note' => 'A purchase is not listed? Add the purchase order or direct purchase first.',
-                'buttons' => [['New Direct Purchase', route('purchases.direct.create'), 'purchases.direct.create']]] + $this->pendingColumns());
+            return $this->listing($request, ['title' => 'Create GRN', 'subtitle' => 'Choose the purchase the goods came for.', 'rows' => self::pending(), 'note' => 'A purchase is not listed? Add the vendor invoice or purchase order first.',
+                'buttons' => [['Add Vendor Invoice', route('purchases.direct.create'), 'purchases.direct.create']]] + $this->pendingColumns());
         }
         if ($why = $this->grn->blocker($source)) {
             return redirect()->route('grn.index')->with('error', $why);
@@ -99,7 +106,7 @@ class GrnController extends Controller
     {
         abort_if($receipt->status !== 'draft', 422, 'This GRN is submitted and can no longer be changed.');
 
-        return $this->form($receipt->order ?? $receipt->purchaseOrder, $receipt->load('items'));
+        return $this->form($receipt->purchaseOrder ?? $receipt->order, $receipt->load('items'));
     }
 
     private function form(PurchaseOrder|VendorPurchaseOrder $source, ?StockReceipt $receipt)
@@ -110,8 +117,8 @@ class GrnController extends Controller
 
         return view('warehouse.grn.form', [
             'source' => $source, 'receipt' => $receipt, 'isPo' => $source instanceof PurchaseOrder, 'lines' => $lines->where('pending', '>', 0), 'saved' => $saved, 'products' => $products->keyBy('id'),
-            'warehouses' => self::warehouses(), 'defaultWarehouse' => $receipt?->warehouse_id ?? ($source instanceof PurchaseOrder ? $source->warehouse_id : null) ?? BranchStockService::defaultWarehouseId(),
-            'racks' => WarehouseRack::orderBy('rack_name')->get(), 'names' => Warehouse::pluck('name', 'id'),
+            'warehouses' => self::warehouses(), 'defaultWarehouse' => $receipt?->warehouse_id ?? $source->warehouse_id ?? BranchStockService::defaultWarehouseId(),
+            'racks' => WarehouseRack::active()->orderBy('rack_name')->get(), 'poNumber' => $source instanceof PurchaseOrder ? $source->po_number : ($source->order?->po_number ?? $source->po_number), 'me' => self::person(auth('staff_web')->user()), 'names' => Warehouse::pluck('name', 'id'),
         ]);
     }
 
@@ -124,13 +131,13 @@ class GrnController extends Controller
 
     public function update(Request $request, StockReceipt $receipt)
     {
-        return $this->save($request, $receipt->order ?? $receipt->purchaseOrder, $receipt);
+        return $this->save($request, $receipt->purchaseOrder ?? $receipt->order, $receipt);
     }
 
     private function save(Request $request, PurchaseOrder|VendorPurchaseOrder $source, ?StockReceipt $receipt)
     {
         $d = $request->validate([
-            'warehouse_id' => 'required|exists:warehouses,id', 'received_date' => 'required|date|before_or_equal:today', 'notes' => 'nullable|string|max:1000', 'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120', 'save_as' => 'required|in:draft,submit',
+            'warehouse_id' => 'required|exists:warehouses,id', 'received_date' => 'required|date|before_or_equal:today', 'challan_number' => 'nullable|string|max:100', 'notes' => 'nullable|string|max:1000', 'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120', 'save_as' => 'required|in:draft,submit',
             'items' => 'required|array|min:1|max:200', 'items.*.product_id' => 'nullable|integer|exists:products,id', 'items.*.received_quantity' => 'nullable|integer|min:0|max:10000', 'items.*.quantity' => 'nullable|integer|min:0|max:10000', 'items.*.damaged_quantity' => 'nullable|integer|min:0|max:10000',
             'items.*.unit_cost' => 'nullable|numeric|min:0|max:9999999', 'items.*.warehouse_rack_id' => 'nullable|exists:warehouse_racks,id', 'items.*.serials' => 'nullable|string|max:100000', 'items.*.damaged_serials' => 'nullable|string|max:20000', 'items.*.auto_serials' => 'nullable|boolean', 'items.*.damage_reason' => 'nullable|string|max:500',
         ], ['received_date.before_or_equal' => 'The received date cannot be in the future.']);
@@ -155,29 +162,37 @@ class GrnController extends Controller
     {
         $receipt->load(['items.product', 'items.rack', 'order', 'purchaseOrder', 'vendor', 'warehouse', 'receiver']);
         $draft = $receipt->status === 'draft';
-        $source = $receipt->purchase_order_id ? route('purchases.orders.show', $receipt->purchase_order_id) : ($receipt->vendor_purchase_order_id ? route('purchases.direct.show', $receipt->vendor_purchase_order_id) : null);
+        $units = $this->units($receipt);
 
         return view('warehouse.module.show', [
             'heading' => $receipt->receipt_number, 'status' => self::badge(self::STATUSES, $receipt->status), 'back' => route('grn.index'), 'notice' => $draft ? 'This is a draft. Stock is not changed until it is submitted.' : null,
-            'links' => [$draft && PanelPermission::allowsRoute('grn.edit') ? ['Continue / Submit', route('grn.edit', $receipt->id)] : null, ['Print', route('grn.print', $receipt->id), true]],
-            'facts' => ['PO / Invoice' => $source ? self::link($source, $receipt->reference()) : $receipt->reference(), 'Vendor' => $receipt->vendor?->displayName(), 'Received Date' => self::date($receipt->received_at), 'Warehouse' => $receipt->warehouse?->name, 'Received by' => self::person($receipt->receiver), 'Remarks' => $receipt->notes],
+            'links' => [$draft && PanelPermission::allowsRoute('grn.edit') ? ['Continue / Submit', route('grn.edit', $receipt->id)] : null, $units->isNotEmpty() && PanelPermission::allowsRoute('barcode.labels') ? ['Print Barcode Labels', route('barcode.labels', ['receipt' => $receipt->id]), true] : null, ['Print GRN', route('grn.print', $receipt->id), true]],
+            'facts' => ['Vendor Invoice' => $receipt->purchaseOrder ? self::link(route('purchases.direct.show', $receipt->vendor_purchase_order_id), $receipt->purchaseOrder->invoice_number) : null, 'PO Number' => $receipt->order ? self::link(route('purchases.orders.show', $receipt->purchase_order_id), $receipt->order->po_number) : null, 'Vendor' => $receipt->vendor?->displayName(), 'Challan Number' => $receipt->challan_number, 'Received Date' => self::date($receipt->received_at), 'Warehouse' => $receipt->warehouse?->name, 'Received by' => self::person($receipt->receiver), 'Remarks' => $receipt->notes],
             'files' => $receipt->attachment ? [['Delivery challan / invoice', asset('storage/'.$receipt->attachment)]] : [],
-            'tables' => [['Products received', ['Product', 'Ordered', 'Received', 'Accepted', 'Damaged / Rejected', 'Rack', 'Serial numbers'], $receipt->items->map(fn ($i) => [
-                "{$i->product?->product_name} ({$i->product?->sku})", $i->ordered_quantity ?? '—', $i->received_quantity, $i->quantity, $i->damaged_quantity ? $i->damaged_quantity.($i->damage_reason ? " ({$i->damage_reason})" : '') : 0, $i->rack?->label() ?? '—', implode(', ', $i->serials ?? []).($i->damaged_serials ? ' · damaged: '.implode(', ', $i->damaged_serials) : '') ?: '—',
-            ])]],
+            'tables' => [['Products received', ['Product', 'Billed / Ordered', 'Received', 'Accepted', 'Damaged / Rejected', 'Short', 'Rack'], $receipt->items->map(fn ($i) => [
+                "{$i->product?->product_name} ({$i->product?->sku})", $i->ordered_quantity ?? '—', $i->received_quantity, $i->quantity, $i->damaged_quantity ? $i->damaged_quantity.($i->damage_reason ? " ({$i->damage_reason})" : '') : 0, $i->short_quantity, $i->rack?->label() ?? '—',
+            ])], ['Serial numbers', ['Product', 'SRB Serial', 'Manufacturer Serial', 'Condition', 'Rack'], $draft ? $receipt->items->flatMap(fn ($i) => collect($i->serials)->map(fn ($c) => [$i->product?->product_name, 'Given on submit', $c, 'Good', $i->rack?->label() ?? '—'])) : $units->map(fn ($s) => [$s->product?->product_name, self::link(route('serials.show', $s->id), $s->final_serial), $s->manual_serial ?? '—', self::badge(ProductSerial::STATUSES, $s->status), $s->rack?->label() ?? '—'])]],
             'forms' => $draft && PanelPermission::allowsRoute('grn.destroy') ? [['title' => 'Delete draft', 'action' => route('grn.destroy', $receipt->id), 'fields' => [], 'submit' => 'Delete draft', 'color' => 'outline-danger']] : [],
         ]);
+    }
+
+    /** Units created by this GRN. */
+    private function units(StockReceipt $receipt): Collection
+    {
+        return ProductSerial::with(['product', 'rack'])->where('stock_receipt_id', $receipt->id)->orderBy('id')->get();
     }
 
     public function print(StockReceipt $receipt)
     {
         $receipt->load(['items.product', 'items.rack', 'order', 'purchaseOrder', 'vendor', 'warehouse', 'receiver']);
 
+        $units = $this->units($receipt);
+
         return view('warehouse.module.print', [
             'title' => 'Goods Receipt Note', 'number' => $receipt->receipt_number.($receipt->status === 'draft' ? ' (DRAFT)' : ''), 'sign' => ['Received by', 'Checked by'],
-            'facts' => ['PO / Invoice' => $receipt->reference(), 'Vendor' => $receipt->vendor?->displayName(), 'Received Date' => self::date($receipt->received_at), 'Warehouse' => $receipt->warehouse?->name, 'Received by' => self::person($receipt->receiver), 'Remarks' => $receipt->notes],
-            'heads' => ['#', 'Product', 'SKU', 'Ordered', 'Received', 'Accepted', 'Damaged', 'Rack', 'Serial numbers'],
-            'rows' => $receipt->items->values()->map(fn ($i, $n) => [$n + 1, $i->product?->product_name, $i->product?->sku, $i->ordered_quantity ?? '—', $i->received_quantity, $i->quantity, $i->damaged_quantity, $i->rack?->label() ?? '—', implode(', ', $i->serials ?? [])]),
+            'facts' => ['PO / Invoice' => $receipt->reference(), 'Vendor' => $receipt->vendor?->displayName(), 'Challan Number' => $receipt->challan_number, 'Received Date' => self::date($receipt->received_at), 'Warehouse' => $receipt->warehouse?->name, 'Received by' => self::person($receipt->receiver), 'Remarks' => $receipt->notes],
+            'heads' => ['#', 'Product', 'SKU', 'Ordered', 'Received', 'Accepted', 'Damaged', 'Short', 'Rack', 'SRB serial (manufacturer serial)'],
+            'rows' => $receipt->items->values()->map(fn ($i, $n) => [$n + 1, $i->product?->product_name, $i->product?->sku, $i->ordered_quantity ?? '—', $i->received_quantity, $i->quantity, $i->damaged_quantity, $i->short_quantity, $i->rack?->label() ?? '—', $receipt->status === 'draft' ? implode(', ', $i->serials ?? []) : $units->where('product_id', $i->product_id)->map(fn ($s) => $s->final_serial.($s->manual_serial ? " ({$s->manual_serial})" : ''))->implode(', ')]),
         ]);
     }
 }

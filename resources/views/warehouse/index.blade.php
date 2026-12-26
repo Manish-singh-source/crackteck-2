@@ -155,7 +155,7 @@ window.warehouseDashboardConfig = {
     const renderOverview = (overview, meta) => {
         const shell = document.getElementById('overviewHighlights');
         shell.innerHTML = [
-            { label: 'Inventory Value', value: currency.format(overview.inventory_value || 0) },
+            { label: 'Inventory Value (selling price)', value: currency.format(overview.inventory_value || 0) },
             { label: 'Rack Utilization', value: `${overview.rack_utilization || 0}%` },
             { label: 'Inventory Turnover', value: `${overview.inventory_turnover || 0}x` },
             { label: 'Return Rate', value: `${overview.return_rate || 0}%` },

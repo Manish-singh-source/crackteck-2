@@ -1062,61 +1062,12 @@
                                     ]);
                                 });
                             } else {
-                                toastr.error(
-                                    'An error occurred while processing your request.'
-                                );
+                                toastr.error(xhr.responseJSON?.message || 'An error occurred while processing your request.');
                             }
                         }
                     });
                 });
 
-                // Handle restore product
-                $('.restore-btn').on('click', function() {
-                    const scrapId = $(this).data('scrap-id');
-                    const button = $(this);
-
-                    if (confirm('Are you sure you want to restore this product?')) {
-                        button.prop('disabled', true);
-
-                        $.ajax({
-                            url: '{{ route('scrap-items.remove-from-scrap', ':id') }}'
-                                .replace(':id',
-                                    scrapId),
-                            method: 'POST',
-                            data: {
-                                _token: '{{ csrf_token() }}'
-                            },
-                            success: function(response) {
-                                if (response.success) {
-                                    // toastr.success(response.message);
-                                    location.reload();
-                                    // Remove the row from table
-                                    button.closest('tr').fadeOut(function() {
-                                        $(this).remove();
-
-                                        // Check if table is empty and reload if needed
-                                        if ($('tbody tr:visible').length ===
-                                            0) {
-                                            setTimeout(function() {
-                                                location.reload();
-                                            }, 1000);
-                                        }
-                                    });
-                                } else {
-                                    console.log(response)
-                                    button.prop('disabled', false);
-                                }
-                            },
-                            error: function(xhr) {
-                                console.log(xhr.responseJSON)
-                                toastr.error(
-                                    'An error occurred while restoring the product.'
-                                );
-                                button.prop('disabled', false);
-                            }
-                        });
-                    }
-                });
             });
 
         });
@@ -1171,7 +1122,7 @@
                             $('#' + key + '_error').text(errors[key][0]);
                         });
                     } else {
-                        toastr.error('An error occurred while processing your request.');
+                        toastr.error(xhr.responseJSON?.message || 'An error occurred while processing your request.');
                     }
                 }
             });

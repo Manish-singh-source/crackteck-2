@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 /** Goods received against a vendor purchase bill. */
 class StockReceipt extends Model
 {
-    protected $fillable = ['receipt_number', 'vendor_purchase_order_id', 'purchase_order_id', 'vendor_id', 'warehouse_id', 'status', 'received_at', 'received_by', 'notes', 'attachment'];
+    protected $fillable = ['receipt_number', 'vendor_purchase_order_id', 'purchase_order_id', 'vendor_id', 'warehouse_id', 'status', 'received_at', 'received_by', 'challan_number', 'notes', 'attachment'];
 
     protected $casts = ['received_at' => 'datetime'];
 
@@ -35,7 +35,7 @@ class StockReceipt extends Model
     /** PO number or vendor invoice number. */
     public function reference(): string
     {
-        return $this->order?->po_number ?? $this->purchaseOrder?->invoice_number ?? '—';
+        return implode(' / ', array_filter([$this->order?->po_number, $this->purchaseOrder?->invoice_number])) ?: '—';
     }
 
     public function purchaseOrder()

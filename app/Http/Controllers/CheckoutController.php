@@ -611,6 +611,12 @@ class CheckoutController extends Controller
             }
 
             $orderedQuantity = $orderItem->quantity;
+            // Units reserved for an invoice, transfer or engineer cannot be sold here.
+            $warehouseProduct = \App\Models\Product::whereKey($warehouseProduct->id)->lockForUpdate()->firstOrFail();
+            $free = \App\Services\Warehouse\StockFigures::free($warehouseProduct);
+            if ($free < $orderedQuantity) {
+                throw new \Exception($free > 0 ? "Only {$free} of {$warehouseProduct->product_name} left in stock." : "{$warehouseProduct->product_name} is out of stock.");
+            }
             $oldQuantity = $warehouseProduct->stock_quantity;
             $newQuantity = max(0, $oldQuantity - $orderedQuantity);
 

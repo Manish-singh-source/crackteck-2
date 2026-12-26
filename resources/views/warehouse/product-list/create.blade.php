@@ -49,7 +49,7 @@
                                             <div class="col-xl-6 col-lg-6">
                                                 <div>
                                                     @include('components.form.select', [
-                                                        'label' => 'Vendor',
+                                                        'label' => 'Vendor (Optional)',
                                                         'name' => 'vendor_id',
                                                         'options' => ['' => '-- Select Vendor --'] + $vendors->toArray(),
                                                     ])
@@ -231,26 +231,8 @@
                                                     @enderror
                                                 </div>
                                             </div>
-                                            <div class="col-xl-6 col-lg-6">
-                                                <div class="mb-3">
-                                                    @include('components.form.input', [
-                                                        'label' => 'Brand Warranty',
-                                                        'name' => 'brand_warranty',
-                                                        'type' => 'text',
-                                                        'placeholder' => 'Enter Brand Warranty',
-                                                    ])
-                                                </div>
-                                            </div>
-                                            <div class="col-xl-6 col-lg-6">
-                                                <div class="mb-3">
-                                                    @include('components.form.input', [
-                                                        'label' => 'Company Warranty',
-                                                        'name' => 'company_warranty',
-                                                        'type' => 'text',
-                                                        'placeholder' => 'e.g. 1 year or 6 months (used by Warranty Master)',
-                                                    ])
-                                                </div>
-                                            </div>                                        </div>
+                                            @include('warehouse.product-list._warranty-fields')
+                                        </div>
                                     </div>
 
                                 </div>

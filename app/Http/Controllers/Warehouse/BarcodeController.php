@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Milon\Barcode\Facades\DNS1DFacade;
+use Milon\Barcode\Facades\DNS2DFacade;
 
 /**
  * Row 110: barcode scanning (camera or USB scanner) to identify a unit / product.
@@ -41,7 +42,9 @@ class BarcodeController extends Controller
                 'type' => 'Product unit (serial)',
                 'title' => $serial->product?->product_name ?? 'Unknown product',
                 'lines' => array_filter([
-                    'Serial' => $serial->manual_serial ?: $serial->auto_generated_serial,
+                    'SRB serial' => $serial->final_serial,
+                    'Manufacturer serial' => $serial->manual_serial,
+                    'Rack / bin' => $serial->rack?->label(),
                     'SKU' => $serial->product?->sku,
                     'Brand' => $serial->product?->brand?->name,
                     'Status' => ProductSerial::STATUSES[$serial->status][0] ?? $serial->status,
@@ -50,6 +53,7 @@ class BarcodeController extends Controller
                     'Warranty' => $warranty ? $warranty->warranty_number.' (until '.optional($warranty->end_date)->format('d M Y').')' : null,
                 ]),
                 'links' => array_filter([
+                    'Track' => route('track-product.show', $serial->id),
                     'Product' => route('product-list.view', $serial->product_id),
                     'Warranty' => $warranty ? route('warranty-master.show', $warranty->id) : null,
                 ]),
@@ -115,7 +119,7 @@ class BarcodeController extends Controller
             ->when(trim((string) $request->input('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('s.auto_generated_serial', 'like', "%{$v}%")->orWhere('s.manual_serial', 'like', "%{$v}%")));
 
         $summary = (clone $query)->selectRaw("p.id, p.product_name, p.sku,
-                COUNT(*) total, SUM(s.status='active') in_stock, SUM(s.status IN ('sold','used')) sold, SUM(s.status='scrap') scrap, SUM(s.status IN ('inactive','in_transit')) transit,
+                COUNT(*) total, SUM(s.status IN ('active','reserved')) in_stock, SUM(s.status IN ('sold','delivered','installed','used')) sold, SUM(s.status='scrap') scrap, SUM(s.status IN ('inactive','in_transit','dispatched')) transit,
                 SUM(s.barcode_url IS NULL OR s.barcode_url='') no_label")
             ->groupBy('p.id', 'p.product_name', 'p.sku')->orderBy('p.product_name')->get();
 
@@ -126,9 +130,9 @@ class BarcodeController extends Controller
 
             return response()->streamDownload(function () use ($data) {
                 $out = fopen('php://output', 'w');
-                fputcsv($out, ['Serial / barcode', 'Product', 'SKU', 'Status', 'Warehouse', 'Branch', 'Label image', 'Added']);
+                fputcsv($out, ['SRB serial / barcode', 'Manufacturer serial', 'Product', 'SKU', 'Status', 'Warehouse', 'Branch', 'Label image', 'Added']);
                 foreach ($data as $r) {
-                    fputcsv($out, [$r->manual_serial ?: $r->auto_generated_serial, $r->product_name, $r->sku, $r->status, $r->warehouse, $r->branch, $r->barcode_url ? 'yes' : 'missing', $r->created_at]);
+                    fputcsv($out, [$r->final_serial, $r->manual_serial, $r->product_name, $r->sku, $r->status, $r->warehouse, $r->branch, $r->barcode_url ? 'yes' : 'missing', $r->created_at]);
                 }
                 fclose($out);
             }, 'barcode-report.csv', ['Content-Type' => 'text/csv']);
@@ -155,7 +159,7 @@ class BarcodeController extends Controller
         $dir = public_path('uploads/products/barcodes');
         File::ensureDirectoryExists($dir);
         foreach ($serials as $s) {
-            $code = $s->manual_serial ?: $s->auto_generated_serial;
+            $code = $s->final_serial;
             if (! $code) {
                 continue;
             }
@@ -170,17 +174,15 @@ class BarcodeController extends Controller
     /** Printable sheet of labels for the filtered units (in stock by default). */
     public function labels(Request $request)
     {
-        $serials = ProductSerial::with('product')
-            ->when($request->integer('product_id'), fn ($q, $v) => $q->where('product_id', $v))
-            ->where('status', $request->input('status', 'active'))
-            ->when($request->integer('warehouse_id'), fn ($q, $v) => $q->where('warehouse_id', $v))
-            ->limit(200)->get();
-        $labels = $serials->map(fn ($s) => [
-            'code' => $code = ($s->manual_serial ?: $s->auto_generated_serial),
-            'name' => $s->product?->product_name,
-            'svg' => DNS1DFacade::getBarcodeSVG($code, 'C128', 1.4, 45, 'black', false),
+        $picked = $request->integer('serial') || $request->integer('receipt') || $request->input('status') || SerialController::like($request, 'srb') || SerialController::like($request, 'manufacturer');
+        $query = SerialController::search($request)->with('product')->when($request->integer('serial'), fn ($q, $v) => $q->whereKey($v))->when($request->integer('receipt'), fn ($q, $v) => $q->where('stock_receipt_id', $v))
+            // Without a choice: units on the shelf.
+            ->when(! $picked, fn ($q) => $q->whereIn('status', ProductSerial::ON_SHELF))->orderBy('id');
+        $total = (clone $query)->count();
+        $labels = $query->limit(500)->get()->map(fn ($s) => [
+            'code' => $s->final_serial, 'maker' => $s->manual_serial, 'name' => $s->product?->product_name,
+            'svg' => DNS1DFacade::getBarcodeSVG($s->final_serial, 'C128', 1.4, 45, 'black', false), 'qr' => DNS2DFacade::getBarcodeSVG($s->final_serial, 'QRCODE', 2.4, 2.4),
         ]);
-
-        return view('warehouse.barcode.labels', compact('labels'));
+        return view('warehouse.barcode.labels', compact('labels', 'total'));
     }
 }

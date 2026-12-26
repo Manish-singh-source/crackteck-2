@@ -338,6 +338,19 @@
                 </div>
             </div>
 
+            @canroute('rack.index')
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center"><h5 class="card-title mb-0">Racks &amp; Bins</h5>
+                    @canroute('rack.create')<a href="{{ route('rack.create', ['warehouse_id' => $warehouse->id]) }}" class="btn btn-sm btn-primary">Add Rack</a>@endcanroute</div>
+                <div class="card-body table-responsive"><table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Rack / Bin</th><th>Zone</th><th class="text-end">Capacity</th><th class="text-end">Filled</th><th>Status</th><th></th></tr></thead>
+                    <tbody>@forelse ($warehouse->racks()->orderBy('rack_no')->get() as $rack)
+                        <tr><td>{{ $rack->label() }}</td><td>{{ $rack->zone_area ?? '-' }}</td><td class="text-end">{{ $rack->quantity }}</td><td class="text-end">{{ $rack->filled_quantity }}</td><td>{{ ucfirst($rack->status) }}</td><td>@canroute('rack.edit')<a href="{{ route('rack.edit', $rack->id) }}">Edit</a>@endcanroute</td></tr>
+                    @empty<tr><td colspan="6" class="text-muted">No racks yet.</td></tr>@endforelse</tbody>
+                </table></div>
+            </div>
+            @endcanroute
+
         </div>
     </div>
 @endsection

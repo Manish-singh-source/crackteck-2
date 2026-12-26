@@ -1190,6 +1190,7 @@ class FieldEngineerController extends Controller
         // Rows 90 / 91: a part request must say why the part is needed; photos of the fault are optional.
         $extra = Validator::make($request->all(), [
             'justification' => 'required|string|min:10|max:2000',
+            'required_date' => 'nullable|date|after_or_equal:today',
             'photos' => 'nullable|array|max:5',
             'photos.*' => 'image|max:8192',
         ]);
@@ -1224,6 +1225,7 @@ class FieldEngineerController extends Controller
             'request_type' => 'request_part',
             'status' => 'pending',
             'justification' => $request->input('justification'),
+            'required_date' => $request->input('required_date'),
             'request_photos' => $this->storePartRequestPhotos($request->file('photos', []), $id) ?: null,
         ]);
 

@@ -88,8 +88,10 @@ class OrderController extends Controller
                 $needed[$warehouseProduct->id] = ($needed[$warehouseProduct->id] ?? 0) + (int) $itemData['quantity'];
             }
             foreach (Product::whereIn('id', array_keys($needed))->lockForUpdate()->get() as $stock) {
-                if ((int) $stock->stock_quantity < $needed[$stock->id]) {
-                    throw new \RuntimeException("Not enough stock for {$stock->product_name}: {$stock->stock_quantity} available, {$needed[$stock->id]} ordered.");
+                // Units reserved for an invoice, transfer or engineer cannot be sold here.
+                $free = \App\Services\Warehouse\StockFigures::free($stock);
+                if ($free < $needed[$stock->id]) {
+                    throw new \RuntimeException("Not enough stock for {$stock->product_name}: {$free} available, {$needed[$stock->id]} ordered.");
                 }
             }
 
@@ -697,7 +699,7 @@ class OrderController extends Controller
         // One serial per unit: serials[order_item_id][] holds as many serials as the line's quantity.
         $validator = Validator::make($request->all(), [
             'pickup_confirmation' => 'required|accepted',
-            'serials' => 'required|array',
+            'serials' => 'nullable|array',
             'serials.*' => 'array',
             'serials.*.*' => 'nullable|integer',
         ]);
@@ -713,6 +715,9 @@ class OrderController extends Controller
         foreach ($order->orderItems as $item) {
             if ($item->item_status === 'cancelled') {
                 continue;
+            }
+            if ($item->product && ! $item->product->isSerialized()) {
+                continue; // counted by quantity, no serial numbers
             }
             $ids = array_values(array_filter(array_map('intval', (array) ($input[$item->id] ?? []))));
             $name = $item->product_name ?: ($item->product->product_name ?? 'Item #'.$item->id);
@@ -733,7 +738,7 @@ class OrderController extends Controller
                 if (! $serial || (int) $serial->product_id !== (int) $item->product_id) {
                     $errors[] = "{$name}: serial #{$sid} is not a unit of this product.";
                 } elseif ($serial->status !== 'active') {
-                    $errors[] = "{$name}: serial ".($serial->manual_serial ?: $serial->auto_generated_serial)." is not in stock ({$serial->status}).";
+                    $errors[] = "{$name}: serial ".$serial->final_serial." is not in stock ({$serial->status}).";
                 }
             }
             $seen = array_merge($seen, $ids);
@@ -763,7 +768,7 @@ class OrderController extends Controller
                     if ($locked->count() !== count($ids)) {
                         throw new \RuntimeException('A picked serial was taken by another order. Please pick again.');
                     }
-                    ProductSerial::whereIn('id', $ids)->update(['status' => 'sold']);
+                    $locked->each(fn ($s) => $s->update(['status' => 'dispatched']));
                 }
 
                 $order->status = 'product_taken';

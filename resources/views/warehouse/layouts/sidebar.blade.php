@@ -153,6 +153,33 @@
                     </a>
                 </li>
                 @endcanroute
+                @canroute('stock-deliveries.index', 'installations.index', 'stock-returns.index')
+                <li class="menu-title mt-2">Customers</li>
+                @endcanroute
+                @canroute('stock-deliveries.index')
+                <li>
+                    <a class='tp-link' href="{{ route('stock-deliveries.index') }}">
+                        <i class="fas fa-truck"></i>
+                        <span class="ps-1">Deliveries</span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('installations.index')
+                <li>
+                    <a class='tp-link' href="{{ route('installations.index') }}">
+                        <i class="fas fa-wrench"></i>
+                        <span class="ps-1">Installations</span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('stock-returns.index')
+                <li>
+                    <a class='tp-link' href="{{ route('stock-returns.index') }}">
+                        <i class="fas fa-undo"></i>
+                        <span class="ps-1">Returns</span>
+                    </a>
+                </li>
+                @endcanroute
                 @canroute('serials.index', 'warranty-master.index', 'warranty-master.claims', 'track-product.index', 'barcode.scan', 'barcode.report')
                 <li class="menu-title mt-2">Serial Number &amp; Warranty</li>
                 @endcanroute
@@ -160,7 +187,7 @@
                 <li>
                     <a class='tp-link' href="{{ route('serials.index') }}">
                         <i class="fas fa-hashtag"></i>
-                        <span class="ps-1">Serial Numbers</span>
+                        <span class="ps-1">Serial Number &amp; Barcode</span>
                     </a>
                 </li>
                 @endcanroute
@@ -204,7 +231,7 @@
                     </a>
                 </li>
                 @endcanroute
-                @canroute('warehouses-list.index', 'branches.index', 'branch-stock.index')
+                @canroute('warehouses-list.index', 'rack.index', 'branches.index', 'branch-stock.index')
                 <li class="menu-title mt-2">Warehouse &amp; Branches</li>
                 @endcanroute
                 @canroute('warehouses-list.index')
@@ -212,6 +239,14 @@
                     <a class='tp-link' href="{{ route('warehouses-list.index') }}">
                         <i class="fas fa-warehouse"></i>
                         <span class="ps-1">Warehouses</span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('rack.index')
+                <li>
+                    <a class='tp-link' href="{{ route('rack.index') }}">
+                        <i class="fas fa-layer-group"></i>
+                        <span class="ps-1">Racks &amp; Bins</span>
                     </a>
                 </li>
                 @endcanroute
@@ -238,7 +273,7 @@
                 <li>
                     <a class='tp-link' href="{{ route('warehouse-reports.index') }}">
                         <i class="fas fa-chart-bar"></i>
-                        <span class="ps-1">Warehouse Reports</span>
+                        <span class="ps-1">Stock Reports</span>
                     </a>
                 </li>
                 @endcanroute

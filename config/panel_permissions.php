@@ -128,7 +128,7 @@ return [
         'Warehouse Vendor Invoices' => $crudView,
         'Warehouse Products' => [...$crudView, 'Download'],
         'Warehouse Product Serials' => ['List', 'Create', 'Edit'],
-        'Warehouse Opening Stock' => ['List', 'Import'],
+        'Warehouse Opening Stock' => ['List', 'Import', 'Delete'],
         'Warehouse Scrap Items' => ['List', 'Create', 'Restore'],
         'Warehouse Warranty Master' => ['List', 'Create', 'Edit', 'View'],
         'Warehouse Track Product' => ['List'],

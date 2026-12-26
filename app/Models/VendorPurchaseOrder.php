@@ -22,7 +22,18 @@ class VendorPurchaseOrder extends Model
         'tax_amount',
         'vendor_gstin',
         'po_status',
+        'remarks',
     ];
+
+    public function items()
+    {
+        return $this->hasMany(VendorBillItem::class);
+    }
+
+    public function receipts()
+    {
+        return $this->hasMany(StockReceipt::class);
+    }
 
     public function vendor()
     {

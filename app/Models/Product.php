@@ -20,6 +20,9 @@ class Product extends Model
         'hsn_code',
         'sku',
         'model_no',
+        'unit',
+        'product_type',
+        'min_stock_alert',
         'short_description',
         'full_description',
         'technical_specification',
@@ -54,7 +57,11 @@ class Product extends Model
         'variation_options' => 'array',
     ];
 
-    /** Active products at or below this many units raise a stock alert. */
+    public const UNITS = ['Piece', 'Box', 'Meter', 'Roll', 'Set', 'Pair', 'Packet', 'Kg', 'Litre'];
+
+    public const TYPES = ['serialized' => 'Serialized', 'non_serialized' => 'Non-Serialized'];
+
+    /** Low-stock level of products that have no Minimum Stock Alert of their own. */
     public const LOW_STOCK_THRESHOLD = 10;
 
     /**
@@ -64,6 +71,13 @@ class Product extends Model
      */
     protected static function booted(): void
     {
+        // stock_status always follows the quantity and the product's own alert level.
+        static::saving(function (Product $product) {
+            if ($product->stock_status !== 'scrap' && ($product->isDirty('stock_quantity') || $product->isDirty('min_stock_alert'))) {
+                $product->stock_status = self::stockStatusFor((int) $product->stock_quantity, $product->alertLevel());
+            }
+        });
+
         // Mirror every change of the company-wide total into the per-warehouse stock (branch-wise stock).
         static::created(function (Product $product) {
             \App\Services\BranchStockService::productStockChanged($product, 0, (int) $product->stock_quantity);
@@ -81,7 +95,7 @@ class Product extends Model
 
             $before = (int) $product->getOriginal('stock_quantity');
             $after = (int) $product->stock_quantity;
-            $crossedLow = $before > self::LOW_STOCK_THRESHOLD && $after <= self::LOW_STOCK_THRESHOLD;
+            $crossedLow = $before > $product->alertLevel() && $after <= $product->alertLevel();
             $ranOut = $before > 0 && $after <= 0;
 
             if ($crossedLow || $ranOut) {
@@ -96,10 +110,27 @@ class Product extends Model
         return $this->belongsTo(WarehouseRack::class, 'warehouse_rack_id');
     }
 
-    /** Value for the stock_status column that matches a quantity. */
-    public static function stockStatusFor(int $quantity): string
+    /** Units at or below which this product is low on stock. */
+    public function alertLevel(): int
     {
-        return $quantity <= 0 ? 'out_of_stock' : ($quantity <= self::LOW_STOCK_THRESHOLD ? 'low_stock' : 'in_stock');
+        return (int) ($this->min_stock_alert ?? self::LOW_STOCK_THRESHOLD);
+    }
+
+    /** Every unit of a serialized product has its own serial number. */
+    public function isSerialized(): bool
+    {
+        return $this->product_type === 'serialized';
+    }
+
+    private static function alertSql(): string
+    {
+        return 'COALESCE(products.min_stock_alert, '.self::LOW_STOCK_THRESHOLD.')';
+    }
+
+    /** Value for the stock_status column that matches a quantity. */
+    public static function stockStatusFor(int $quantity, int $alertLevel = self::LOW_STOCK_THRESHOLD): string
+    {
+        return $quantity <= 0 ? 'out_of_stock' : ($quantity <= $alertLevel ? 'low_stock' : 'in_stock');
     }
 
     /**
@@ -116,7 +147,7 @@ class Product extends Model
             return 'inactive';
         }
 
-        return match (self::stockStatusFor((int) $this->stock_quantity)) {
+        return match (self::stockStatusFor((int) $this->stock_quantity, $this->alertLevel())) {
             'out_of_stock' => 'out',
             'low_stock' => 'low',
             default => 'in',
@@ -133,12 +164,12 @@ class Product extends Model
 
     public function scopeInStock($query)
     {
-        return $query->sellable()->where('products.stock_quantity', '>', self::LOW_STOCK_THRESHOLD);
+        return $query->sellable()->where('products.stock_quantity', '>', 0)->whereRaw('products.stock_quantity > '.self::alertSql());
     }
 
     public function scopeLowStock($query)
     {
-        return $query->sellable()->whereBetween('products.stock_quantity', [1, self::LOW_STOCK_THRESHOLD]);
+        return $query->sellable()->where('products.stock_quantity', '>', 0)->whereRaw('products.stock_quantity <= '.self::alertSql());
     }
 
     public function scopeOutOfStock($query)
@@ -149,7 +180,7 @@ class Product extends Model
     /** Low and out of stock together: the Low Stock Alert list. */
     public function scopeStockAlert($query)
     {
-        return $query->sellable()->where('products.stock_quantity', '<=', self::LOW_STOCK_THRESHOLD);
+        return $query->sellable()->where(fn ($q) => $q->where('products.stock_quantity', '<=', 0)->orWhereRaw('products.stock_quantity <= '.self::alertSql()));
     }
 
     /** Adds last_restocked_at: the latest stock increase, else the purchase order date. */

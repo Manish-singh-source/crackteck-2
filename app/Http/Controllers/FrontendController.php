@@ -512,7 +512,7 @@ class FrontendController extends Controller
 
                 // Remote AMC remains a direct AMC purchase and keeps its payment flow.
                 $amcPlan = AmcPlan::findOrFail($request->amc_plan_id);
-                $paymentAmount = $this->calculateAmcPlanAmountInPaise($amcPlan);
+                $paymentAmount = (int) round((float) $amcPlan->total_cost); // rupees, like every other AMC
                 $paymentCurrency = config('services.razorpay.currency', 'INR');
 
                 $amc = Amc::create([
@@ -644,37 +644,21 @@ class FrontendController extends Controller
             ->firstOrFail();
 
         try {
-            $verifiedPayment = DB::transaction(function () use ($payment, $validated) {
-                $api = app(Api::class);
+            $api = app(Api::class);
 
-                $api->utility->verifyPaymentSignature([
-                    'razorpay_order_id' => $validated['razorpay_order_id'],
-                    'razorpay_payment_id' => $validated['razorpay_payment_id'],
-                    'razorpay_signature' => $validated['razorpay_signature'],
-                ]);
+            $api->utility->verifyPaymentSignature([
+                'razorpay_order_id' => $validated['razorpay_order_id'],
+                'razorpay_payment_id' => $validated['razorpay_payment_id'],
+                'razorpay_signature' => $validated['razorpay_signature'],
+            ]);
 
-                $gatewayPayment = $api->payment->fetch($validated['razorpay_payment_id'])->toArray();
-                $status = $gatewayPayment['status'] ?? 'authorized';
-                $isPaid = in_array($status, ['authorized', 'captured'], true);
+            $payment->forceFill(['gateway_signature' => $validated['razorpay_signature']])->save();
+            app(\App\Services\Payments\RazorpaySettlement::class)->apply($api->payment->fetch($validated['razorpay_payment_id'])->toArray());
+            $verifiedPayment = $payment->fresh(['amc']);
 
-                $payment->forceFill([
-                    'gateway_payment_id' => $validated['razorpay_payment_id'],
-                    'gateway_signature' => $validated['razorpay_signature'],
-                    'status' => $status,
-                    'method' => $gatewayPayment['method'] ?? null,
-                    'gateway_payload' => $gatewayPayment,
-                    'paid_at' => $isPaid ? now() : $payment->paid_at,
-                    'failed_at' => $status === 'failed' ? now() : $payment->failed_at,
-                ])->save();
-
-                $payment->amc->forceFill([
-                    'status' => $isPaid ? 'active' : 'pending',
-                    'payment_status' => $isPaid ? 'paid' : ($status === 'failed' ? 'failed' : 'pending'),
-                    'paid_at' => $isPaid ? now() : $payment->amc->paid_at,
-                ])->save();
-
-                return $payment->fresh(['amc']);
-            });
+            if (! in_array($verifiedPayment->status, ['authorized', 'captured'], true)) {
+                return response()->json(['success' => false, 'message' => 'The payment was not completed.'], 422);
+            }
 
             return response()->json([
                 'success' => true,

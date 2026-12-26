@@ -53,8 +53,10 @@ class UpdateProductRequest extends FormRequest
             'tax' => 'nullable|numeric|min:0|max:100',
             'final_price' => 'nullable|numeric|min:0',
 
-            'stock_quantity' => 'required|integer|min:0',
-            'stock_status' => 'required|in:in_stock,out_of_stock,low_stock,scrap',
+            // Stock is never set here: it changes through GRN, transfers, issues and adjustments.
+            'unit' => 'required|in:'.implode(',', \App\Models\Product::UNITS),
+            'product_type' => 'required|in:serialized,non_serialized',
+            'min_stock_alert' => 'nullable|integer|min:0|max:1000000',
 
             'main_product_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'additional_product_images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
@@ -121,11 +123,6 @@ class UpdateProductRequest extends FormRequest
             'final_price.required' => 'Final price is required.',
             'final_price.numeric' => 'Final price must be a number.',
             'final_price.min' => 'Final price must be at least 0.',
-            'stock_quantity.required' => 'Stock quantity is required.',
-            'stock_quantity.integer' => 'Stock quantity must be an integer.',
-            'stock_quantity.min' => 'Stock quantity must be at least 0.',
-            'stock_status.required' => 'Stock status is required.',
-            'stock_status.in' => 'Stock status must be a valid option.',
             'main_product_image.image' => 'Main product image must be an image file.',
             'main_product_image.mimes' => 'Main product image must be a JPEG, PNG, JPG, or GIF file.',
             'main_product_image.max' => 'Main product image must not be larger than 2MB.',

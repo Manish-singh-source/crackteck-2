@@ -26,11 +26,25 @@ class ProductSerial extends Model
         'additional_product_images',
         'variations',
         'status',
+        'vendor_id',
+        'stock_receipt_id',
+        'engineer_stock_id',
+        'purchase_date',
+        'warranty_start_date',
+        'warranty_end_date',
+    ];
+
+    public const STATUSES = [
+        'active' => ['In stock', 'success'], 'in_transit' => ['In transit', 'primary'], 'with_engineer' => ['With engineer', 'info'], 'used' => ['Used on service', 'secondary'],
+        'sold' => ['Sold', 'secondary'], 'damaged' => ['Damaged', 'warning'], 'scrap' => ['Scrapped', 'danger'], 'lost' => ['Missing / removed', 'danger'], 'inactive' => ['Inactive', 'secondary'],
     ];
 
     protected $casts = [
         'additional_product_images' => 'array',
         'variations' => 'array',
+        'purchase_date' => 'date',
+        'warranty_start_date' => 'date',
+        'warranty_end_date' => 'date',
     ];
 
     protected static function booted(): void
@@ -48,6 +62,33 @@ class ProductSerial extends Model
     public function product()
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function vendor()
+    {
+        return $this->belongsTo(Vendor::class);
+    }
+
+    /** Warranty given to the customer who bought this unit. */
+    public function customerWarranty()
+    {
+        return $this->hasOne(Warranty::class, 'product_serial_id')->latestOfMany();
+    }
+
+    public function receipt()
+    {
+        return $this->belongsTo(StockReceipt::class, 'stock_receipt_id');
+    }
+
+    public function engineerStock()
+    {
+        return $this->belongsTo(EngineerStock::class);
+    }
+
+    /** Units whose generated or typed serial is exactly $code. */
+    public function scopeCode($query, string $code)
+    {
+        return $query->where(fn ($q) => $q->where('auto_generated_serial', $code)->orWhere('manual_serial', $code));
     }
 
     public function warehouse()

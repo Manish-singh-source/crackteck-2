@@ -7,13 +7,35 @@ use Illuminate\Database\Eloquent\Model;
 /** Goods received against a vendor purchase bill. */
 class StockReceipt extends Model
 {
-    protected $fillable = ['receipt_number', 'vendor_purchase_order_id', 'received_at', 'received_by', 'notes'];
+    protected $fillable = ['receipt_number', 'vendor_purchase_order_id', 'purchase_order_id', 'vendor_id', 'warehouse_id', 'status', 'received_at', 'received_by', 'notes', 'attachment'];
 
     protected $casts = ['received_at' => 'datetime'];
 
     public function items()
     {
         return $this->hasMany(StockReceiptItem::class);
+    }
+
+    /** The purchase order the goods came against (null for a direct purchase / vendor bill). */
+    public function order()
+    {
+        return $this->belongsTo(PurchaseOrder::class, 'purchase_order_id');
+    }
+
+    public function vendor()
+    {
+        return $this->belongsTo(Vendor::class);
+    }
+
+    public function warehouse()
+    {
+        return $this->belongsTo(Warehouse::class);
+    }
+
+    /** PO number or vendor invoice number. */
+    public function reference(): string
+    {
+        return $this->order?->po_number ?? $this->purchaseOrder?->invoice_number ?? '—';
     }
 
     public function purchaseOrder()

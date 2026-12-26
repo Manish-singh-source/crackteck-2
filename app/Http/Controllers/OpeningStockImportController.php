@@ -117,8 +117,18 @@ class OpeningStockImportController extends Controller
             }
         }
 
-        if (Product::where('sku', $values->get('sku'))->exists() || in_array($values->get('sku'), $uploadedSkus, true)) {
-            $errors[] = "Row {$rowNumber}: SKU '{$values->get('sku')}' already exists.";
+        // SKU must be unique. Capital and small letters count as the same SKU.
+        $sku = (string) $values->get('sku');
+        if ($sku !== '') {
+            $skuKey = mb_strtolower($sku);
+            if (isset($uploadedSkus[$skuKey])) {
+                $errors[] = "Row {$rowNumber}: SKU '{$sku}' is duplicate. It is already used in row {$uploadedSkus[$skuKey]} of this file.";
+            } else {
+                $uploadedSkus[$skuKey] = $rowNumber;
+            }
+            if (Product::where('sku', $sku)->exists()) {
+                $errors[] = "Row {$rowNumber}: SKU '{$sku}' already exists in Products.";
+            }
         }
 
         if (! is_numeric($values->get('cost_price')) || (float) $values->get('cost_price') < 0) {
@@ -137,13 +147,15 @@ class OpeningStockImportController extends Controller
             $errors[] = "Row {$rowNumber}: Opening Quantity must be a whole number of at least 1.";
         }
 
-        $stockStatus = $values->get('stock_status') ?: 'in_stock';
-        $status = $values->get('status') ?: 'active';
+        // "In Stock", "in-stock" and "in_stock" all mean the same.
+        $code = fn ($value) => trim(preg_replace('/[\s_-]+/u', '_', strtolower((string) $value)), '_');
+        $stockStatus = $code($values->get('stock_status')) ?: 'in_stock';
+        $status = $code($values->get('status')) ?: 'active';
         if (! in_array($stockStatus, ['in_stock', 'out_of_stock', 'low_stock', 'scrap'], true)) {
-            $errors[] = "Row {$rowNumber}: Stock Status is invalid.";
+            $errors[] = "Row {$rowNumber}: Stock Status '{$values->get('stock_status')}' is invalid. Use In Stock, Low Stock, Out of Stock or Scrap.";
         }
         if (! in_array($status, ['active', 'inactive'], true)) {
-            $errors[] = "Row {$rowNumber}: Status is invalid.";
+            $errors[] = "Row {$rowNumber}: Status '{$values->get('status')}' is invalid. Use Active or Inactive.";
         }
 
         $vendor = Vendor::where('vendor_code', $values->get('vendor_code'))->first();
@@ -177,8 +189,6 @@ class OpeningStockImportController extends Controller
             return null;
         }
 
-        $uploadedSkus[] = $values->get('sku');
-
         return [
             'vendor_id' => $vendor->id,
             'vendor_purchase_order_id' => $invoice->id,
@@ -194,6 +204,8 @@ class OpeningStockImportController extends Controller
             'selling_price' => $values->get('selling_price'),
             'tax' => is_numeric($values->get('tax')) ? $values->get('tax') : 0,
             'final_price' => $values->get('selling_price'),
+            // One serial number is created per unit below.
+            'product_type' => 'serialized',
             'stock_quantity' => (int) $values->get('opening_quantity'),
             'stock_status' => $stockStatus,
             'status' => $status,

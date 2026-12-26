@@ -44,7 +44,7 @@ class BarcodeController extends Controller
                     'Serial' => $serial->manual_serial ?: $serial->auto_generated_serial,
                     'SKU' => $serial->product?->sku,
                     'Brand' => $serial->product?->brand?->name,
-                    'Status' => ['active' => 'In stock', 'sold' => 'Sold / issued', 'scrap' => 'Scrapped', 'inactive' => 'In transit / inactive'][$serial->status] ?? $serial->status,
+                    'Status' => ProductSerial::STATUSES[$serial->status][0] ?? $serial->status,
                     'Warehouse' => $serial->warehouse ? $serial->warehouse->name.($serial->warehouse->branch ? ' · '.$serial->warehouse->branch->name : '') : null,
                     'Selling price' => $serial->final_price ? '₹'.number_format((float) $serial->final_price, 2) : null,
                     'Warranty' => $warranty ? $warranty->warranty_number.' (until '.optional($warranty->end_date)->format('d M Y').')' : null,
@@ -101,6 +101,7 @@ class BarcodeController extends Controller
     /** Row 238: every serial-tracked unit with its barcode, product, warehouse and state. */
     public function report(Request $request)
     {
+        \App\Support\RequestText::clean($request);
         $query = ProductSerial::query()->from('product_serials as s')
             ->join('products as p', 'p.id', '=', 's.product_id')
             ->leftJoin('warehouses as w', 'w.id', '=', 's.warehouse_id')
@@ -114,7 +115,7 @@ class BarcodeController extends Controller
             ->when(trim((string) $request->input('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('s.auto_generated_serial', 'like', "%{$v}%")->orWhere('s.manual_serial', 'like', "%{$v}%")));
 
         $summary = (clone $query)->selectRaw("p.id, p.product_name, p.sku,
-                COUNT(*) total, SUM(s.status='active') in_stock, SUM(s.status='sold') sold, SUM(s.status='scrap') scrap, SUM(s.status='inactive') transit,
+                COUNT(*) total, SUM(s.status='active') in_stock, SUM(s.status IN ('sold','used')) sold, SUM(s.status='scrap') scrap, SUM(s.status IN ('inactive','in_transit')) transit,
                 SUM(s.barcode_url IS NULL OR s.barcode_url='') no_label")
             ->groupBy('p.id', 'p.product_name', 'p.sku')->orderBy('p.product_name')->get();
 

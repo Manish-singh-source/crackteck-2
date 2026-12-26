@@ -17,7 +17,7 @@ class PaymentLogService
         $gateway = DB::table('payments as p')
             ->leftJoin('orders as o', 'o.id', '=', 'p.order_id')
             ->leftJoin('customers as c', 'c.id', '=', 'o.customer_id')
-            ->selectRaw("'order' as source, p.id, COALESCE(p.gateway_payment_id, p.gateway_order_id) as reference,
+            ->selectRaw("'order' as source, p.id, 'payments' as origin, p.order_id as parent_id, COALESCE(p.gateway_payment_id, p.gateway_order_id) as reference,
                 COALESCE(p.captured_at, p.failed_at, p.authorized_at, p.created_at) as payment_date,
                 c.first_name, c.last_name, o.order_number as description,
                 p.amount / 100.0 as amount, p.currency, p.method, p.status as raw_status,
@@ -44,7 +44,7 @@ class PaymentLogService
                             });
                     });
             })
-            ->selectRaw("'order' as source, p.id, p.payment_id as reference,
+            ->selectRaw("'order' as source, p.id, 'order_payments' as origin, p.order_id as parent_id, p.payment_id as reference,
                 COALESCE(p.processed_at, p.created_at) as payment_date,
                 c.first_name, c.last_name, o.order_number as description,
                 p.amount, p.currency, p.payment_method as method, p.status as raw_status,
@@ -54,7 +54,7 @@ class PaymentLogService
         $amc = DB::table('remote_amc_payments as p')
             ->leftJoin('customers as c', 'c.id', '=', 'p.customer_id')
             ->leftJoin('amc_plans as plan', 'plan.id', '=', 'p.amc_plan_id')
-            ->selectRaw("'amc' as source, p.id, p.payment_reference as reference,
+            ->selectRaw("'amc' as source, p.id, 'remote_amc_payments' as origin, p.amc_id as parent_id, p.payment_reference as reference,
                 COALESCE(p.paid_at, p.failed_at, p.created_at) as payment_date,
                 c.first_name, c.last_name, plan.plan_name as description,
                 p.amount / 100.0 as amount, p.currency, p.method, p.status as raw_status,
@@ -64,7 +64,7 @@ class PaymentLogService
             ->leftJoin('service_requests as service', 'service.id', '=', 'p.service_request_id')
             ->leftJoin('customers as c', 'c.id', '=', 'service.customer_id')
             ->whereNull('p.deleted_at')
-            ->selectRaw("'service' as source, p.id, p.transaction_id as reference,
+            ->selectRaw("'service' as source, p.id, 'service_request_payments' as origin, p.service_request_id as parent_id, p.transaction_id as reference,
                 COALESCE(p.payment_date, p.created_at) as payment_date,
                 c.first_name, c.last_name, service.request_id as description,
                 p.total_amount as amount, 'INR' as currency, p.payment_method as method,

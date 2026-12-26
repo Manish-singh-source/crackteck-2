@@ -3,7 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Contracts\PaymentGatewayInterface;
+use App\Models\BillGatewayPayment;
 use App\Models\Payment;
+use App\Models\RemoteAmcPayment;
+use App\Services\Payments\RazorpaySettlement;
 use Illuminate\Console\Command;
 
 class ReconcileRazorpayPayments extends Command
@@ -12,44 +15,46 @@ class ReconcileRazorpayPayments extends Command
 
     protected $description = 'Refresh Razorpay payment statuses for recently created or authorized payments.';
 
-    public function handle(PaymentGatewayInterface $gateway): int
+    /** Also finds payments whose customer closed the page before we were told (no payment id stored yet). */
+    public function handle(PaymentGatewayInterface $gateway, RazorpaySettlement $settlement): int
     {
-        $payments = Payment::query()
-            ->where('gateway', 'razorpay')
-            ->whereIn('status', ['created', 'authorized'])
-            ->whereNotNull('gateway_payment_id')
-            ->latest()
-            ->limit((int) $this->option('limit'))
-            ->get();
+        if (blank(config('services.razorpay.key_id')) || blank(config('services.razorpay.key_secret'))) {
+            $this->info('Razorpay keys are not set; nothing to do.');
 
-        $updated = 0;
-
-        foreach ($payments as $payment) {
-            $gatewayPayment = $gateway->fetchPayment($payment->gateway_payment_id);
-            $status = $gatewayPayment['status'] ?? $payment->status;
-
-            $payment->update([
-                'status' => $status,
-                'method' => $gatewayPayment['method'] ?? $payment->method,
-                'gateway_payload' => $gatewayPayment,
-                'captured_at' => $status === 'captured' ? ($payment->captured_at ?? now()) : $payment->captured_at,
-                'failed_at' => $status === 'failed' ? ($payment->failed_at ?? now()) : $payment->failed_at,
-            ]);
-
-            if ($payment->order) {
-                $payment->order->update([
-                    'payment_status' => match ($status) {
-                        'captured' => 'completed',
-                        'failed' => 'failed',
-                        default => $payment->order->payment_status,
-                    },
-                ]);
-            }
-
-            $updated++;
+            return self::SUCCESS;
         }
 
-        $this->info("Reconciled {$updated} Razorpay payment(s).");
+        $updated = 0;
+        $failed = 0;
+
+        foreach ([Payment::class, RemoteAmcPayment::class, BillGatewayPayment::class] as $model) {
+            $payments = $model::query()
+                ->when($model !== BillGatewayPayment::class, fn ($q) => $q->where('gateway', 'razorpay'))
+                ->whereNotNull('gateway_order_id')
+                ->whereIn('status', ['created', 'attempted', 'authorized', 'failed'])
+                ->where('created_at', '>=', now()->subDays(3))
+                ->latest('id')
+                ->limit((int) $this->option('limit'))
+                ->get();
+
+            foreach ($payments as $payment) {
+                try {
+                    $attempts = collect($gateway->fetchOrderPayments($payment->gateway_order_id));
+                    // The paid attempt decides; otherwise the latest one.
+                    $entity = $attempts->firstWhere('status', 'captured') ?? $attempts->firstWhere('status', 'authorized')
+                        ?? $attempts->firstWhere('status', 'refunded') ?? $attempts->sortByDesc('created_at')->first();
+                    if ($entity && ($entity['status'] !== $payment->status || $entity['id'] !== $payment->gateway_payment_id)) {
+                        $settlement->apply($entity);
+                        $updated++;
+                    }
+                } catch (\Throwable $e) {
+                    report($e); // one bad payment must not stop the others
+                    $failed++;
+                }
+            }
+        }
+
+        $this->info("Reconciled {$updated} Razorpay payment(s).".($failed ? " {$failed} could not be checked (see the log)." : ''));
 
         return self::SUCCESS;
     }

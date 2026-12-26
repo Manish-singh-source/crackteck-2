@@ -56,6 +56,7 @@ class BranchStockController extends Controller
     /** Row 115: stock of every product in every warehouse, grouped by branch. */
     public function stock(Request $request)
     {
+        \App\Support\RequestText::clean($request);
         $branchId = $request->integer('branch_id') ?: null;
         $search = trim((string) $request->input('q'));
         $warehouses = Warehouse::with('branch')->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
@@ -113,11 +114,12 @@ class BranchStockController extends Controller
                 ->whereIn('ws.warehouse_id', $ids)->whereNull('p.deleted_at')
                 ->selectRaw('COUNT(DISTINCT CASE WHEN ws.quantity > 0 THEN ws.product_id END) products, COALESCE(SUM(ws.quantity),0) units, COALESCE(SUM(ws.quantity * COALESCE(p.cost_price,0)),0) value')
                 ->first();
-            $low = DB::table('warehouse_stocks')->whereIn('warehouse_id', $ids)->where('quantity', '<=', Product::LOW_STOCK_THRESHOLD)->count();
+            $low = DB::table('warehouse_stocks as ws')->join('products as p', 'p.id', '=', 'ws.product_id')->whereIn('ws.warehouse_id', $ids)->whereRaw('ws.quantity <= COALESCE(p.min_stock_alert, '.Product::LOW_STOCK_THRESHOLD.')')->count();
             $moves = DB::table('stock_movements')->whereIn('warehouse_id', $ids)->whereBetween('created_at', [$from, $to])
-                ->selectRaw('movement_type, SUM(quantity) q')->groupBy('movement_type')->pluck('q', 'movement_type');
+                ->where('stock_before', '!=', DB::raw('stock_after'))
+                ->selectRaw("CASE WHEN movement_type IN ('transfer_in','transfer_out') THEN movement_type WHEN stock_after > stock_before THEN 'in' ELSE 'out' END kind, SUM(quantity) q")->groupBy('kind')->pluck('q', 'kind');
             $transfers = DB::table('stock_transfers')->where(fn ($q) => $q->whereIn('from_warehouse_id', $ids)->orWhereIn('to_warehouse_id', $ids))
-                ->whereIn('status', ['requested', 'approved', 'dispatched'])->count();
+                ->whereIn('status', ['requested', 'approved', 'dispatched', 'partial'])->count();
 
             return $g + [
                 'warehouses' => count($g['ids']),

@@ -18,7 +18,7 @@ class StockAlertService
             $out = $quantity <= 0;
             $title = $out ? 'Out of stock' : 'Low stock alert';
             $message = "{$product->product_name}".($product->sku ? " ({$product->sku})" : '')
-                .($out ? ' is out of stock.' : " is down to {$quantity} unit(s) (alert level ".Product::LOW_STOCK_THRESHOLD.').');
+                .($out ? ' is out of stock.' : " is down to {$quantity} unit(s) (alert level ".$product->alertLevel().').');
 
             $payload = [
                 'title' => $title,

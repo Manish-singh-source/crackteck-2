@@ -326,11 +326,11 @@
                                             <div class="mb-3">
                                                 <div>
                                                     @include('components.form.input', [
-                                                        'label' => 'Tax (%)',
+                                                        'label' => 'GST Rate (%)',
                                                         'name' => 'tax',
                                                         'id' => 'tax',
                                                         'type' => 'text',
-                                                        'placeholder' => 'Enter Tax',
+                                                        'placeholder' => 'Enter GST rate',
                                                         'model' => $product,
                                                     ])
                                                 </div>
@@ -349,34 +349,7 @@
                                                 </div>
                                             </div>
 
-                                            <div class="mb-3">
-                                                <div>
-                                                    @include('components.form.input', [
-                                                        'label' => 'Stock Quantity',
-                                                        'name' => 'stock_quantity',
-                                                        'type' => 'text',
-                                                        'placeholder' => 'Enter Stock Quantity',
-                                                        'model' => $product,
-                                                    ])
-                                                </div>
-                                            </div>
-
-                                            <div class="">
-                                                <div>
-                                                    @include('components.form.select', [
-                                                        'label' => 'Stock Status',
-                                                        'name' => 'stock_status',
-                                                        'options' => [
-                                                            '' => '--Select--',
-                                                            'in_stock' => 'In Stock',
-                                                            'out_of_stock' => 'Out of Stock',
-                                                            'low_stock' => 'Low Stock',
-                                                            'scrap' => 'Scrap',
-                                                        ],
-                                                        'model' => $product,
-                                                    ])
-                                                </div>
-                                            </div>
+                                            @include('warehouse.product-list._stock-fields')
                                         </div>
                                     </div>
                                 </div>

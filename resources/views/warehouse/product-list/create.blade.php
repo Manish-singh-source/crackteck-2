@@ -163,9 +163,8 @@
                                                     @include('components.form.input', [
                                                         'label' => 'SKU',
                                                         'name' => 'sku',
-                                                        'required' => true,
                                                         'type' => 'text',
-                                                        'placeholder' => 'Product SKU Code',
+                                                        'placeholder' => 'Leave empty to create it automatically',
                                                     ])
                                                 </div>
                                             </div>
@@ -303,10 +302,10 @@
                                             <div class="mb-3">
                                                 <div>
                                                     @include('components.form.input', [
-                                                        'label' => 'Tax (%)',
+                                                        'label' => 'GST Rate (%)',
                                                         'name' => 'tax',
                                                         'type' => 'text',
-                                                        'placeholder' => 'Enter Tax',
+                                                        'placeholder' => 'Enter GST rate',
                                                     ])
                                                 </div>
                                             </div>
@@ -320,33 +319,7 @@
                                                     ])
                                                 </div>
                                             </div>
-                                            <div class="mb-3">
-                                                <div>
-                                                    @include('components.form.input', [
-                                                        'label' => 'Stock Quantity',
-                                                        'name' => 'stock_quantity',
-                                                        'required' => true,
-                                                        'type' => 'text',
-                                                        'placeholder' => 'Enter Stock Quantity',
-                                                    ])
-                                                </div>
-                                            </div>
-                                            <div class="">
-                                                <div>
-                                                    @include('components.form.select', [
-                                                        'label' => 'Stock Status',
-                                                        'name' => 'stock_status',
-                                                        'required' => true,
-                                                        'options' => [
-                                                            '' => '--Select--',
-                                                            'in_stock' => 'In Stock',
-                                                            'out_of_stock' => 'Out of Stock',
-                                                            'low_stock' => 'Low Stock',
-                                                            'scrap' => 'Scrap',
-                                                        ],
-                                                    ])
-                                                </div>
-                                            </div>
+                                            @include('warehouse.product-list._stock-fields')
                                         </div>
                                     </div>
 

@@ -68,6 +68,17 @@ class ServiceRequestProductRequestPart extends Model
         'warehouse_id',
     ];
 
+    /** Usage recorded on the case (web panel or engineer app) comes off the engineer's stock. */
+    protected static function booted(): void
+    {
+        static::updated(function (self $part) {
+            $delta = (int) $part->used_quantity - (int) $part->getOriginal('used_quantity');
+            if ($part->wasChanged('used_quantity') && $delta > 0) {
+                app(\App\Services\Warehouse\EngineerStockService::class)->consumeForPart($part, $delta);
+            }
+        });
+    }
+
     protected $casts = [
         'requested_quantity' => 'integer',
         'used_quantity' => 'integer',

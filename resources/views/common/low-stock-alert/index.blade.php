@@ -4,7 +4,7 @@
         <div class="py-3 d-flex align-items-sm-center flex-sm-row flex-column">
             <div class="flex-grow-1">
                 <h4 class="fs-18 fw-semibold m-0">Low Stock Alert</h4>
-                <p class="text-muted mb-0">Products with stock quantity of {{ \App\Models\Product::LOW_STOCK_THRESHOLD }} units or less</p>
+                <p class="text-muted mb-0">Products at or below their Minimum Stock Alert ({{ \App\Models\Product::LOW_STOCK_THRESHOLD }} units when none is set)</p>
             </div>
             <div>
                 <a href="{{ route('low-stock.export') }}" class="btn btn-primary">Export Low Stock Products</a>
@@ -55,7 +55,7 @@
                                                                                 <i class="fas fa-exclamation-triangle me-1"></i>
                                                                                 {{ $product->stock_quantity }}
                                                                             </span>
-                                                                        @elseif($product->stock_quantity <= \App\Models\Product::LOW_STOCK_THRESHOLD)
+                                                                        @elseif($product->stock_quantity <= $product->alertLevel())
                                                                             <span class="badge bg-warning-subtle text-warning fs-12">
                                                                                 <i class="fas fa-exclamation-circle me-1"></i>
                                                                                 {{ $product->stock_quantity }}

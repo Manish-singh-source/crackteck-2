@@ -119,7 +119,10 @@
                 if (e.target.matches('[data-perm-row-toggle], input[data-perm]')) syncAll();
             });
             document.querySelectorAll('[data-perm-all]').forEach(btn => btn.addEventListener('click', () => {
-                boxes().forEach(i => i.checked = btn.dataset.permAll === '1');
+                // With a filter typed, only the modules it shows are changed.
+                boxes().forEach(i => {
+                    if (i.closest('tr').style.display !== 'none') i.checked = btn.dataset.permAll === '1';
+                });
                 syncAll();
             }));
             document.querySelector('[data-perm-filter]').addEventListener('input', (e) => {

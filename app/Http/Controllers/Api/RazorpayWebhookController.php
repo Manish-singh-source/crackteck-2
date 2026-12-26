@@ -28,9 +28,10 @@ class RazorpayWebhookController extends Controller
 
         $decodedPayload = $request->json()->all();
 
-        $event = WebhookEvent::create([
+        // Razorpay sends the same event again until it gets a success reply.
+        $eventId = $request->header('X-Razorpay-Event-Id') ?: 'hash_'.hash('sha256', $payload);
+        $event = WebhookEvent::firstOrCreate(['event_id' => $eventId], [
             'gateway' => 'razorpay',
-            'event_id' => $request->header('X-Razorpay-Event-Id'),
             'event_type' => $decodedPayload['event'] ?? 'unknown',
             'signature' => $signature,
             'status' => 'received',
@@ -38,7 +39,8 @@ class RazorpayWebhookController extends Controller
             'payload' => $payload,
         ]);
 
-        ProcessRazorpayWebhookJob::dispatch($event->getKey());
+        // Done at once: if it fails Razorpay sees an error and sends the event again.
+        ProcessRazorpayWebhookJob::dispatchSync($event->getKey());
 
         return response()->json([
             'success' => true,

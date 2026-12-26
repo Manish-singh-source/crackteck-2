@@ -44,6 +44,12 @@ class CheckPanelPermission
         $permission = PanelPermission::forRoute($routeName, $request->method());
 
         if (PanelPermission::allows($user, $permission)) {
+            if ($screen = \App\Support\OldAccountsPages::replacement($routeName, $request)) {
+                return $request->expectsJson() || $request->ajax()
+                    ? response()->json(['success' => false, 'message' => 'Use the new Accounts screens.'], 403)
+                    : redirect()->route($screen);
+            }
+
             return $next($request);
         }
 

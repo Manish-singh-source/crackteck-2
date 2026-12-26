@@ -14,6 +14,7 @@ class ScrapItem extends Model
         'product_id',
         'product_serial_id',
         'warranty_claim_id',
+        'damaged_stock_id',
         'serial_number',
         'product_name',
         'product_sku',

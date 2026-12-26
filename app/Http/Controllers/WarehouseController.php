@@ -20,7 +20,7 @@ class WarehouseController extends Controller
             $warehouses->where('status', request('status'));
         }
 
-        $warehouses = $warehouses->get();
+        $warehouses = $warehouses->with('branch')->withCount(['stocks as stocked_products' => fn ($q) => $q->where('quantity', '>', 0)])->withSum('stocks as stock_units', 'quantity')->get();
 
         return view('/warehouse/warehouses-list/index', compact('warehouses'));
     }
@@ -126,7 +126,16 @@ class WarehouseController extends Controller
 
     public function updateStatus(Request $request, $id)
     {
-        $warehouse = Warehouse::find($id);
+        $request->validate(['default_warehouse' => 'required|in:yes,no', 'status' => 'required|in:active,inactive', 'verification_status' => 'required|in:pending,verified,rejected']);
+        $warehouse = Warehouse::findOrFail($id);
+        if ($request->status === 'inactive' && $warehouse->status === 'active') {
+            if ($request->default_warehouse === 'yes') {
+                return back()->with('error', 'The default warehouse cannot be deactivated. Make another warehouse the default first.');
+            }
+            if ($warehouse->stocks()->where('quantity', '!=', 0)->exists()) {
+                return back()->with('error', 'This warehouse still has stock. Transfer the stock before you deactivate it.');
+            }
+        }
 
         if (
             $request->default_warehouse === 'yes' &&
@@ -156,6 +165,9 @@ class WarehouseController extends Controller
         }
         if ($warehouse->products_count > 0) {
             return redirect()->route('warehouses-list.index')->with('error', 'Cannot delete warehouse with associated products.');
+        }
+        if ($warehouse->stocks()->where('quantity', '!=', 0)->exists() || DB::table('stock_movements')->where('warehouse_id', $id)->exists() || DB::table('stock_receipts')->where('warehouse_id', $id)->exists() || DB::table('stock_transfers')->where(fn ($q) => $q->where('from_warehouse_id', $id)->orWhere('to_warehouse_id', $id))->exists()) {
+            return redirect()->route('warehouses-list.index')->with('error', 'This warehouse has stock or stock history, so it cannot be deleted. Deactivate it instead.');
         }
         $warehouse->delete();
 

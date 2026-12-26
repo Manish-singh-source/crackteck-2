@@ -32,6 +32,8 @@ use Illuminate\Support\Facades\Validator;
 
 class AllServicesController extends Controller
 {
+    private const APP_PAYMENT_MESSAGE = 'Payment received. It will show as paid once it is confirmed.';
+
     //
 
     protected function getRoleId($roleId)
@@ -355,6 +357,7 @@ class AllServicesController extends Controller
                         'customer_id' => $request->user_id,
                         'customer_address_id' => $request->customer_address_id,
                         'amc_plan_id' => $request->amc_plan_id,
+                        'payment_amount' => (int) round((float) AmcPlan::whereKey($request->amc_plan_id)->value('total_cost')), // shown as due in Accounts until paid
                         'request_date' => now(),
                         'request_source' => 'customer',
                         'status' => 'pending',
@@ -1051,7 +1054,8 @@ class AllServicesController extends Controller
         $validated = Validator::make($request->all(), [
             'role_id' => 'required|in:4',
             'user_id' => 'required|integer|exists:customers,id',
-            'amount' => 'required|numeric|min:0',
+            'amount' => 'required|numeric|min:0.01',
+            'transaction_id' => 'nullable|string|max:100',
         ]);
 
         if ($validated->fails()) {
@@ -1065,82 +1069,19 @@ class AllServicesController extends Controller
             return response()->json(['success' => false, 'message' => 'Invalid role_id provided.'], 400);
         }
 
-        try {
-
-            // Find the quotation invoice
-            $invoice = QuotationInvoice::with(['quoteDetails.products', 'quoteDetails.amcDetail'])->where('id', $id)->first();
-
-            if (! $invoice) {
-                return response()->json(['success' => false, 'message' => 'Invoice not found.'], 404);
-            }
-
-            // Update the invoice status to paid
-            $invoice->update([
-                'paid_amount' => $validated['amount'],
-                'payment_method' => 'online', // Assuming payment method is online, you can modify as needed
-                'payment_status' => 'paid',
-                'paid_at' => now(),
-            ]);
-
-            if ($invoice->quoteDetails && $invoice->quoteDetails->leadDetails) {
-                $invoice->quoteDetails->leadDetails->update(['status' => 'won']);
-            }
-
-            $uniqId = uniqid();
-            $amc = Amc::create([
-                'request_id' => $uniqId,
-                'service_type' => 'amc',
-                'customer_id' => $invoice->customer_id ?? null,
-                'customer_address_id' => $invoice->quoteDetails->leadDetails->customer_address_id ?? null,
-                'amc_plan_id' => $invoice->amc_plan_id ?? null,
-                'request_date' => now(),
-                'request_source' => 'lead_won',
-                'status' => 'active',
-                'created_by' => Auth::id(),
-            ]);
-
-            $amcPlan = AmcPlan::where('id', $invoice->amc_plan_id)->first();
-
-            $monthGap = $amcPlan->duration / $amcPlan->total_visits; // Calculate the month gap between visits
-            $startVisitDate = now()->addDays(5); // Start visit date is the initial visit date of the service request
-            $nextVisitDate = $startVisitDate->addMonths($monthGap); // Set the next visit date based on the month gap
-
-            foreach (range(1, $amcPlan->total_visits) as $visitNumber) {
-                // Create a service request visit for each visit
-                // service_request_id	scheduled_at	completed_at	remarks	report	visits_count	status	created_at	updated_at
-                $amc->amcScheduleMeetings()->create([
-                    'amc_id' => $amc->id,
-                    'scheduled_at' => $nextVisitDate,
-                    'completed_at' => null,
-                    'remarks' => null,
-                    'report' => null,
-                    'visits_count' => $visitNumber,
-                    'status' => 'scheduled',
-                ]);
-
-                // Update the next visit date for the next iteration
-                $nextVisitDate = $nextVisitDate->addMonths($monthGap);
-            }
-
-            // add service request products according to quotation products
-            foreach ($invoice->items as $item) {
-                AmcProduct::create([
-                    'amc_id' => $amc->id,
-                    'name' => $item->name ?? 'N/A',
-                    'type' => $item->type ?? 'N/A',
-                    'model_no' => $item->model_no ?? 'N/A',
-                    'sku' => $item->sku ?? null,
-                    'hsn' => $item->hsn ?? null,
-                    'purchase_date' => $item->purchase_date ?? 'N/A',
-                    'brand' => $item->brand ?? 'N/A',
-                    'description' => $item->description ?? 'N/A',
-                ]);
-            }
-
-            return response()->json(['success' => true, 'message' => 'Invoice paid successfully.'], 200);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'Payment processing failed.', 'errors' => $e->getMessage()], 500);
+        // Own, live invoice only
+        $invoice = QuotationInvoice::where('id', $id)->where('customer_id', $validated['user_id'])->whereNotIn('status', ['draft', 'rejected', 'cancelled'])->first();
+        if (! $invoice) {
+            return response()->json(['success' => false, 'message' => 'Invoice not found.'], 404);
         }
+        if ($invoice->payment_status === 'paid') {
+            return response()->json(['success' => true, 'message' => 'Invoice paid successfully.', 'payment_status' => 'paid'], 200); // sent again by the app
+        }
+
+        // The invoice becomes paid (and its AMC starts) when Accounts confirms the money.
+        $entry = app(\App\Services\Accounts\AppPayments::class)->report('invoice', $invoice->id, (int) $validated['user_id'], (float) $validated['amount'], $validated['transaction_id'] ?? null);
+
+        return response()->json(['success' => true, 'message' => self::APP_PAYMENT_MESSAGE, 'payment_status' => $invoice->payment_status, 'confirmation_status' => $entry->status], 200);
     }
 
     // display invoice to the customer according to quotation id
@@ -1485,6 +1426,7 @@ class AllServicesController extends Controller
             'customer_id' => 'required|integer|exists:customers,id',
             'service_request_quotations_id' => 'required|integer|exists:service_request_quotations,id',
             'amount' => 'required|numeric|min:0.01',
+            'transaction_id' => 'nullable|string|max:100',
         ]);
 
         if ($validated->fails()) {
@@ -1509,44 +1451,41 @@ class AllServicesController extends Controller
             return response()->json(['success' => false, 'message' => 'Service request quotation does not belong to this customer.'], 403);
         }
 
-        // Update the quotation with payment details
-        $newPaidAmount = ($quotation->paid_amount ?? 0) + $validated['amount'];
-
-        // Determine payment status based on paid amount
-        $paymentStatus = 'partial';
-        if ($newPaidAmount >= $quotation->grand_total) {
-            $paymentStatus = 'paid';
-        } elseif ($newPaidAmount <= 0) {
-            $paymentStatus = 'pending';
+        // The app may send the same payment again after a lost connection: a bill that is fully paid is not paid twice.
+        if ((float) $quotation->grand_total > 0 && (float) $quotation->paid_amount >= (float) $quotation->grand_total) {
+            return response()->json(['success' => true, 'message' => 'This bill is already paid.', 'quotation_id' => $quotation->id, 'paid_amount' => (float) $quotation->paid_amount, 'grand_total' => $quotation->grand_total, 'payment_status' => 'paid', 'payment_method' => $quotation->payment_method, 'paid_at' => $quotation->paid_at], 200);
         }
 
-        $quotation->update([
-            'paid_amount' => $newPaidAmount,
-            'payment_status' => $paymentStatus,
-            'payment_method' => 'phonepe',
-            'paid_at' => now(),
-        ]);
-
-        \App\Models\ServiceRequestPayment::create([
-            'service_request_id' => $serviceRequest->id,
-            'transaction_id' => 'APP-' . \Illuminate\Support\Str::ulid(),
-            'total_amount' => $validated['amount'],
-            'payment_gateway' => 'phonepe',
-            'payment_method' => 'online',
-            'payment_status' => 'completed',
-            'payment_date' => now(),
-        ]);
+        // The bill becomes paid when Accounts confirms the money.
+        $entry = app(\App\Services\Accounts\AppPayments::class)->report('service', $quotation->id, (int) $validated['customer_id'], (float) $validated['amount'], $validated['transaction_id'] ?? null);
 
         return response()->json([
             'success' => true,
-            'message' => 'Payment successful.',
+            'message' => self::APP_PAYMENT_MESSAGE,
             'quotation_id' => $quotation->id,
-            'paid_amount' => $newPaidAmount,
+            'paid_amount' => (float) $quotation->paid_amount,
             'grand_total' => $quotation->grand_total,
-            'payment_status' => $paymentStatus,
+            'payment_status' => (float) $quotation->paid_amount > 0 ? 'partial' : 'pending',
+            'confirmation_status' => $entry->status,
             'payment_method' => 'phonepe',
-            'paid_at' => $quotation->paid_at,
+            'paid_at' => null,
         ], 200);
+    }
+
+    /** Bills, payments and balance of the logged-in customer, the same figures Accounts sees. */
+    public function paymentHistory(Request $request)
+    {
+        $validated = Validator::make($request->all(), ['role_id' => 'required|in:4', 'user_id' => 'required|integer|exists:customers,id']);
+        if ($validated->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validated->errors()], 422);
+        }
+        ['invoices' => $invoices, 'receipts' => $receipts] = app(\App\Services\Accounts\AccountsLedger::class)->forCustomer($request->integer('user_id'));
+
+        return ApiResponse::success([
+            'outstanding' => round($invoices->sum('balance'), 2),
+            'invoices' => $invoices->map(fn ($r) => ['number' => $r['number'], 'type' => $r['type_label'], 'reference_id' => $r['ref'], 'date' => $r['date']->toDateString(), 'due_date' => $r['due_date']->toDateString(), 'total' => $r['net_total'], 'paid' => $r['paid'], 'balance' => $r['balance'], 'status' => $r['status_label']])->values(),
+            'payments' => $receipts->map(fn ($r) => ['number' => $r['number'], 'invoice_number' => $r['invoice_number'], 'date' => $r['date']->toDateString(), 'amount' => $r['amount'], 'mode' => $r['mode_label'], 'transaction_reference' => $r['reference'], 'is_refund' => $r['is_refund'], 'status' => $r['status_label']])->values(),
+        ], 'Payment history retrieved successfully.');
     }
 
     public function customerAmcs(Request $request) {

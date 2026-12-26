@@ -222,6 +222,11 @@ class PanelPermission
         $modules = array_keys(config('panel_permissions.modules', []));
         $candidates = [];
 
+        // The Accounts dashboard is not a listing page, but it is where Accounts staff should land.
+        if ($panel === 'CRM' && self::allows($user, 'Accounts Dashboard View')) {
+            $candidates['accounts.dashboard'] = array_search('Accounts Dashboard', $modules, true);
+        }
+
         foreach (Route::getRoutes()->getRoutesByName() as $name => $route) {
             if (! in_array('GET', $route->methods(), true) || ! str_ends_with($name, '.index') || $route->parameterNames()) {
                 continue;

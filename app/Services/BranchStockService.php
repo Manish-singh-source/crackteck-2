@@ -7,8 +7,10 @@ use App\Models\ProductSerial;
 use App\Models\StockMovement;
 use App\Models\Warehouse;
 use App\Models\WarehouseStock;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Stock per warehouse (and so per branch).
@@ -28,6 +30,9 @@ class BranchStockService
 
     private static ?string $note = null;
 
+    /** Movement type and source document of the change being booked, set by change(). */
+    private static array $meta = [];
+
     /** Run $callback with stock changes booked against $warehouseId. */
     public static function using(?int $warehouseId, callable $callback, ?string $note = null)
     {
@@ -44,6 +49,51 @@ class BranchStockService
 
     /** True while a transfer moves stock itself (the product total does not change). */
     private static bool $silent = false;
+
+    /** Change the product total without touching any warehouse row (the units already left it, e.g. lost in transit). */
+    public static function silently(callable $callback)
+    {
+        $previous = self::$silent;
+        self::$silent = true;
+        try {
+            return $callback();
+        } finally {
+            self::$silent = $previous;
+        }
+    }
+
+    /**
+     * Book a stock change of one product in one warehouse: product total, warehouse stock and history together.
+     * The product row is locked, so call it inside a transaction.
+     */
+    public static function change(int $productId, int $warehouseId, int $delta, string $type, ?Model $ref, string $note): Product
+    {
+        $product = Product::whereKey($productId)->lockForUpdate()->firstOrFail();
+        if ($delta === 0) {
+            return $product;
+        }
+        if ($delta < 0 && ($have = self::quantity($productId, $warehouseId)) < -$delta) {
+            throw ValidationException::withMessages(['quantity' => "{$product->product_name}: only {$have} in ".(Warehouse::whereKey($warehouseId)->value('name') ?? 'the warehouse').', '.(-$delta).' needed.']);
+        }
+        self::$meta = ['type' => $type, 'ref_type' => $ref ? $ref::class : null, 'ref_id' => $ref?->getKey()];
+        try {
+            self::using($warehouseId, fn () => $product->update(['stock_quantity' => (int) $product->stock_quantity + $delta]), $note);
+        } finally {
+            self::$meta = [];
+        }
+
+        return $product;
+    }
+
+    /** History line for units that changed state without changing the warehouse quantity. */
+    public static function note(int $productId, ?int $warehouseId, int $quantity, string $type, ?Model $ref, string $note): void
+    {
+        $now = $warehouseId ? self::quantity($productId, $warehouseId) : 0;
+        StockMovement::create([
+            'product_id' => $productId, 'warehouse_id' => $warehouseId, 'movement_type' => $type, 'quantity' => $quantity, 'stock_before' => $now, 'stock_after' => $now,
+            'reference_type' => $ref ? $ref::class : null, 'reference_id' => $ref?->getKey(), 'created_by' => Auth::guard('staff_web')->id(), 'notes' => $note,
+        ]);
+    }
 
     public static function defaultWarehouseId(): ?int
     {
@@ -127,12 +177,12 @@ class BranchStockService
             StockMovement::create([
                 'product_id' => $productId,
                 'warehouse_id' => $warehouseId,
-                'movement_type' => $type,
+                'movement_type' => self::$meta['type'] ?? $type,
                 'quantity' => abs($delta),
                 'stock_before' => $before,
                 'stock_after' => $before + $delta,
-                'reference_type' => $refType,
-                'reference_id' => $refId,
+                'reference_type' => $refType ?? self::$meta['ref_type'] ?? null,
+                'reference_id' => $refId ?? self::$meta['ref_id'] ?? null,
                 'created_by' => Auth::guard('staff_web')->id() ?? null,
                 'notes' => $note ?? self::$note ?? self::describeRequest(),
             ]);

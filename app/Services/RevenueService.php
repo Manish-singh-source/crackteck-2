@@ -39,7 +39,7 @@ class RevenueService
             ->get();
 
         // Cash that accounts confirmed but that has no completed payment row, so it is not counted above
-        $cash = DB::table('cash_received as cr')->whereNull('cr.deleted_at')->where('cr.status', 'received')
+        $cash = DB::table('cash_received as cr')->whereNull('cr.deleted_at')->where('cr.status', 'received')->whereNull('cr.quotation_invoice_id')
             ->whereBetween('cr.created_at', [$from, $to])
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('order_payments as op')
                 ->whereColumn('op.order_id', 'cr.order_id')->where('op.status', 'completed')->whereNull('op.deleted_at'))

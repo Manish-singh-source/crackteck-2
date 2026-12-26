@@ -37,7 +37,7 @@
                     <td>{{ $r['product']->product_name }} <small class="text-muted d-block">{{ $r['product']->sku }}{{ $r['product']->brand ? ' · '.$r['product']->brand->name : '' }}</small></td>
                     @foreach ($warehouses->groupBy(fn ($w) => $w->branch?->name ?? 'No branch') as $ws)@foreach ($ws as $w)
                         @php $q = $r['per'][$w->id]; $s = $r['serials'][$w->id]; @endphp
-                        <td class="text-end {{ $q <= 0 ? 'text-muted' : ($q <= \App\Models\Product::LOW_STOCK_THRESHOLD ? 'text-warning fw-semibold' : '') }}">{{ $q }}@if ($s && $s !== $q)<small class="d-block text-muted" title="Serial-tracked units in stock here">{{ $s }} serials</small>@endif</td>
+                        <td class="text-end {{ $q <= 0 ? 'text-muted' : ($q <= $r['product']->alertLevel() ? 'text-warning fw-semibold' : '') }}">{{ $q }}@if ($s && $s !== $q)<small class="d-block text-muted" title="Serial-tracked units in stock here">{{ $s }} serials</small>@endif</td>
                     @endforeach @endforeach
                     <td class="text-end fw-semibold">{{ (int) $r['product']->stock_quantity }}</td>
                 </tr>
@@ -47,7 +47,7 @@
             </tbody>
             <tfoot class="table-light"><tr><th>Total units</th>@foreach ($warehouses->groupBy(fn ($w) => $w->branch?->name ?? 'No branch') as $ws)@foreach ($ws as $w)<th class="text-end">{{ $totals[$w->id] }}</th>@endforeach @endforeach<th class="text-end">{{ $rows->sum(fn ($r) => (int) $r['product']->stock_quantity) }}</th></tr></tfoot>
         </table>
-        <small class="text-muted">Yellow = at or below the low-stock level ({{ \App\Models\Product::LOW_STOCK_THRESHOLD }}). Units on a transfer that is in transit are in no warehouse until received, so a column total can be lower than "Total (all)" while a transfer is on the road.</small>
+        <small class="text-muted">Yellow = at or below the product's Minimum Stock Alert. Units on a transfer that is in transit are in no warehouse until received, so a column total can be lower than "Total (all)" while a transfer is on the road.</small>
     </div></div>
 </div></div>
 @endsection

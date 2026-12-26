@@ -26,6 +26,12 @@ class Vendor extends Model
         'created_by',
     ];
 
+    /** Company name, else the contact person. */
+    public function displayName(): string
+    {
+        return $this->company_name ?: trim($this->first_name.' '.$this->last_name);
+    }
+
     public function products()
     {
         return $this->hasMany(Product::class, 'vendor_id');

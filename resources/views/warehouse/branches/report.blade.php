@@ -52,7 +52,7 @@
                     <td class="text-nowrap">{{ \Carbon\Carbon::parse($m->created_at)->format('d M Y, h:i A') }}</td>
                     <td>{{ $m->branch ?? '—' }} / {{ $m->warehouse }}</td>
                     <td>{{ $m->product_name }}</td>
-                    <td><span class="badge bg-{{ $types[$m->movement_type][1] ?? 'secondary' }}-subtle text-{{ $types[$m->movement_type][1] ?? 'secondary' }}">{{ $types[$m->movement_type][0] ?? $m->movement_type }}</span></td>
+                    <td><span class="badge bg-{{ $types[$m->movement_type][1] ?? 'secondary' }}-subtle text-{{ $types[$m->movement_type][1] ?? 'secondary' }}">{{ \App\Models\StockMovement::TYPES[$m->movement_type] ?? $m->movement_type }}</span></td>
                     <td class="text-end">{{ $m->quantity }}</td><td class="text-end">{{ $m->stock_before }} → {{ $m->stock_after }}</td>
                     <td>{{ trim($m->staff_name) ?: 'System' }}</td><td class="small text-muted">{{ $m->notes }}</td>
                 </tr>

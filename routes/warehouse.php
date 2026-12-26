@@ -22,8 +22,9 @@ use Illuminate\Support\Facades\Route;
 // *******************************************************************************************************************************************************
 
 Route::prefix('demo/warehouse')->group(function () {
+    Route::get('/index', [\App\Http\Controllers\Warehouse\DashboardController::class, 'index'])->name('warehouse/index');
     Route::controller(WarehouseDashboardController::class)->group(function () {
-        Route::get('/index', 'index')->name('warehouse/index');
+        Route::get('/analytics', 'index')->name('warehouse.analytics');
         Route::get('/dashboard-data', 'data')->name('warehouse.dashboard.data');
     });
 
@@ -74,12 +75,8 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::get('/vendor-purchase-bills', 'index')->name('vendor.index');
         // Create Vendor Purchase Bill Page
         Route::get('/create-vendor-purchase-bill', 'create')->name('vendor.create');
-        // Store Vendor Purchase Bill
-        Route::post('/create-vendor-purchase-bill', 'store')->name('vendor.store');
         // View Vendor Purchase Bill Page
         Route::get('/view-vendor-purchase-bill/{id}', 'view')->name('vendor.view');
-        // Receive stock (goods receipt) against the bill
-        Route::post('/view-vendor-purchase-bill/{id}/receive-stock', [\App\Http\Controllers\StockReceiptController::class, 'store'])->name('vendor.receive-stock');
         // Edit Vendor Purchase Bill Page
         Route::get('/edit-vendor-purchase-bill/{id}', 'edit')->name('vendor.edit');
         // Update Vendor Purchase Bill
@@ -233,6 +230,7 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::get('/create', 'create')->name('stock-transfers.create');
         Route::post('/', 'store')->name('stock-transfers.store');
         Route::get('/{transfer}', 'show')->whereNumber('transfer')->name('stock-transfers.show');
+        Route::get('/{transfer}/print', 'print')->whereNumber('transfer')->name('stock-transfers.print');
         Route::post('/{transfer}/approve', 'approve')->whereNumber('transfer')->name('stock-transfers.approve');
         Route::post('/{transfer}/dispatch', 'send')->whereNumber('transfer')->name('stock-transfers.dispatch');
         Route::post('/{transfer}/receive', 'receive')->whereNumber('transfer')->name('stock-transfers.receive');
@@ -250,4 +248,75 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::post('/', 'store')->name('purchase-requests.store');
         Route::put('/{purchaseRequest}', 'update')->whereNumber('purchaseRequest')->name('purchase-requests.update');
     });
+    // ------------------------------------------------------------ Warehouse module: purchases, GRN, stock, engineer stock, serials, damage, reports
+    Route::controller(\App\Http\Controllers\Warehouse\PurchaseController::class)->prefix('/purchases')->name('purchases.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::prefix('/orders')->name('orders.')->group(function () {
+            Route::get('/create', 'createOrder')->name('create');
+            Route::post('/', 'storeOrder')->name('store');
+            Route::get('/{order}', 'showOrder')->whereNumber('order')->name('show');
+            Route::get('/{order}/edit', 'editOrder')->whereNumber('order')->name('edit');
+            Route::put('/{order}', 'updateOrder')->whereNumber('order')->name('update');
+            Route::post('/{order}/submit', 'submitOrder')->whereNumber('order')->name('submit');
+            Route::post('/{order}/cancel', 'cancelOrder')->whereNumber('order')->name('cancel');
+            Route::get('/{order}/print', 'printOrder')->whereNumber('order')->name('print');
+        });
+        Route::prefix('/direct')->name('direct.')->group(function () {
+            Route::get('/create', 'createDirect')->name('create');
+            Route::post('/', 'storeDirect')->name('store');
+            Route::get('/{bill}', 'showDirect')->whereNumber('bill')->name('show');
+            Route::get('/{bill}/edit', 'editDirect')->whereNumber('bill')->name('edit');
+            Route::put('/{bill}', 'updateDirect')->whereNumber('bill')->name('update');
+            Route::get('/{bill}/print', 'printDirect')->whereNumber('bill')->name('print');
+        });
+    });
+    Route::controller(\App\Http\Controllers\Warehouse\GrnController::class)->prefix('/grn')->name('grn.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{receipt}', 'show')->whereNumber('receipt')->name('show');
+        Route::get('/{receipt}/edit', 'edit')->whereNumber('receipt')->name('edit');
+        Route::put('/{receipt}', 'update')->whereNumber('receipt')->name('update');
+        Route::post('/{receipt}/delete', 'destroy')->whereNumber('receipt')->name('destroy');
+        Route::get('/{receipt}/print', 'print')->whereNumber('receipt')->name('print');
+    });
+    Route::controller(\App\Http\Controllers\Warehouse\StockController::class)->group(function () {
+        Route::get('/stock', 'index')->name('stock.index');
+        Route::get('/stock/history', 'history')->name('stock.history');
+        Route::get('/stock/{product}', 'show')->whereNumber('product')->name('stock.show');
+        Route::get('/stock-adjustments', 'adjustments')->name('stock-adjustments.index');
+        Route::get('/stock-adjustments/create', 'createAdjustment')->name('stock-adjustments.create');
+        Route::post('/stock-adjustments', 'storeAdjustment')->name('stock-adjustments.store');
+        Route::get('/stock-adjustments/{adjustment}', 'showAdjustment')->whereNumber('adjustment')->name('stock-adjustments.show');
+        Route::post('/stock-adjustments/{adjustment}/decide', 'decideAdjustment')->whereNumber('adjustment')->name('stock-adjustments.decide');
+    });
+    Route::controller(\App\Http\Controllers\Warehouse\EngineerStockController::class)->prefix('/engineer-stock')->name('engineer-stock.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/requests', 'requestList')->name('requests');
+        Route::post('/requests/{part}/decline', 'decline')->whereNumber('part')->name('decline');
+        Route::get('/returns', 'returns')->name('returns');
+        Route::get('/returns/{log}', 'verifyForm')->whereNumber('log')->name('verify-form');
+        Route::post('/returns/{log}', 'verify')->whereNumber('log')->name('verify');
+        Route::get('/issue', 'create')->name('create');
+        Route::post('/issue', 'store')->name('store');
+        Route::get('/{stock}', 'show')->whereNumber('stock')->name('show');
+        Route::post('/{stock}/consume', 'consume')->whereNumber('stock')->name('consume');
+        Route::post('/{stock}/return', 'returnStock')->whereNumber('stock')->name('return');
+    });
+    Route::controller(\App\Http\Controllers\Warehouse\SerialController::class)->prefix('/serials')->name('serials.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{serial}', 'show')->whereNumber('serial')->name('show');
+        Route::post('/{serial}', 'update')->whereNumber('serial')->name('update');
+        Route::post('/{serial}/remove', 'remove')->whereNumber('serial')->name('remove');
+    });
+    Route::controller(\App\Http\Controllers\Warehouse\DamagedStockController::class)->prefix('/damaged-stock')->name('damaged-stock.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{damaged}', 'show')->whereNumber('damaged')->name('show');
+        Route::post('/{damaged}/move', 'move')->whereNumber('damaged')->name('move');
+    });
+    Route::get('/reports', [\App\Http\Controllers\Warehouse\ReportController::class, 'index'])->name('warehouse-reports.index');
 });

@@ -128,21 +128,8 @@ class CashReceivedController extends Controller
             // Start database transaction
             DB::beginTransaction();
 
-            // Update cash_received status to 'received'
-            $cashReceived->update([
-                'status' => CashReceived::STATUS_RECEIVED,
-            ]);
-
-            // Update related payment records
-            if ($cashReceived->isOrderBased()) {
-                // Update order_payments status to 'completed'
-                OrderPayment::where('order_id', $cashReceived->order_id)
-                    ->update(['status' => 'completed']);
-            } elseif ($cashReceived->isServiceRequestBased()) {
-                // Update service_request_payments payment_status to 'completed'
-                ServiceRequestPayment::where('service_request_id', $cashReceived->service_request_id)
-                    ->update(['payment_status' => 'completed']);
-            }
+            // Only the cash of this collection is completed; failed or pending online payments stay as they are.
+            app(\App\Services\Accounts\AccountsEntry::class)->settleCash($cashReceived->id);
 
             DB::commit();
 

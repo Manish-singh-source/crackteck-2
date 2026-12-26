@@ -143,11 +143,11 @@ class StaffWalletController extends Controller
         $staffType = $staff->staff_role;
 
         // Validate that staff_type is valid (engineer or delivery_man)
-        $validStaffTypes = ['engineer', 'delivery_man'];
+        $validStaffTypes = ['engineer', 'delivery_man', 'sales_person'];
         if (! in_array($staffType, $validStaffTypes)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Invalid staff role. Only engineer or delivery_man can submit reimbursements.',
+                'message' => 'Invalid staff role. Only engineer, delivery_man or sales_person can submit reimbursements.',
             ], 422);
         }
 

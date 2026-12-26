@@ -126,12 +126,16 @@ class SparePartWorkflowService
             if (! $product) {
                 throw ValidationException::withMessages(['issue' => 'The requested part no longer exists in the catalogue.']);
             }
+            // Units promised to other approved requests or transfers are not free to hand out.
+            if ($warehouseId && ($free = Warehouse\StockFigures::available($product->id, $warehouseId, ['part' => $part->id])) < $qty) {
+                throw ValidationException::withMessages(['issue' => "Not enough free stock of {$product->product_name} in the selected warehouse: {$free} available, {$qty} needed."]);
+            }
             if ((int) $product->stock_quantity < $qty) {
                 throw ValidationException::withMessages(['issue' => "Not enough stock for {$product->product_name}: {$product->stock_quantity} available, {$qty} needed."]);
             }
 
             // Serial number verification: required when the part is tracked by serial.
-            $tracked = ProductSerial::where('product_id', $product->id)->exists();
+            $tracked = $product->isSerialized();
             $issued = [];
             if ($tracked) {
                 if (count($serials) !== $qty) {
@@ -151,7 +155,6 @@ class SparePartWorkflowService
                     if ($warehouseId && $serial->warehouse_id && (int) $serial->warehouse_id !== $warehouseId) {
                         throw ValidationException::withMessages(['serials' => "Serial {$sn} is in ".($serial->warehouse?->name ?? 'another warehouse').', not in the warehouse issuing the part.']);
                     }
-                    $serial->update(['status' => 'sold']);
                     $issued[] = ['id' => $serial->id, 'serial' => $sn];
                 }
             }
@@ -176,6 +179,15 @@ class SparePartWorkflowService
                 // existing "assign to engineer / delivery man" step (needs customer_approved) still follows.
                 'warehouse_approved_at' => $part->warehouse_approved_at ?? now(),
             ]);
+
+            // From here the units are on the engineer's account until they are used on the case or returned.
+            if ($engineerId = $part->engineer_id ?: ($part->assigned_person_type === 'engineer' ? $part->assigned_person_id : null)) {
+                app(Warehouse\EngineerStockService::class)->hold((int) $engineerId, $product, $qty, ProductSerial::whereIn('id', array_column($issued, 'id'))->get(), [
+                    'warehouse_id' => $warehouseId, 'request_part_id' => $part->id, 'remarks' => 'Spare part request #'.$part->id,
+                ]);
+            } else {
+                ProductSerial::whereIn('id', array_column($issued, 'id'))->update(['status' => 'sold']);
+            }
         });
 
         return $part->fresh();

@@ -60,10 +60,9 @@
                                                             <tr>
                                                                 <th>Sr. No.</th>
                                                                 <th>Vendor Code</th>
-                                                                 <th>Company Name</th>
-                                                                <th>First Name</th>
-                                                                <th>Last Name</th>
-                                                                <th>Phone</th>
+                                                                <th>Vendor Name</th>
+                                                                <th>Contact Person</th>
+                                                                <th>Mobile</th>
                                                                 <th>Email</th>
                                                                 <th>GST No</th>
                                                                 {{-- <th>No of PO</th> --}}
@@ -76,9 +75,8 @@
                                                                 <tr>
                                                                     <td>{{ $loop->iteration }}</td>
                                                                     <td>{{ $vendor->vendor_code ?? 'N/A' }}</td>
-                                                                     <td>{{ $vendor->company_name ?? 'N/A' }}</td>
-                                                                    <td>{{ $vendor->first_name ?? 'N/A' }}</td>
-                                                                    <td>{{ $vendor->last_name ?? 'N/A' }}</td>
+                                                                    <td>{{ $vendor->displayName() }}</td>
+                                                                    <td>{{ trim($vendor->first_name.' '.$vendor->last_name) ?: 'N/A' }}</td>
                                                                     <td>{{ $vendor->phone ?? 'N/A' }}</td>
                                                                     <td>{{ $vendor->email ?? 'N/A' }}</td>
                                                                     <td>{{ $vendor->gst_no ?? 'N/A' }}</td>

@@ -3,12 +3,16 @@
 namespace App\Http\Controllers\Warehouse;
 
 use App\Http\Controllers\Controller;
+use App\Models\DamagedStock;
 use App\Models\ProductSerial;
 use App\Models\ScrapItem;
+use App\Services\BranchStockService;
+use App\Services\Warehouse\DamagedStockService;
+use App\Services\Warehouse\Serials;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class ScrapItemController extends Controller
 {
@@ -33,162 +37,69 @@ class ScrapItemController extends Controller
         return view('/warehouse/scrap-items/index', compact('scrapItems', 'totals'));
     }
 
-    public function addToScrap(Request $request)
+    /** Units leave available stock at once and are scrapped after approval (Damaged Stock). */
+    public function addToScrap(Request $request, DamagedStockService $damaged)
     {
-        $validator = Validator::make($request->all(), [
-            'serial_ids' => 'required|string',
-            'reason' => 'required|string|max:500',
-        ]);
-
+        $validator = Validator::make($request->all(), ['serial_ids' => 'required|string', 'reason' => 'required|string|max:255']);
         if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Validation failed',
-                'errors' => $validator->errors(),
-            ], 422);
+            return response()->json(['success' => false, 'message' => 'Validation failed', 'errors' => $validator->errors()], 422);
         }
-
-        try {
-            DB::beginTransaction();
-
-            $serialIds = array_map('trim', explode(',', $request->serial_ids));
-            $scrappedCount = 0;
-            $errors = [];
-
-            foreach ($serialIds as $serialId) {
-                if (empty($serialId)) {
-                    continue;
-                }
-
-                // Find the product serial
-                $productSerial = ProductSerial::with('product')
-                    ->where('auto_generated_serial', $serialId)
-                    ->orWhere('manual_serial', $serialId)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $productSerial) {
-                    $errors[] = "Serial ID '{$serialId}' not found or already inactive";
-
-                    continue;
-                }
-
-                if ($productSerial->status === 'scrap') {
-                    $errors[] = "Serial ID '{$serialId}' is already scrapped";
-
-                    continue;
-                }
-
-                // A sold unit already left stock when it was sold.
-                $wasInStock = $productSerial->status === 'active';
-                $product = $productSerial;
-                if (! $product) {
-                    $errors[] = "Product not found for serial ID '{$serialId}'";
-
-                    continue;
-                }
-
-                // Create scrap item record
-
-                ScrapItem::create([
-                    'product_id' => $product->product_id,
-                    'product_serial_id' => $product->id,
-                    'serial_number' => $productSerial->manual_serial ?: $productSerial->auto_generated_serial,
-                    'product_name' => $product->product?->product_name,
-                    'product_sku' => $product->product?->sku,
-                    'quantity_scrapped' => 1,
-                    'reason_for_scrap' => $request->reason,
-                    'scrap_notes' => $request->notes ?? null,
-                    'photos' => $request->photos ?? [],
-                    'scrapped_by' => auth('staff_web')->id(),
-                    'scrapped_at' => now(),
-                ]);
-
-                // Update product serial status
-                $productSerial->update(['status' => 'scrap']);
-
-                // Decrease product quantity
-                // update() so stock_status follows and the low-stock alert fires
-                if ($wasInStock && $product->product && $product->product->stock_quantity > 0) {
-                    $left = (int) $product->product->stock_quantity - 1;
-                    $product->product->update(['stock_quantity' => $left, 'stock_status' => \App\Models\Product::stockStatusFor($left)]);
-                }
-
-                $scrappedCount++;
+        $sent = 0;
+        $errors = [];
+        foreach (Serials::parse($request->serial_ids) as $code) {
+            try {
+                DB::transaction(function () use ($code, $request, $damaged) {
+                    $serial = ProductSerial::with('product')->code($code)->lockForUpdate()->first();
+                    if (! $serial?->product) {
+                        Serials::fail("Serial number '{$code}' was not found.");
+                    }
+                    if (! in_array($serial->status, ['active', 'sold', 'inactive'], true)) {
+                        Serials::fail("Serial number '{$code}' is ".mb_strtolower(ProductSerial::STATUSES[$serial->status][0] ?? $serial->status).'.');
+                    }
+                    $data = ['reason' => $request->reason, 'remarks' => is_string($request->notes) ? $request->notes : null];
+                    $warehouse = (int) ($serial->warehouse_id ?: BranchStockService::defaultWarehouseId());
+                    // A sold unit already left stock when it was sold.
+                    $records = $serial->status === 'active' ? $damaged->report($serial->product, $warehouse, 1, [$code], $data) : $damaged->record($serial->product, $warehouse, 1, [$serial], $data + ['source' => 'warehouse']);
+                    $damaged->move($records[0], 'scrap_requested', $request->reason);
+                });
+                $sent++;
+            } catch (ValidationException $e) {
+                $errors[] = $e->validator->errors()->first();
             }
-
-            DB::commit();
-
-            if ($scrappedCount > 0) {
-                $message = $scrappedCount.' item(s) scrapped successfully';
-                if (! empty($errors)) {
-                    $message .= '. Some items had errors: '.implode(', ', $errors);
-                }
-
-                return response()->json([
-                    'success' => true,
-                    'message' => $message,
-                    'scrapped_count' => $scrappedCount,
-                ]);
-            } else {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'No items were scrapped. Errors: '.implode(', ', $errors),
-                ], 400);
-            }
-        } catch (\Exception $e) {
-            DB::rollback();
-
-            return response()->json([
-                'success' => false,
-                'message' => 'An error occurred while scrapping items: '.$e->getMessage(),
-            ], 500);
         }
+        $problems = $errors ? ' '.implode(' ', $errors) : '';
+
+        return $sent ? response()->json(['success' => true, 'message' => "{$sent} item(s) sent for scrap approval.{$problems}", 'scrapped_count' => $sent])
+            : response()->json(['success' => false, 'message' => 'Nothing was sent for scrap.'.$problems], 400);
     }
 
-    public function removeFromScrap($id)
+    /** Put scrapped units back into the stock of the warehouse they came from. */
+    public function removeFromScrap(Request $request, $id)
     {
-        $validator = Validator::make(['id' => $id], [
-            'id' => 'required|exists:scrap_items,id',
-        ]);
+        $reply = fn (bool $ok, string $message) => $request->expectsJson() ? response()->json(['success' => $ok, 'message' => $message], $ok ? 200 : 422) : back()->with($ok ? 'success' : 'error', $message);
 
-        if ($validator->fails()) {
-            return redirect()->back()->with('error', 'Validation failed');
-        }
-        try {
-            DB::beginTransaction();
-
-            $scrapItem = ScrapItem::find($id);
-
-            // A unit scrapped from a warranty claim was already replaced for the customer;
-            // putting it back into stock would count it twice.
-            if ($scrapItem && $scrapItem->warranty_claim_id) {
-                DB::rollback();
-
-                return redirect()->back()->with('error', 'This unit was scrapped from a warranty claim and replaced. It cannot be restored to stock.');
+        return DB::transaction(function () use ($id, $reply) {
+            $item = ScrapItem::with(['productSerial', 'product'])->lockForUpdate()->find($id);
+            if (! $item) {
+                return $reply(false, 'This item is no longer in scrap.');
             }
-
-            if ($scrapItem) {
-                // Update product serial status
-                $scrapItem->productSerial?->update(['status' => 'active']);
-
-                // Increase product quantity
-                if ($scrapItem->product) {
-                    $quantity = (int) $scrapItem->product->stock_quantity + 1;
-                    $scrapItem->product->update(['stock_quantity' => $quantity, 'stock_status' => \App\Models\Product::stockStatusFor($quantity)]);
-                }
-
-                // Delete the scrap item record
-                $scrapItem->delete();
+            // The customer already got a replacement; putting the old unit back would count it twice.
+            if ($item->warranty_claim_id) {
+                return $reply(false, 'This unit was scrapped from a warranty claim and replaced. It cannot be restored to stock.');
             }
+            $damaged = $item->damaged_stock_id ? DamagedStock::find($item->damaged_stock_id) : null;
+            $warehouse = (int) ($damaged?->warehouse_id ?? $item->productSerial?->warehouse_id ?? $item->product?->warehouse_id ?? BranchStockService::defaultWarehouseId());
+            $item->productSerial?->update(['status' => 'active', 'warehouse_id' => $warehouse]);
+            if ($item->product) {
+                BranchStockService::change($item->product_id, $warehouse, max(1, (int) $item->quantity_scrapped), 'damage_restored', $damaged ?? $item, 'Restored from scrap');
+            }
+            if ($damaged) {
+                $damaged->update(['status' => 'restored']);
+                $damaged->logs()->create(['status' => 'restored', 'note' => 'Restored from scrap', 'staff_id' => auth('staff_web')->id()]);
+            }
+            $item->delete();
 
-            DB::commit();
-
-            return redirect()->back()->with('success', 'Item removed from scrap successfully');
-        } catch (\Exception $e) {
-            DB::rollback();
-
-            return redirect()->back()->with('error', 'An error occurred while removing item from scrap: '.$e->getMessage());
-        }
+            return $reply(true, 'Item restored to stock.');
+        });
     }
 }

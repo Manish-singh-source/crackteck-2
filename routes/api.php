@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\QuickServiceController;
 use App\Http\Controllers\Api\QuotationController;
+use App\Http\Controllers\Api\BillPaymentController;
 use App\Http\Controllers\Api\RazorpayWebhookController;
 use App\Http\Controllers\Api\ReplacementRequestController;
 use App\Http\Controllers\Api\RewardClaimController;
@@ -106,6 +107,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/checkout/razorpay/verify', [ApiCheckoutController::class, 'verifyRazorpayPayment']); // Verify Razorpay payment signature after successful checkout
         Route::post('/payments/{payment}/refund', PaymentRefundController::class); // Initiate refund for an e-commerce payment record
 
+        // Customer App: pay a service bill or quotation invoice with Razorpay (confirmed automatically)
+        Route::post('/bill-payment/razorpay', [BillPaymentController::class, 'create']);
+        Route::post('/bill-payment/razorpay/verify', [BillPaymentController::class, 'verify']);
+
         // Service request APIs: customer service booking, tracking, quotation review, and invoice/payment actions
         Route::controller(AllServicesController::class)->group(function () {
             Route::get('/services', 'servicesList'); // List available service categories for customers
@@ -134,6 +139,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/service-request-invoice/{id}/accept', 'acceptInvoice'); // Accept a generated service request invoice
             Route::post('/service-request-invoice/{id}/reject', 'rejectInvoice'); // Reject a generated service request invoice
             Route::post('/invoice-payment/{id}', 'payInvoice'); // Record payment against a service request invoice
+            Route::get('/payment-history', 'paymentHistory'); // Bills, payments and outstanding balance of the customer
             Route::post('/give-feedback', 'giveFeedback'); // Submit customer feedback after service completion
             Route::get('/get-all-feedback', 'getAllFeedback'); // List customer feedback entries
             Route::get('/get-feedback/{feedback_id}', 'getFeedback'); // Get one feedback entry by id

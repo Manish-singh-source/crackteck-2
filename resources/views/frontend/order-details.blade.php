@@ -1,5 +1,9 @@
 @extends('frontend/layout/master')
 
+@php
+    $isOnlineOrder = $order->orderPayments()->where('payment_method', 'online')->exists();
+    $canPayNow = $isOnlineOrder && in_array($order->payment_status, ['pending', 'failed'], true) && ! in_array($order->status, ['cancelled', 'returned'], true);
+@endphp
 @section('main-content')
 
     <!-- Breakcrumbs -->
@@ -68,7 +72,7 @@
                         <strong>{{ number_format($order->orderItems->sum('line_total') + $totals['shipping_charges'], 2) }}</strong>
                     </li>
                     <li>Payment method:
-                        <strong>{{ $order->payment_method === 'mastercard' ? 'Credit Card' : 'Cash on Delivery' }}</strong>
+                        <strong>{{ $order->payment_method === 'mastercard' ? 'Credit Card' : ($isOnlineOrder ? 'Online Payment' : 'Cash on Delivery') }}</strong>
                     </li>
                     @php
                         $status = [
@@ -152,7 +156,7 @@
                             @else
                                 <div class="d-flex">
                                     <p class="me-2">Payment Method : </p>
-                                    <p class="text-dark fw-medium">Cash on Delivery</p>
+                                    <p class="text-dark fw-medium">{{ $isOnlineOrder ? 'Online Payment' : 'Cash on Delivery' }}</p>
                                 </div>
                             @endif
                         </div>
@@ -288,6 +292,13 @@
                     $hasReward = $reward !== null;
                     $canClaimReward = $isDelivered && ! $hasReward;
                 @endphp
+
+                @if ($canPayNow)
+                    <div class="alert alert-warning mt-4 d-flex flex-wrap gap-3 align-items-center justify-content-between" id="payNowBox">
+                        <span>Payment for this order is not completed yet.</span>
+                        <button type="button" class="btn btn-primary" id="payNowBtn">Pay Now</button>
+                    </div>
+                @endif
 
                 @if ($canCancel || $isDelivered || $canClaimReward || $hasReward)
                     <div class="row mt-4">
@@ -832,6 +843,49 @@
             }
         }
     </script>
+
+    @if ($canPayNow)
+        <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+        <script>
+            $('#payNowBtn').on('click', function() {
+                const button = $(this).prop('disabled', true).text('Please wait...');
+                const reset = () => button.prop('disabled', false).text('Pay Now');
+                const fail = (xhr, text) => {
+                    alert(xhr.responseJSON?.message || text);
+                    reset();
+                };
+                const post = (url, data) => $.ajax({ url, method: 'POST', dataType: 'json', data: { _token: @json(csrf_token()), ...data } });
+
+                post(@json(route('checkout.razorpay.order', ['order' => $order->id]))).done(function(response) {
+                    if (typeof Razorpay === 'undefined') {
+                        alert('The payment window could not be loaded. Please refresh the page and try again.');
+                        reset();
+                        return;
+                    }
+                    const data = response.data.razorpay;
+                    const checkout = new Razorpay({
+                        key: data.key_id,
+                        amount: data.amount,
+                        currency: data.currency,
+                        order_id: data.order_id,
+                        name: 'SRB Computers',
+                        description: 'Order #' + response.data.order_number,
+                        handler: function(result) {
+                            post(@json(route('checkout.razorpay.verify')), {
+                                order_id: response.data.order_id,
+                                razorpay_order_id: result.razorpay_order_id,
+                                razorpay_payment_id: result.razorpay_payment_id,
+                                razorpay_signature: result.razorpay_signature
+                            }).done(() => location.reload())
+                              .fail(xhr => fail(xhr, 'Payment could not be verified. Please contact support if money was debited.'));
+                        },
+                        modal: { ondismiss: reset }
+                    });
+                    checkout.open();
+                }).fail(xhr => fail(xhr, 'Unable to start the payment. Please try again.'));
+            });
+        </script>
+    @endif
 
     {{-- Reward System JavaScript --}}
     <script>

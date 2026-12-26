@@ -24,6 +24,18 @@ class CreatePaymentOrderAction
             ]);
         }
 
+        if (in_array($order->status, ['cancelled', 'returned'], true)) {
+            throw ValidationException::withMessages([
+                'order' => ['This order is cancelled and cannot be paid.'],
+            ]);
+        }
+
+        if (in_array($order->payment_status, ['partial', 'refunded'], true)) {
+            throw ValidationException::withMessages([
+                'order' => ['This order already has a payment. Please contact support.'],
+            ]);
+        }
+
         return DB::transaction(function () use ($order) {
             $gatewayOrder = $this->gateway->createOrder($order);
 

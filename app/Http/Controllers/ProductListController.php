@@ -25,22 +25,30 @@ use Illuminate\Support\Facades\Validator;
 
 class ProductListController extends Controller
 {
-    /**
-     * Products List
-     *
-     * @return void
-     */
+    use \App\Http\Controllers\Warehouse\Listing;
+
+    /** Product catalogue, the same for every branch. */
     public function index(Request $request)
     {
-        $products = Product::query();
+        \App\Support\RequestText::clean($request);
+        $like = self::like($request);
+        $status = in_array($request->input('status'), ['active', 'inactive'], true) ? $request->input('status') : null;
+        $may = fn (string $r) => \App\Support\PanelPermission::allowsRoute($r);
 
-        if (request()->has('status') && request('status') !== 'all') {
-            $products->where('status', request('status'));
-        }
-
-        $products = $products->with(['brand', 'parentCategorie', 'subCategorie', 'warehouse', 'warehouseRack'])->get();
-
-        return view('/warehouse/product-list/index', compact('products'));
+        return $this->listing($request, [
+            'title' => 'Product Catalogue', 'subtitle' => 'Adding a product does not add stock. Stock is received with a GRN.', 'export' => 'products',
+            'buttons' => [['Add New Product', route('product-list.create'), 'product-list.create'], ['Opening Stock Import', route('opening-stock.create'), 'opening-stock.create']],
+            'rows' => Product::with(['brand', 'parentCategorie', 'subCategorie'])->whereNull('deleted_at')->when($status, fn ($q) => $q->where('status', $status))->when($request->integer('category_id'), fn ($q, $v) => $q->where('parent_category_id', $v))->when($request->integer('brand_id'), fn ($q, $v) => $q->where('brand_id', $v))
+                ->when($like, fn ($q) => $q->where(fn ($w) => $w->where('product_name', 'like', $like)->orWhere('sku', 'like', $like)->orWhere('model_no', 'like', $like)->orWhere('hsn_code', 'like', $like)))->latest('id'),
+            'filters' => ['q' => ['Search', 'text', 'Name, SKU, model or HSN'], 'category_id' => ['Category', 'select', ParentCategory::orderBy('name')->pluck('name', 'id')], 'brand_id' => ['Brand', 'select', Brand::orderBy('name')->pluck('name', 'id')], 'status' => ['Status', 'select', ['active' => 'Active', 'inactive' => 'Inactive']]],
+            'columns' => [
+                'Product Name' => fn ($p) => new \Illuminate\Support\HtmlString(($p->main_product_image ? '<img src="'.e(asset($p->main_product_image)).'" alt="" width="40" height="40" class="rounded me-2" loading="lazy">' : '').'<a href="'.e(route('product-list.view', $p->id)).'">'.e($p->product_name).'</a>'),
+                'SKU' => fn ($p) => $p->sku, 'Category' => fn ($p) => $p->parentCategorie?->name.($p->subCategorie ? ' / '.$p->subCategorie->name : ''), 'Brand' => fn ($p) => $p->brand?->name, 'Model Number' => fn ($p) => $p->model_no, 'HSN Code' => fn ($p) => $p->hsn_code, 'GST %' => fn ($p) => $p->tax !== null ? (float) $p->tax : '', 'Unit' => fn ($p) => $p->unit,
+                'Product Type' => fn ($p) => Product::TYPES[$p->product_type] ?? $p->product_type, 'Selling Price (₹)' => fn ($p) => (float) $p->selling_price, 'Total Stock' => fn ($p) => (int) $p->stock_quantity,
+                'Status' => fn ($p) => self::badge(['active' => ['Active', 'success'], 'inactive' => ['Inactive', 'danger']], $p->status),
+            ],
+            'actions' => fn ($p) => [$may('product-list.view') ? ['View', route('product-list.view', $p->id)] : null, $may('product-list.edit') ? ['Edit', route('product-list.edit', $p->id)] : null, $may('stock.show') ? ['Stock', route('stock.show', $p->id)] : null],
+        ]);
     }
 
     /**
@@ -122,10 +130,9 @@ class ProductListController extends Controller
                 $data['datasheet_manual'] = FileUpload::fileUpload($request->file('datasheet_manual'), 'uploads/products/datasheets/');
             }
 
-            $product = Product::create($data);
-
-            // Ensure serials
-            $this->ensureProductSerials($product);
+            $data['sku'] = trim((string) ($data['sku'] ?? '')) ?: self::newSku();
+            // A new product has no stock: it comes in with a GRN.
+            Product::create($data + ['stock_quantity' => 0, 'stock_status' => 'out_of_stock']);
 
             DB::commit();
 
@@ -134,6 +141,7 @@ class ProductListController extends Controller
                 ->with('success', 'Product created successfully!');
         } catch (\Exception $e) {
             DB::rollBack();
+            report($e);
 
             return back()
                 ->with('error', 'Error creating product.')
@@ -155,6 +163,7 @@ class ProductListController extends Controller
             'subCategorie',
             'warehouse',
             'warehouseRack',
+            'warehouseStocks.warehouse',
             'productSerials' => function ($query) {
                 $query->where('status', 'active'); // Only show active serial numbers
             },
@@ -230,8 +239,13 @@ class ProductListController extends Controller
         DB::beginTransaction();
 
         try {
-            $product = Product::findOrFail($id);
+            $product = Product::whereKey($id)->lockForUpdate()->firstOrFail();
             $data = $request->validated();
+            if ($data['product_type'] !== $product->product_type && ((int) $product->stock_quantity !== 0 || $product->productSerials()->exists() || self::hasHistory($product->id))) {
+                DB::rollBack();
+
+                return back()->withErrors(['product_type' => 'The product type cannot be changed: this product already has stock or stock history.'])->withInput();
+            }
 
             // Handle variations
             $data['variation_options'] = $data['variations'] ?? null;
@@ -257,7 +271,6 @@ class ProductListController extends Controller
             }
 
             $product->update($data);
-            $this->ensureProductSerials($product->fresh());
 
             DB::commit();
 
@@ -269,137 +282,62 @@ class ProductListController extends Controller
         }
     }
 
-    /**
-     * Delete product
-     *
-     * @param  int  $id
-     * @return void
-     */
+    /** Delete a product that was never used. Products with stock or history are made inactive instead. */
     public function destroy($id)
     {
+        $product = Product::findOrFail($id);
+        if ((int) $product->stock_quantity !== 0 || $product->productSerials()->exists() || $product->ecommerceProduct()->exists() || self::hasHistory($product->id)) {
+            return back()->with('error', 'This product has stock, stock history or an online listing, so it cannot be deleted. Set its status to Inactive instead.');
+        }
+        $files = array_filter([$product->main_product_image, $product->datasheet_manual, ...(is_array($product->additional_product_images) ? $product->additional_product_images : [])]);
         try {
-            $product = Product::findOrFail($id);
-
-            // Delete associated files
-            if ($product->main_product_image && file_exists(public_path($product->main_product_image))) {
-                unlink(public_path($product->main_product_image));
-            }
-
-            if (is_array($product->additional_product_images)) {
-                foreach ($product->additional_product_images as $image) {
-                    if (file_exists(public_path($image))) {
-                        unlink(public_path($image));
-                    }
-                }
-            }
-
-            if ($product->datasheet_manual && file_exists(public_path($product->datasheet_manual))) {
-                unlink(public_path($product->datasheet_manual));
-            }
-
             $product->delete();
-
-            return redirect()->route('products.index')->with('success', 'Product deleted successfully.');
-        } catch (\Exception $e) {
-            return redirect()->back()->with('error', 'Failed to delete product: ' . $e->getMessage());
+        } catch (\Illuminate\Database\QueryException) {
+            return back()->with('error', 'This product is used in other records, so it cannot be deleted. Set its status to Inactive instead.');
         }
-    }
-
-    /**
-     * Ensure product serials exist for the product based on stock quantity
-     */
-    private function ensureProductSerials(Product $product)
-    {
-        $stockQuantity = $product->stock_quantity ?? 0;
-        $existingSerials = $product->productSerials()->count();
-
-        // If we need more serials, create them
-        if ($existingSerials < $stockQuantity) {
-            $serialsToCreate = $stockQuantity - $existingSerials;
-
-            for ($i = 0; $i < $serialsToCreate; $i++) {
-                $autoSerial = ProductSerial::generateAutoSerial($product->sku);
-
-                $barcodeUrl = ProductSerial::generateBarcode($autoSerial);
-
-                ProductSerial::create([
-                    'product_id' => $product->id,
-                    'auto_generated_serial' => $autoSerial,
-                    'cost_price' => $product->cost_price,
-                    'selling_price' => $product->selling_price,
-                    'discount_price' => $product->discount_price,
-                    'tax' => $product->tax,
-                    'final_price' => $product->final_price,
-                    'barcode_url' => $barcodeUrl,
-                    'main_product_image' => $product->main_product_image,
-                    'additional_product_images' => $product->additional_product_images,
-                    'variations' => $product->variation_options,
-                    'status' => $product->status,
-                ]);
+        foreach ($files as $file) {
+            if (is_file(public_path($file))) {
+                unlink(public_path($file));
             }
         }
+
+        return redirect()->route('products.index')->with('success', 'Product deleted successfully.');
     }
 
-    /**
-     * Save or update a product serial number
-     */
-    public function saveSerial(Request $request)
+    /** Has the product ever been bought, moved, issued, damaged or sold? */
+    private static function hasHistory(int $productId): bool
     {
-        $validator = Validator::make($request->all(), [
-            'serial_id' => 'required|exists:product_serials,id',
-            'manual_serial' => 'nullable|string|max:255',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Validation failed',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        try {
-            $productSerial = ProductSerial::findOrFail($request->serial_id);
-
-            // Check if manual serial is provided and if it's unique
-            if ($request->manual_serial) {
-                $existingSerial = ProductSerial::where('final_serial', $request->manual_serial)
-                    ->where('id', '!=', $productSerial->id)
-                    ->first();
-
-                if ($existingSerial) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Serial number already exists. Please use a unique serial number.',
-                    ], 422);
-                }
-
-                $productSerial->manual_serial = $request->manual_serial;
-                $productSerial->final_serial = $request->manual_serial;
-                $productSerial->is_manual = true;
-            } else {
-                // If no manual serial provided, use auto-generated
-                $productSerial->manual_serial = null;
-                $productSerial->final_serial = $productSerial->auto_generated_serial;
-                $productSerial->is_manual = false;
+        foreach (['stock_movements', 'purchase_order_items', 'vendor_bill_items', 'stock_receipt_items', 'stock_transfer_items', 'stock_adjustments', 'engineer_stocks', 'damaged_stocks', 'scrap_items', 'order_items', 'warranties'] as $table) {
+            if (DB::table($table)->where('product_id', $productId)->exists()) {
+                return true;
             }
-
-            $productSerial->save();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Serial number saved successfully',
-                'data' => [
-                    'final_serial' => $productSerial->final_serial,
-                    'is_manual' => $productSerial->is_manual,
-                ],
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'An error occurred while saving the serial number',
-            ], 500);
         }
+
+        return DB::table('service_request_product_request_parts')->where('part_id', $productId)->exists();
+    }
+
+    private static function newSku(): string
+    {
+        $n = (int) Product::max('id') + 1;
+        while (Product::where('sku', $sku = 'SKU-'.str_pad((string) $n, 5, '0', STR_PAD_LEFT))->exists()) {
+            $n++;
+        }
+
+        return $sku;
+    }
+
+    /** Save the printed serial number of a unit; empty goes back to the generated one. */
+    public function saveSerial(Request $request): JsonResponse
+    {
+        $d = $request->validate(['serial_id' => 'required|exists:product_serials,id', 'manual_serial' => 'nullable|string|max:255']);
+        $serial = ProductSerial::findOrFail($d['serial_id']);
+        $code = trim((string) ($d['manual_serial'] ?? '')) ?: null;
+        if ($code && ProductSerial::code($code)->whereKeyNot($serial->id)->exists()) {
+            return response()->json(['success' => false, 'message' => 'Serial number already exists. Please use a unique serial number.'], 422);
+        }
+        $serial->update(['manual_serial' => $code]);
+
+        return response()->json(['success' => true, 'message' => 'Serial number saved successfully', 'data' => ['final_serial' => $serial->final_serial, 'is_manual' => $serial->is_manual]]);
     }
 
     /**
@@ -440,7 +378,6 @@ class ProductListController extends Controller
             'main_product_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120',
             'additional_product_images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120',
             'variations' => 'nullable|string',
-            'status' => 'required|in:inactive,active,sold,scrap',
         ]);
 
         if ($validator->fails()) {
@@ -455,14 +392,19 @@ class ProductListController extends Controller
         try {
             $productSerial = ProductSerial::findOrFail($request->serial_id);
 
-            // Update basic fields
+            if ($request->filled('manual_serial') && ProductSerial::code(trim($request->manual_serial))->whereKeyNot($productSerial->id)->exists()) {
+                DB::rollBack();
+
+                return response()->json(['success' => false, 'message' => 'Validation failed', 'errors' => ['manual_serial' => ['This serial number already exists.']]], 422);
+            }
+
+            // The status is not edited here: it follows the stock steps (issue, transfer, damage, sale).
             $productSerial->manual_serial = $request->manual_serial;
             $productSerial->cost_price = $request->cost_price;
             $productSerial->selling_price = $request->selling_price;
             $productSerial->discount_price = $request->discount_price;
             $productSerial->tax = $request->tax;
             $productSerial->final_price = $request->final_price;
-            $productSerial->status = $request->status;
 
             // Handle variations (JSON)
             if ($request->variations) {

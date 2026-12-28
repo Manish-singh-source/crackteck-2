@@ -49,7 +49,8 @@ class StaffLocationController extends Controller
                 'speed' => $p['speed'] ?? null,
                 'battery' => $p['battery'] ?? null,
                 'activity' => $p['activity'] ?? null,
-                'recorded_at' => ! empty($p['recorded_at']) ? \Carbon\Carbon::parse($p['recorded_at']) : now(),
+                'recorded_at' => ! empty($p['recorded_at']) ? \Carbon\Carbon::parse($p['recorded_at'])->setTimezone(config('app.timezone')) // phones usually send UTC
+                    : now(),
             ]);
             $saved++;
         }

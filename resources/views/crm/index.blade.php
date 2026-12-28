@@ -284,12 +284,12 @@
                         <select class="form-select form-select-sm section-source-filter" data-section="{{ $key }}" style="min-width: 180px;">
                             <option value="">All {{ strtolower($section['filter_label']) }}</option>
                             @foreach(($filterOptions[$section['options_key']] ?? []) as $value => $label)
-                                <option value="{{ $value }}">{{ $label }}</option>
+                                <option value="{{ $value }}" @selected(($initialFilters['section_filters'][$key]['source'] ?? '') === (string) $value)>{{ $label }}</option>
                             @endforeach
                         </select>
                         <select class="form-select form-select-sm section-date-filter" data-section="{{ $key }}">
                             @foreach($filterOptions['date_presets'] as $value => $label)
-                                <option value="{{ $value }}">{{ $label }}</option>
+                                <option value="{{ $value }}" @selected(($initialFilters['section_filters'][$key]['preset'] ?? $initialFilters['date_preset']) === $value)>{{ $label }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -455,6 +455,12 @@ window.crmDashboardConfig = {
         window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
         showLoading(false);
     }
+
+    // The main date range drives every section; a section can still be changed on its own afterwards.
+    const globalPreset = document.getElementById('globalDatePreset');
+    const syncSectionPresets = () => document.querySelectorAll('.section-date-filter').forEach((el) => { el.value = globalPreset.value; });
+    globalPreset.addEventListener('change', syncSectionPresets);
+    form.querySelectorAll('[name="date_from"], [name="date_to"]').forEach((el) => el.addEventListener('change', () => { globalPreset.value = 'custom'; syncSectionPresets(); }));
 
     form.addEventListener('submit', (event) => { event.preventDefault(); refresh().catch(() => showLoading(false)); });
     document.getElementById('resetCrmDashboardFilters').addEventListener('click', () => { form.reset(); document.querySelectorAll('.section-source-filter').forEach((el) => el.value = ''); document.querySelectorAll('.section-date-filter').forEach((el) => el.value = form.querySelector('[name="date_preset"]').value || 'last_30_days'); refresh().catch(() => showLoading(false)); });

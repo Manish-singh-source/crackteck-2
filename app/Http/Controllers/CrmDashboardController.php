@@ -354,7 +354,7 @@ class CrmDashboardController extends Controller
             'field_issues' => $this->table('field_issues')
                 ->when($this->hasColumn('field_issues', 'service_request_id'), fn ($q) => $q->leftJoin('service_requests', 'service_requests.id', '=', 'field_issues.service_request_id')->leftJoin('customers', 'customers.id', '=', 'service_requests.customer_id'))
                 ->selectRaw('field_issues.id, field_issues.created_at as event_date, ' . $this->fieldIssueSourceSql() . ' as source_label, COALESCE(field_issues.issue_type, "Unknown") as segment_label, 1 as metric_value, CASE WHEN field_issues.status IN ("resolved", "closed") THEN 100 ELSE 0 END as rate_flag')
-                ->when(($filters['customer_type'] ?? null) && $this->hasColumn('field_issues', 'service_request_id'), fn ($q, $v) => $q->where('customers.customer_type', $v))
+                ->when($this->hasColumn('field_issues', 'service_request_id') ? ($filters['customer_type'] ?? null) : null, fn ($q, $v) => $q->where('customers.customer_type', $v))
                 ->when($filters['field_issue_source'] ?? null, function ($q, $v) { if ($this->hasColumn('field_issues', 'service_request_id')) { $q->where('service_requests.request_source', $v); return; } $q->where('field_issues.issue_type', $v); })
                 ->when($sectionFilter, function ($q, $v) { if ($this->hasColumn('field_issues', 'service_request_id')) { $q->where('service_requests.request_source', $v); return; } $q->where('field_issues.issue_type', $v); }),
             'service_request_product_request_parts' => $this->table('service_request_product_request_parts')
@@ -580,7 +580,7 @@ class CrmDashboardController extends Controller
     private function serviceRequestStatusSql(): string
     {
         $column = $this->hasColumn('service_requests', 'status') ? 'service_requests.status' : 'service_requests.request_status';
-        return "{$column} IN ('completed', 'picked', 'processed', 'active')";
+        return "{$column} = 'completed'";
     }
 
     private function amcMetricColumn(): string
@@ -599,11 +599,19 @@ class CrmDashboardController extends Controller
     }
 
     private function quotationDateColumn(): string { return $this->hasColumn('quotations', 'quote_date') ? 'quotations.quote_date' : 'quotations.created_at'; }
-    private function staffDateColumn(): string { return $this->hasColumn('staff', 'joining_date') ? 'staff.joining_date' : 'staff.created_at'; }
+    private function staffDateColumn(): string { return $this->hasColumn('staff', 'joining_date') ? 'COALESCE(staff.joining_date, staff.created_at)' : 'staff.created_at'; }
     private function amcDateColumn(): string { return $this->hasColumn('amcs', 'request_date') ? 'amcs.request_date' : 'amcs.created_at'; }
     private function serviceRequestDateColumn(): string { return $this->hasColumn('service_requests', 'request_date') ? 'service_requests.request_date' : 'service_requests.created_at'; }
-    private function pickupDateColumn(): string { foreach (['picked_at', 'assigned_at', 'created_at'] as $column) { if ($this->hasColumn('service_request_product_pickups', $column)) return "service_request_product_pickups.{$column}"; } return 'service_request_product_pickups.created_at'; }
-    private function requestPartDateColumn(): string { foreach (['requested_at', 'assigned_at', 'created_at'] as $column) { if ($this->hasColumn('service_request_product_request_parts', $column)) return "service_request_product_request_parts.{$column}"; } return 'service_request_product_request_parts.created_at'; }
+    private function pickupDateColumn(): string { return $this->firstDateSql('service_request_product_pickups', ['picked_at', 'assigned_at', 'created_at']); }
+    private function requestPartDateColumn(): string { return $this->firstDateSql('service_request_product_request_parts', ['requested_at', 'assigned_at', 'created_at']); }
+
+    /** First date that is filled in on the row, so records missing an optional date still count in the range. */
+    private function firstDateSql(string $table, array $columns): string
+    {
+        $present = array_filter($columns, fn ($column) => $this->hasColumn($table, $column));
+
+        return 'COALESCE('.implode(', ', array_map(fn ($column) => "{$table}.{$column}", $present)).')';
+    }
     private function fieldIssueSourceSql(): string { return $this->hasColumn('field_issues', 'service_request_id') ? 'COALESCE(service_requests.request_source, "Unknown")' : 'COALESCE(field_issues.issue_type, "Unknown")'; }
 
     private function table(string $table): Builder

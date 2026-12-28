@@ -360,23 +360,7 @@
                                                                         </div>
                                                                     </td>
                                                                     <td>
-                                                                        @php
-                                                                            $statusClasses = [
-                                                                                'pending' => 'badge bg-warning',
-                                                                                'approved' => 'badge bg-success',
-                                                                                'rejected' => 'badge bg-danger',
-                                                                                'processing' => 'badge bg-info',
-                                                                                'processed' => 'badge bg-primary',
-                                                                                'picking' => 'badge bg-secondary',
-                                                                                'picked' => 'badge bg-dark',
-                                                                                'completed' => 'badge bg-success',
-                                                                            ];
-                                                                        @endphp
-
-                                                                        <span
-                                                                            class="{{ $statusClasses[$request->status] ?? 'badge bg-light' }}">
-                                                                            {{ ucfirst($request->status) }}
-                                                                        </span>
+                                                                        @include('crm.service-request.partials.request-status-badge', ['status' => $request->status])
                                                                     </td>
                                                                     <td>
                                                                         @if ($request->request_source == 'customer')
@@ -578,23 +562,7 @@
                                                                         </div>
                                                                     </td>
                                                                     <td>
-                                                                        @php
-                                                                            $statusClasses = [
-                                                                                'pending' => 'badge bg-warning',
-                                                                                'approved' => 'badge bg-success',
-                                                                                'rejected' => 'badge bg-danger',
-                                                                                'processing' => 'badge bg-info',
-                                                                                'processed' => 'badge bg-primary',
-                                                                                'picking' => 'badge bg-secondary',
-                                                                                'picked' => 'badge bg-dark',
-                                                                                'completed' => 'badge bg-success',
-                                                                            ];
-                                                                        @endphp
-
-                                                                        <span
-                                                                            class="{{ $statusClasses[$request->status] ?? 'badge bg-light' }}">
-                                                                            {{ ucfirst($request->status) }}
-                                                                        </span>
+                                                                        @include('crm.service-request.partials.request-status-badge', ['status' => $request->status])
                                                                     </td>
                                                                     <td>
                                                                         @if ($request->request_source == 'customer')
@@ -1017,7 +985,7 @@
                     const requestStatusText = requestStatusBadge.text().trim();
                     const statusText = statusBadge.text().trim();
 
-                    const requestStatusKey = requestStatusText.toLowerCase(); // display is ucfirst(key)
+                    const requestStatusKey = requestStatusBadge.data('status') || requestStatusText.toLowerCase();
                     const statusKey = getStatusKey(statusText);
 
                     const showRow = (selectedRequestStatus === '' || requestStatusKey === selectedRequestStatus) &&

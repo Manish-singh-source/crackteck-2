@@ -53,7 +53,7 @@
         const d = await (await fetch(dataUrl + '?' + q, {headers: {Accept: 'application/json'}})).json();
         document.getElementById('updated').textContent = 'Updated ' + d.updated_at;
         const s = d.summary;
-        document.getElementById('tiles').innerHTML = [['Field staff', s.field_staff, 'primary'], ['Live now', s.live, 'success'], ['Offline (last seen < 7 days)', s.offline, 'warning'], ['Never shared location', s.never, 'secondary']]
+        document.getElementById('tiles').innerHTML = [['Field staff', s.field_staff, 'primary'], ['Live now', s.live, 'success'], ['Offline (last seen < 7 days)', s.offline, 'warning'], ['No location in 7 days', s.never, 'secondary']]
             .map(([l, v, c]) => '<div class="col"><div class="card mb-0"><div class="card-body py-2"><div class="small text-muted">' + l + '</div><div class="fs-4 fw-semibold text-' + c + '">' + v + '</div></div></div></div>').join('');
 
         markers.clearLayers();

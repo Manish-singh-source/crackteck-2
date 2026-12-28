@@ -24,6 +24,15 @@
 
             <ul id="side-menu">
 
+                @canroute('attendance.mine')
+                <li>
+                    <a class='tp-link' href="{{ route('attendance.mine') }}">
+                        <i class="fas fa-user-clock"></i>
+                        <span class="ps-1"> My Attendance </span>
+                    </a>
+                </li>
+                @endcanroute
+
                 @canroute('warehouse/index')
                 <li>
                     <a class='tp-link' href="{{ route('warehouse/index') }}">

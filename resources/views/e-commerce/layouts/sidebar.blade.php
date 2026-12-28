@@ -25,6 +25,15 @@
 
             <ul id="side-menu">
 
+                @canroute('attendance.mine')
+                <li>
+                    <a class='tp-link' href="{{ route('attendance.mine') }}">
+                        <i class="fas fa-user-clock"></i>
+                        <span class="ps-1"> My Attendance </span>
+                    </a>
+                </li>
+                @endcanroute
+
                 @canroute('ec.customer.index', 'order.index', 'order-feedback.index')
                 <li class="menu-title mt-2">USERS & ORDERS</li>
                 @endcanroute

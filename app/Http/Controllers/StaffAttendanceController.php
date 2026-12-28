@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Staff;
 use App\Models\StaffAttendance;
+use App\Services\StaffAttendanceService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -12,6 +13,52 @@ use Illuminate\Validation\Rule;
 class StaffAttendanceController extends Controller
 {
     private const INACTIVE_STAFF = ['inactive', 'Inactive', 'blocked', 'suspended', 'terminated', 'resigned'];
+
+    /** Self-service attendance page for the currently signed-in web-panel staff member. */
+    public function mine()
+    {
+        $staff = auth('staff_web')->user();
+        $today = today();
+        $todayRecord = StaffAttendance::where('staff_id', $staff->id)
+            ->whereDate('attendance_date', $today)
+            ->first();
+        $recent = StaffAttendance::where('staff_id', $staff->id)
+            ->latest('attendance_date')
+            ->latest('id')
+            ->limit(14)
+            ->get();
+
+        return view('crm.access-control.attendance.mine', compact('staff', 'today', 'todayRecord', 'recent'));
+    }
+
+    /** Start or resume today's attendance session. */
+    public function checkIn(StaffAttendanceService $attendance)
+    {
+        $staff = auth('staff_web')->user();
+        $todayRecord = StaffAttendance::where('staff_id', $staff->id)
+            ->whereDate('attendance_date', today())
+            ->first();
+
+        if ($todayRecord && in_array($todayRecord->status, ['leave', 'holiday'], true)) {
+            return redirect()->route('attendance.mine')
+                ->with('error', 'You cannot check in while today is marked as '.$todayRecord->status_label.'.');
+        }
+
+        $attendance->checkIn($staff);
+
+        return redirect()->route('attendance.mine')->with('success', 'Attendance check-in recorded.');
+    }
+
+    /** Close the currently open attendance session. */
+    public function checkOut(StaffAttendanceService $attendance)
+    {
+        $record = $attendance->checkOut(auth('staff_web')->user());
+
+        return redirect()->route('attendance.mine')->with(
+            $record ? 'success' : 'error',
+            $record ? 'Attendance check-out recorded.' : 'There is no open attendance session to check out.'
+        );
+    }
 
     /** Daily register: every active staff member with their record for the chosen day. */
     public function index(Request $request)

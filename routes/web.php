@@ -200,6 +200,10 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
             Route::post('/attendance/bulk', 'bulk')->name('attendance.bulk');
             Route::delete('/attendance/{attendance}', 'destroy')->name('attendance.destroy');
             Route::get('/attendance-report', 'report')->name('attendance.report');
+        // Self-service attendance for the currently signed-in web-panel staff member.
+        Route::get('/my-attendance', 'mine')->name('attendance.mine');
+        Route::post('/my-attendance/check-in', 'checkIn')->name('attendance.check-in');
+        Route::post('/my-attendance/check-out', 'checkOut')->name('attendance.check-out');
         });
 
         // ------------------------------------------------------------ Customer Management ( Complaints & Feedback ) -------------------------------------------------------------

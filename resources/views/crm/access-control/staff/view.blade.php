@@ -353,6 +353,7 @@
 
                                             </div>
 
+                                            @include('crm.access-control.staff.partials.documents')
                                             <div class="col-md-12 col-sm-12 col-md-12 mb-4">
 
                                                 <div class="card shadow-none p-lg-3">

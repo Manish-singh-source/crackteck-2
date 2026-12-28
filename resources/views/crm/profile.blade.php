@@ -209,6 +209,74 @@
                                             </div>
                                         </div>
 
+                                        <div class="col-12 mt-4">
+                                            <div class="card border mb-0">
+                                                <div class="card-header">
+                                                    <h4 class="card-title mb-0">Staff Documents</h4>
+                                                    <small class="text-muted">Upload JPG, PNG, or PDF files up to 5 MB each.</small>
+                                                </div>
+                                                <div class="card-body">
+                                                    <form action="{{ route('staff.profile.documents.update') }}" method="POST" enctype="multipart/form-data">
+                                                        @csrf
+                                                        <div class="row mb-2">
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="aadhar_number">Aadhaar Number</label>
+                                                                <input class="form-control" type="text" id="aadhar_number" name="aadhar_number" maxlength="12" value="{{ old('aadhar_number', $profileStaff->aadharDetails?->aadhar_number) }}">
+                                                            </div>
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="pan_number">PAN Number</label>
+                                                                <input class="form-control" type="text" id="pan_number" name="pan_number" maxlength="10" value="{{ old('pan_number', $profileStaff->panDetails?->pan_number) }}">
+                                                            </div>
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="bank_acc_holder_name">Bank Account Holder</label>
+                                                                <input class="form-control" type="text" id="bank_acc_holder_name" name="bank_acc_holder_name" value="{{ old('bank_acc_holder_name', $profileStaff->bankDetails?->bank_acc_holder_name) }}">
+                                                            </div>
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="bank_acc_number">Bank Account Number</label>
+                                                                <input class="form-control" type="text" id="bank_acc_number" name="bank_acc_number" value="{{ old('bank_acc_number', $profileStaff->bankDetails?->bank_acc_number) }}">
+                                                            </div>
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="bank_name">Bank Name</label>
+                                                                <input class="form-control" type="text" id="bank_name" name="bank_name" value="{{ old('bank_name', $profileStaff->bankDetails?->bank_name) }}">
+                                                            </div>
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="ifsc_code">IFSC Code</label>
+                                                                <input class="form-control" type="text" id="ifsc_code" name="ifsc_code" value="{{ old('ifsc_code', $profileStaff->bankDetails?->ifsc_code) }}">
+                                                            </div>
+                                                        </div>
+                                                        <div class="row">
+                                                            @php
+                                                                $documentFields = [
+                                                                    ['name' => 'passbook_pic', 'label' => 'Passbook', 'current' => $profileStaff->bankDetails?->passbook_pic],
+                                                                    ['name' => 'qualification_certifications', 'label' => 'Qualification Certificate', 'current' => $profileStaff->workSkills?->qualification_certifications],
+                                                                    ['name' => 'address_proof', 'label' => 'Address Proof', 'current' => $profileStaff->workSkills?->address_proof],
+                                                                    ['name' => 'aadhar_front_path', 'label' => 'Aadhaar Front', 'current' => $profileStaff->aadharDetails?->aadhar_front_path],
+                                                                    ['name' => 'aadhar_back_path', 'label' => 'Aadhaar Back', 'current' => $profileStaff->aadharDetails?->aadhar_back_path],
+                                                                    ['name' => 'pan_card_front_path', 'label' => 'PAN Card Front', 'current' => $profileStaff->panDetails?->pan_card_front_path],
+                                                                    ['name' => 'pan_card_back_path', 'label' => 'PAN Card Back', 'current' => $profileStaff->panDetails?->pan_card_back_path],
+                                                                    ['name' => 'driving_license_front_path', 'label' => 'Driving Licence Front', 'current' => $profileStaff->vehicleDetails?->driving_license_front_path],
+                                                                    ['name' => 'driving_license_back_path', 'label' => 'Driving Licence Back', 'current' => $profileStaff->vehicleDetails?->driving_license_back_path],
+                                                                    ['name' => 'police_certificate', 'label' => 'Police Verification Certificate', 'current' => $profileStaff->policeVerification?->police_certificate],
+                                                                ];
+                                                            @endphp
+                                                            @foreach($documentFields as $document)
+                                                                <div class="col-md-6 mb-3">
+                                                                    <label class="form-label" for="{{ $document['name'] }}">{{ $document['label'] }}</label>
+                                                                    <input class="form-control" type="file" id="{{ $document['name'] }}" name="{{ $document['name'] }}" accept=".jpg,.jpeg,.png,.pdf">
+                                                                    @if($document['current'])
+                                                                        <a href="{{ asset($document['current']) }}" target="_blank" class="small text-primary d-inline-block mt-1">View current document</a>
+                                                                    @else
+                                                                        <small class="text-muted d-block mt-1">No document uploaded</small>
+                                                                    @endif
+                                                                </div>
+                                                            @endforeach
+                                                        </div>
+                                                        <button type="submit" class="btn btn-primary">Upload Documents</button>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        </div>
+
                                     </div>
                                 </div>
                             </div> <!-- end education -->

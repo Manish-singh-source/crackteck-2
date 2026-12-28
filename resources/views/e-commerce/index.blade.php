@@ -160,6 +160,7 @@
         </div>
 
         <div class="row g-3">
+            @if($show['sales_analytics'])
             <div class="col-xl-8">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -180,7 +181,9 @@
                     <div class="row g-3 mt-1" id="salesComparisonTiles"></div>
                 </div>
             </div>
+            @endif
 
+            @if($show['order_insights'])
             <div class="col-xl-4">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -194,9 +197,11 @@
                     <div class="row g-3 mt-1" id="orderInsightMetrics"></div>
                 </div>
             </div>
+            @endif
         </div>
 
         <div class="row g-3 mt-1">
+            @if($show['recent_orders'])
             <div class="col-xl-7">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -214,7 +219,9 @@
                     <div id="recentOrdersList" class="stack-list"></div>
                 </div>
             </div>
+            @endif
 
+            @if($show['revenue_breakdown'])
             <div class="col-xl-5">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -227,9 +234,11 @@
                     <div id="paymentBreakdownList" class="stack-list compact-list"></div>
                 </div>
             </div>
+            @endif
         </div>
 
         <div class="row g-3 mt-1">
+            @if($show['product_insights'])
             <div class="col-xl-12">
                 <div class="section-shell">
                     <div class="section-heading">
@@ -254,9 +263,11 @@
                     </div>
                 </div>
             </div>
+            @endif
         </div>
 
         <div class="row g-3 mt-1">
+            @if($show['category_insights'])
             <div class="col-xl-6">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -270,6 +281,8 @@
                     <div id="subcategoryList" class="stack-list compact-list mt-3"></div>
                 </div>
             </div>
+            @endif
+            @if($show['brand_insights'])
             <div class="col-xl-6">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -283,9 +296,11 @@
                     <div id="brandList" class="stack-list compact-list mt-3"></div>
                 </div>
             </div>
+            @endif
         </div>
 
         <div class="row g-3 mt-1">
+            @if($show['variant_insights'])
             <div class="col-xl-5">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -299,6 +314,8 @@
                     <div id="variantValueList" class="stack-list compact-list mt-3"></div>
                 </div>
             </div>
+            @endif
+            @if($show['customer_insights'])
             <div class="col-xl-7">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -314,6 +331,7 @@
                     </div>
                     <div class="row g-3 mb-3" id="customerHighlights"></div>
                     <div id="customerGrowthChart" class="chart-shell chart-md"></div>
+                    @if($show['orders'])
                     <div class="row g-3 mt-1">
                         <div class="col-md-6">
                             <h6 class="subsection-title">Top by Orders</h6>
@@ -324,11 +342,14 @@
                             <div id="topCustomersBySpend" class="stack-list compact-list"></div>
                         </div>
                     </div>
+                    @endif
                 </div>
             </div>
+            @endif
         </div>
 
         <div class="row g-3 mt-1">
+            @if($show['review_insights'])
             <div class="col-xl-7">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -360,6 +381,8 @@
                     </div>
                 </div>
             </div>
+            @endif
+            @if($show['review_insights'])
             <div class="col-xl-5">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -371,9 +394,11 @@
                     <div id="latestReviewsList" class="stack-list"></div>
                 </div>
             </div>
+            @endif
         </div>
 
         <div class="row g-3 mt-1 mb-4">
+            @if($show['inventory_overview'])
             <div class="col-xl-6">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -387,6 +412,8 @@
                     <div id="inventoryWatchList" class="stack-list compact-list mt-3"></div>
                 </div>
             </div>
+            @endif
+            @if($show['contact_overview'])
             <div class="col-xl-6">
                 <div class="section-shell h-100">
                     <div class="section-heading">
@@ -400,6 +427,7 @@
                     <div id="contactMessageList" class="stack-list mt-3"></div>
                 </div>
             </div>
+            @endif
         </div>
     </div>
 </div>
@@ -783,7 +811,7 @@
             dataLabels: { enabled: false },
         });
 
-        document.getElementById('topCustomersByOrders').innerHTML = compactList(data.top_by_orders, item => `
+        if (document.getElementById('topCustomersByOrders')) document.getElementById('topCustomersByOrders').innerHTML = compactList(data.top_by_orders, item => `
             <div class="list-card">
                 <strong>${item.name}</strong>
                 <div class="muted-copy">${item.email}</div>
@@ -791,7 +819,7 @@
             </div>
         `);
 
-        document.getElementById('topCustomersBySpend').innerHTML = compactList(data.top_by_spend, item => `
+        if (document.getElementById('topCustomersBySpend')) document.getElementById('topCustomersBySpend').innerHTML = compactList(data.top_by_spend, item => `
             <div class="list-card">
                 <strong>${item.name}</strong>
                 <div class="muted-copy">${item.email}</div>
@@ -916,18 +944,19 @@
 
     function renderDashboard(data) {
         state.data = data;
+        renderMetaChips(data.meta || {});
         renderSummaryCards(data.summary_cards.cards || []);
-        renderSales(data.sales_analytics);
-        renderOrders(data.order_insights, data.recent_orders);
-        renderProducts(data.product_insights);
-        renderCategories(data.category_insights);
-        renderBrands(data.brand_insights);
-        renderVariants(data.variant_insights);
-        renderCustomers(data.customer_insights);
-        renderPayments(data.revenue_breakdown);
-        renderReviews(data.review_insights);
-        renderInventory(data.inventory_overview);
-        renderContacts(data.contact_overview);
+        if (data.sales_analytics) renderSales(data.sales_analytics);
+        if (data.order_insights) renderOrders(data.order_insights, data.recent_orders);
+        if (data.product_insights) renderProducts(data.product_insights);
+        if (data.category_insights) renderCategories(data.category_insights);
+        if (data.brand_insights) renderBrands(data.brand_insights);
+        if (data.variant_insights) renderVariants(data.variant_insights);
+        if (data.customer_insights) renderCustomers(data.customer_insights);
+        if (data.revenue_breakdown) renderPayments(data.revenue_breakdown);
+        if (data.review_insights) renderReviews(data.review_insights);
+        if (data.inventory_overview) renderInventory(data.inventory_overview);
+        if (data.contact_overview) renderContacts(data.contact_overview);
     }
 
     async function fetchDashboard() {

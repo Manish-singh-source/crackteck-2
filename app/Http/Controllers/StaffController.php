@@ -16,9 +16,11 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Rappasoft\LaravelAuthenticationLog\Models\AuthenticationLog;
 use App\Support\PanelPermission;
+use App\Support\StaffDocumentRules;
 use Spatie\Permission\Models\Role;
 
 class StaffController extends Controller
@@ -89,7 +91,7 @@ class StaffController extends Controller
                 if (($validated['bank_acc_holder_name'] ?? null) || ($validated['bank_acc_number'] ?? null) || ($validated['bank_name'] ?? null) || ($validated['ifsc_code'] ?? null)) {
                     $passbookPath = null;
                     if ($request->hasFile('passbook_pic')) {
-                        $passbookPath = FileUpload::fileUpload($request->file('passbook_pic'), 'staff/passbook/');
+                        $passbookPath = FileUpload::fileUpload($request->file('passbook_pic'), 'uploads/crm/staff/passbookPic/');
                     }
 
                     $staff->bankDetails()->create([
@@ -106,18 +108,18 @@ class StaffController extends Controller
                 if (($validated['primary_skills'] ?? null) || ($validated['languages_known'] ?? null) || ($validated['certifications'] ?? null) || ($validated['experience'] ?? null) || ($validated['qualification'] ?? null) || $request->hasFile('qualification_certifications') || $request->hasFile('address_proof')) {
                     $certPath = null;
                     if ($request->hasFile('certifications')) {
-                        $certPath = FileUpload::fileUpload($request->file('certifications'), 'staff/certifications/');
+                        $certPath = FileUpload::fileUpload($request->file('certifications'), 'uploads/crm/staff/certifications/');
                     }
 
 
                     $qualCertPath = null;
                     if ($request->hasFile('qualification_certifications')) {
-                        $qualCertPath = FileUpload::fileUpload($request->file('qualification_certifications'), 'staff/qualification_certifications/');
+                        $qualCertPath = FileUpload::fileUpload($request->file('qualification_certifications'), 'uploads/crm/staff/qualification_certifications/');
                     }
 
                     $addressProofPath = null;
                     if ($request->hasFile('address_proof')) {
-                        $addressProofPath = FileUpload::fileUpload($request->file('address_proof'), 'staff/address_proof/');
+                        $addressProofPath = FileUpload::fileUpload($request->file('address_proof'), 'uploads/crm/staff/address_proof/');
                     }
 
                     $staff->workSkills()->create([
@@ -140,12 +142,12 @@ class StaffController extends Controller
                 if (($validated['aadhar_number'] ?? null) || $request->hasFile('aadhar_front_path') || $request->hasFile('aadhar_back_path')) {
                     $aadharFront = null;
                     if ($request->hasFile('aadhar_front_path')) {
-                        $aadharFront = FileUpload::fileUpload($request->file('aadhar_front_path'), 'staff/aadhar/');
+                        $aadharFront = FileUpload::fileUpload($request->file('aadhar_front_path'), 'uploads/crm/staff/aadhar/');
                     }
 
                     $aadharBack = null;
                     if ($request->hasFile('aadhar_back_path')) {
-                        $aadharBack = FileUpload::fileUpload($request->file('aadhar_back_path'), 'staff/aadhar/');
+                        $aadharBack = FileUpload::fileUpload($request->file('aadhar_back_path'), 'uploads/crm/staff/aadhar/');
                     }
 
                     $staff->aadharDetails()->create([
@@ -159,12 +161,12 @@ class StaffController extends Controller
                 if (($validated['pan_number'] ?? null) || $request->hasFile('pan_card_front_path') || $request->hasFile('pan_card_back_path')) {
                     $panFront = null;
                     if ($request->hasFile('pan_card_front_path')) {
-                        $panFront = FileUpload::fileUpload($request->file('pan_card_front_path'), 'staff/pan/');
+                        $panFront = FileUpload::fileUpload($request->file('pan_card_front_path'), 'uploads/crm/staff/pan/');
                     }
 
                     $panBack = null;
                     if ($request->hasFile('pan_card_back_path')) {
-                        $panBack = FileUpload::fileUpload($request->file('pan_card_back_path'), 'staff/pan/');
+                        $panBack = FileUpload::fileUpload($request->file('pan_card_back_path'), 'uploads/crm/staff/pan/');
                     }
 
                     $staff->panDetails()->create([
@@ -175,19 +177,19 @@ class StaffController extends Controller
                 }
 
                 // 7. Vehicle
-                if (($validated['vehicle_type'] ?? null) || ($validated['vehicle_number'] ?? null) || ($validated['driving_license_no'] ?? null)) {
+                if (($validated['vehicle_type'] ?? null) || ($validated['vehicle_number'] ?? null) || ($validated['driving_license_no'] ?? null) || $request->hasFile('driving_license_front_path') || $request->hasFile('driving_license_back_path')) {
                     $dlFront = null;
                     if ($request->hasFile('driving_license_front_path')) {
-                        $dlFront = FileUpload::fileUpload($request->file('driving_license_front_path'), 'staff/license/');
+                        $dlFront = FileUpload::fileUpload($request->file('driving_license_front_path'), 'uploads/crm/staff/drivingLicense/');
                     }
 
                     $dlBack = null;
                     if ($request->hasFile('driving_license_back_path')) {
-                        $dlBack = FileUpload::fileUpload($request->file('driving_license_back_path'), 'staff/license/');
+                        $dlBack = FileUpload::fileUpload($request->file('driving_license_back_path'), 'uploads/crm/staff/drivingLicense/');
                     }
 
                     $staff->vehicleDetails()->create([
-                        'vehicle_type' => $validated['vehicle_type'] ?? null,
+                        'vehicle_type' => $validated['vehicle_type'] ?? 'other',
                         'vehicle_number' => $validated['vehicle_number'] ?? null,
                         'driving_license_no' => $validated['driving_license_no'] ?? null,
                         'driving_license_front_path' => $dlFront,
@@ -199,22 +201,23 @@ class StaffController extends Controller
                 if (($validated['police_verification'] ?? null) || ($validated['police_verification_status'] ?? null) || $request->hasFile('police_certificate')) {
                     $policeCert = null;
                     if ($request->hasFile('police_certificate')) {
-                        $policeCert = FileUpload::fileUpload($request->file('police_certificate'), 'staff/police/');
+                        $policeCert = FileUpload::fileUpload($request->file('police_certificate'), 'uploads/crm/staff/policeCertificate/');
                     }
 
                     $staff->policeVerification()->create([
-                        'police_verification' => $validated['police_verification'] ?? null,
-                        'police_verification_status' => $validated['police_verification_status'] ?? null,
+                        'police_verification' => $validated['police_verification'] ?? 'no',
+                        'police_verification_status' => $validated['police_verification_status'] ?? 'pending',
                         'police_certificate' => $policeCert,
                     ]);
                 }
                 // End
             });
         } catch (\Exception $e) {
+            report($e);
 
             return redirect()->back()
                 ->withInput()
-                ->with('error', 'Error creating staff: ' . $e->getMessage());
+                ->with('error', 'The staff member could not be saved. Please check the details and try again.');
         }
 
         if ($createdStaff && ($error = $this->syncPanelRole($createdStaff, $request))) {
@@ -257,8 +260,14 @@ class StaffController extends Controller
             ->whereIn('status', ['engineer_approved', 'in_progress', 'completed'])
             ->count();
 
-        $totalPickupRequestTasks = ServiceRequestProductPickup::where('assigned_person_id', $id)->count();
-        $totalReturnRequestTasks = ServiceRequestProductReturn::where('assigned_person_id', $id)->count();
+        // Pickup/return modules are optional in older deployments. Do not let a
+        // missing module table turn the staff detail page into a 500 response.
+        $totalPickupRequestTasks = Schema::hasTable('service_request_product_pickups')
+            ? ServiceRequestProductPickup::where('assigned_person_id', $id)->count()
+            : 0;
+        $totalReturnRequestTasks = Schema::hasTable('service_request_product_returns')
+            ? ServiceRequestProductReturn::where('assigned_person_id', $id)->count()
+            : 0;
 
         $totalTasks = $totalServiceRequestTasks + $totalPickupRequestTasks + $totalReturnRequestTasks;
         // Total Tasks End
@@ -269,8 +278,12 @@ class StaffController extends Controller
         })
             ->where('status', 'completed')
             ->count();
-        $completedPickupRequestTasks = ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'completed')->count();
-        $completedReturnRequestTasks = ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'completed')->count();
+        $completedPickupRequestTasks = Schema::hasTable('service_request_product_pickups')
+            ? ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'completed')->count()
+            : 0;
+        $completedReturnRequestTasks = Schema::hasTable('service_request_product_returns')
+            ? ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'completed')->count()
+            : 0;
 
         $completedTasks = $completedServiceRequestTasks + $completedPickupRequestTasks + $completedReturnRequestTasks;
         // Completed Tasks End
@@ -281,8 +294,12 @@ class StaffController extends Controller
         })
             ->where('status', 'engineer_approved')
             ->count();
-        $pendingPickupRequestTasks = ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'approved')->count();
-        $pendingReturnRequestTasks = ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'accepted')->count();
+        $pendingPickupRequestTasks = Schema::hasTable('service_request_product_pickups')
+            ? ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'approved')->count()
+            : 0;
+        $pendingReturnRequestTasks = Schema::hasTable('service_request_product_returns')
+            ? ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'accepted')->count()
+            : 0;
 
         $pendingTasks = $pendingServiceRequestTasks + $pendingPickupRequestTasks + $pendingReturnRequestTasks;
         // Pending Tasks End
@@ -293,8 +310,12 @@ class StaffController extends Controller
         })
             ->where('status', 'in_progress')
             ->count();
-        $inProgressPickupRequestTasks = ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'picked')->count();
-        $inProgressReturnRequestTasks = ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'picked')->count();
+        $inProgressPickupRequestTasks = Schema::hasTable('service_request_product_pickups')
+            ? ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'picked')->count()
+            : 0;
+        $inProgressReturnRequestTasks = Schema::hasTable('service_request_product_returns')
+            ? ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'picked')->count()
+            : 0;
 
         $inProgressTasks = $inProgressServiceRequestTasks + $inProgressPickupRequestTasks + $inProgressReturnRequestTasks;
         // In progress Tasks End
@@ -339,14 +360,20 @@ class StaffController extends Controller
                 $history->push($row($a->assigned_at ?? $a->created_at, 'Onsite', $a->serviceRequest, $role, $status));
             });
 
-        \App\Models\RemoteSupportJob::with('serviceRequest.customer')->where('staff_id', $staffId)->get()
-            ->each(fn ($j) => $history->push($row($j->assigned_at ?? $j->created_at, 'Remote', $j->serviceRequest, 'Remote engineer', $j->status ? ucwords(str_replace('_', ' ', $j->status)) : null)));
+        if (Schema::hasTable('remote_support_jobs')) {
+            \App\Models\RemoteSupportJob::with('serviceRequest.customer')->where('staff_id', $staffId)->get()
+                ->each(fn ($j) => $history->push($row($j->assigned_at ?? $j->created_at, 'Remote', $j->serviceRequest, 'Remote engineer', $j->status ? ucwords(str_replace('_', ' ', $j->status)) : null)));
+        }
 
-        ServiceRequestProductPickup::with('serviceRequest.customer')->where('assigned_person_id', $staffId)->get()
-            ->each(fn ($p) => $history->push($row($p->created_at, 'Pickup', $p->serviceRequest, 'Pickup', $p->status ? ucwords(str_replace('_', ' ', $p->status)) : null)));
+        if (Schema::hasTable('service_request_product_pickups')) {
+            ServiceRequestProductPickup::with('serviceRequest.customer')->where('assigned_person_id', $staffId)->get()
+                ->each(fn ($p) => $history->push($row($p->created_at, 'Pickup', $p->serviceRequest, 'Pickup', $p->status ? ucwords(str_replace('_', ' ', $p->status)) : null)));
+        }
 
-        ServiceRequestProductReturn::with('serviceRequest.customer')->where('assigned_person_id', $staffId)->get()
-            ->each(fn ($r) => $history->push($row($r->created_at, 'Return', $r->serviceRequest, 'Return delivery', $r->status ? ucwords(str_replace('_', ' ', $r->status)) : null)));
+        if (Schema::hasTable('service_request_product_returns')) {
+            ServiceRequestProductReturn::with('serviceRequest.customer')->where('assigned_person_id', $staffId)->get()
+                ->each(fn ($r) => $history->push($row($r->created_at, 'Return', $r->serviceRequest, 'Return delivery', $r->status ? ucwords(str_replace('_', ' ', $r->status)) : null)));
+        }
 
         return $history->filter(fn ($h) => $h['case'])->sortByDesc('date')->values();
     }
@@ -359,7 +386,7 @@ class StaffController extends Controller
             // Staff main
             'staff_role' => 'required',
             'first_name' => 'required|string|max:255',
-            'last_name' => 'nullable|string|max:255',
+            'last_name' => 'required|string|max:255',
             'phone' => 'required|string|max:20',
             'email' => 'required|email|unique:staff,email,' . $id . ',id',
             'password' => 'nullable|string|min:8|confirmed',
@@ -419,7 +446,8 @@ class StaffController extends Controller
             'police_verification_status' => 'nullable|in:pending,completed',
             'police_certificate' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
         ]);
-
+        $validated->addRules(StaffDocumentRules::for($request, $staff));
+        $validated->setCustomMessages(StaffDocumentRules::messages());
 
         if ($validated->fails()) {
             return back()->withErrors($validated)->withInput();
@@ -432,16 +460,16 @@ class StaffController extends Controller
                 $staff->update([
                     'staff_role' => $request->staff_role,
                     'first_name' => $request->first_name,
-                    'last_name' => $request->last_name ?? null,
+                    'last_name' => $request->last_name,
                     'phone' => $request->phone,
                     'email' => $request->email,
                     'dob' => $request->dob ?? null,
                     'gender' => $request->gender ?? null,
-                    'marital_status' => $request->marital_status ?? null,
-                    'employment_type' => $request->employment_type ?? null,
+                    'marital_status' => $request->marital_status ?: $staff->marital_status,
+                    'employment_type' => $request->employment_type ?: $staff->employment_type,
                     'joining_date' => $request->joining_date ?? null,
                     'assigned_area' => $request->assigned_area ?? null,
-                    'status' => $request->status ?? 'pending',
+                    'status' => $request->status ?: $staff->status,
                 ]);
 
                 // Leave password unchanged unless an administrator enters a new one.
@@ -464,62 +492,62 @@ class StaffController extends Controller
                 // ---------- File uploads to public disk (storage/app/public) ----------
                 $passbookPath = null;
                 if ($request->hasFile('passbook_pic')) {
-                    $passbookPath = FileUpload::updateFileUpload($request->file('passbook_pic'), 'staff/passbook/');
+                    $passbookPath = FileUpload::updateFileUpload($request->file('passbook_pic'), (string) optional($staff->bankDetails)->passbook_pic, 'uploads/crm/staff/passbookPic/');
                 }
 
                 $certPath = null;
                 if ($request->hasFile('certifications')) {
-                    $certPath = FileUpload::updateFileUpload($request->file('certifications'), 'staff/certifications/');
+                    $certPath = FileUpload::updateFileUpload($request->file('certifications'), (string) optional($staff->workSkills)->certifications, 'uploads/crm/staff/certifications/');
                 }
 
                 $aadharFront = null;
                 if ($request->hasFile('aadhar_front_path')) {
-                    $aadharFront = FileUpload::updateFileUpload($request->file('aadhar_front_path'), 'staff/aadhar/');
+                    $aadharFront = FileUpload::updateFileUpload($request->file('aadhar_front_path'), (string) optional($staff->aadharDetails)->aadhar_front_path, 'uploads/crm/staff/aadhar/');
                 }
 
                 $aadharBack = null;
                 if ($request->hasFile('aadhar_back_path')) {
-                    $aadharBack = FileUpload::updateFileUpload($request->file('aadhar_back_path'), 'staff/aadhar/');
+                    $aadharBack = FileUpload::updateFileUpload($request->file('aadhar_back_path'), (string) optional($staff->aadharDetails)->aadhar_back_path, 'uploads/crm/staff/aadhar/');
                 }
 
                 $panFront = null;
                 if ($request->hasFile('pan_card_front_path')) {
-                    $panFront = FileUpload::updateFileUpload($request->file('pan_card_front_path'), 'staff/pan/');
+                    $panFront = FileUpload::updateFileUpload($request->file('pan_card_front_path'), (string) optional($staff->panDetails)->pan_card_front_path, 'uploads/crm/staff/pan/');
                 }
 
                 $panBack = null;
                 if ($request->hasFile('pan_card_back_path')) {
-                    $panBack = FileUpload::updateFileUpload($request->file('pan_card_back_path'), 'staff/pan/');
+                    $panBack = FileUpload::updateFileUpload($request->file('pan_card_back_path'), (string) optional($staff->panDetails)->pan_card_back_path, 'uploads/crm/staff/pan/');
                 }
 
                 $dlFront = null;
                 if ($request->hasFile('driving_license_front_path')) {
-                    $dlFront = FileUpload::updateFileUpload($request->file('driving_license_front_path'), 'staff/license/');
+                    $dlFront = FileUpload::updateFileUpload($request->file('driving_license_front_path'), (string) optional($staff->vehicleDetails)->driving_license_front_path, 'uploads/crm/staff/drivingLicense/');
                 }
 
                 $dlBack = null;
                 if ($request->hasFile('driving_license_back_path')) {
-                    $dlBack = FileUpload::updateFileUpload($request->file('driving_license_back_path'), 'staff/license/');
+                    $dlBack = FileUpload::updateFileUpload($request->file('driving_license_back_path'), (string) optional($staff->vehicleDetails)->driving_license_back_path, 'uploads/crm/staff/drivingLicense/');
                 }
 
                 $policeCert = null;
                 if ($request->hasFile('police_certificate')) {
-                    $policeCert = FileUpload::updateFileUpload($request->file('police_certificate'), 'staff/police/');
+                    $policeCert = FileUpload::updateFileUpload($request->file('police_certificate'), (string) optional($staff->policeVerification)->police_certificate, 'uploads/crm/staff/policeCertificate/');
                 }
 
                 $qualCertPath = null;
                 if ($request->hasFile('qualification_certifications')) {
-                    $qualCertPath = FileUpload::updateFileUpload($request->file('qualification_certifications'), 'staff/qualification_certifications/');
+                    $qualCertPath = FileUpload::updateFileUpload($request->file('qualification_certifications'), (string) optional($staff->workSkills)->qualification_certifications, 'uploads/crm/staff/qualification_certifications/');
                 }
 
 
                 $addressProofPath = null;
                 if ($request->hasFile('address_proof')) {
-                    $addressProofPath = FileUpload::updateFileUpload($request->file('address_proof'), 'staff/address_proof/');
+                    $addressProofPath = FileUpload::updateFileUpload($request->file('address_proof'), (string) optional($staff->workSkills)->address_proof, 'uploads/crm/staff/address_proof/');
                 }
 
                 // 3. Bank
-                if ($request->filled('bank_acc_holder_name')) {
+                if ($request->filled('bank_acc_holder_name') || $request->filled('bank_acc_number') || $request->filled('bank_name') || $request->filled('ifsc_code') || $request->hasFile('passbook_pic')) {
                     $staff->bankDetails()->updateOrCreate([], [
                         'bank_acc_holder_name' => $request->bank_acc_holder_name ?? optional($staff->bankDetails)->bank_acc_holder_name,
                         'bank_acc_number' => $request->bank_acc_number ?? optional($staff->bankDetails)->bank_acc_number,
@@ -530,7 +558,7 @@ class StaffController extends Controller
                 }
 
                 // 4. Work skills
-                if ($request->filled('primary_skills')) {
+                if ($request->filled('primary_skills') || $request->filled('languages_known') || $request->filled('certifications') || $request->filled('experience') || $request->filled('qualification') || $request->hasFile('certifications') || $request->hasFile('qualification_certifications') || $request->hasFile('address_proof')) {
                     $staff->workSkills()->updateOrCreate([], [
                         'primary_skills' => isset($request->primary_skills)
                             ? json_encode($request->primary_skills)
@@ -547,7 +575,7 @@ class StaffController extends Controller
                 }
 
                 // 5. Aadhar
-                if ($request->filled('aadhar_number')) {
+                if ($request->filled('aadhar_number') || $request->hasFile('aadhar_front_path') || $request->hasFile('aadhar_back_path')) {
                     $staff->aadharDetails()->updateOrCreate([], [
                         'aadhar_number' => $request->aadhar_number ?? optional($staff->aadharDetails)->aadhar_number,
                         'aadhar_front_path' => $aadharFront ?? optional($staff->aadharDetails)->aadhar_front_path,
@@ -556,7 +584,7 @@ class StaffController extends Controller
                 }
 
                 // 6. PAN
-                if ($request->filled('pan_number')) {
+                if ($request->filled('pan_number') || $request->hasFile('pan_card_front_path') || $request->hasFile('pan_card_back_path')) {
                     $staff->panDetails()->updateOrCreate([], [
                         'pan_number' => $request->pan_number ?? optional($staff->panDetails)->pan_number,
                         'pan_card_front_path' => $panFront ?? optional($staff->panDetails)->pan_card_front_path,
@@ -565,9 +593,9 @@ class StaffController extends Controller
                 }
 
                 // 7. Vehicle
-                if ($request->filled('vehicle_type')) {
+                if ($request->filled('vehicle_type') || $request->filled('vehicle_number') || $request->filled('driving_license_no') || $request->hasFile('driving_license_front_path') || $request->hasFile('driving_license_back_path')) {
                     $staff->vehicleDetails()->updateOrCreate([], [
-                        'vehicle_type' => $request->vehicle_type ?? optional($staff->vehicleDetails)->vehicle_type,
+                        'vehicle_type' => $request->vehicle_type ?? optional($staff->vehicleDetails)->vehicle_type ?? 'other',
                         'vehicle_number' => $request->vehicle_number ?? optional($staff->vehicleDetails)->vehicle_number,
                         'driving_license_no' => $request->driving_license_no ?? optional($staff->vehicleDetails)->driving_license_no,
                         'driving_license_front_path' => $dlFront ?? optional($staff->vehicleDetails)->driving_license_front_path,
@@ -576,16 +604,17 @@ class StaffController extends Controller
                 }
 
                 // 8. Police verification
-                if ($request->filled('police_verification')) {
+                if ($request->filled('police_verification') || $request->filled('police_verification_status') || $request->hasFile('police_certificate')) {
                     $staff->policeVerification()->updateOrCreate([], [
-                        'police_verification' => $request->police_verification ?? optional($staff->policeVerification)->police_verification,
-                        'police_verification_status' => $request->police_verification_status ?? optional($staff->policeVerification)->police_verification_status,
+                        'police_verification' => $request->police_verification ?? optional($staff->policeVerification)->police_verification ?? 'no',
+                        'police_verification_status' => $request->police_verification_status ?? optional($staff->policeVerification)->police_verification_status ?? 'pending',
                         'police_certificate' => $policeCert ?? optional($staff->policeVerification)->police_certificate,
                     ]);
                 }
             });
         } catch (\Exception $e) {
-            // dd($e->getMessage());
+            report($e);
+
             return redirect()->back()
                 ->withInput()
                 ->withErrors(['error' => 'An error occurred while updating the staff data. Please try again.']);

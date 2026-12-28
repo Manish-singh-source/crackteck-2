@@ -361,6 +361,10 @@ return [
         'attendance.report' => 'Attendance Report List',
         'attendance.store' => 'Attendance Mark',
         'attendance.bulk' => 'Attendance Mark',
+        // Every authenticated web-panel staff member may manage only their own attendance.
+        'attendance.mine' => null,
+        'attendance.check-in' => null,
+        'attendance.check-out' => null,
         'spare-parts.admin-approval' => 'Spare Parts Request Approve',
         'spare-parts.picked' => 'Spare Parts Request Approve',
         'spare-parts.warehouse-approval' => 'Spare Parts Request Approve',

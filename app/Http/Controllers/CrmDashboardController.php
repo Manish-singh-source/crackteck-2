@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AmcTicket;
+use App\Support\PanelPermission;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -12,6 +13,43 @@ use Illuminate\Support\Facades\Schema;
 
 class CrmDashboardController extends Controller
 {
+    /** List page behind each dashboard section: the section shows only to someone who may open that page. */
+    private const SECTION_ROUTES = [
+        'customers' => 'customer.index',
+        'staffs' => 'staff.index',
+        'leads' => 'leads.index',
+        'quotations' => 'quotation.index',
+        'amc_plans' => 'amc-plans.index',
+        'amcs' => 'amcs-lists.index',
+        'service_requests' => 'service-request.index',
+        'service_request_products' => 'service-request.index',
+        'case_transfer_requests' => 'case-transfer.index',
+        'service_request_product_pickups' => 'pickup-requests.index',
+        'field_issues' => 'field-issues.index',
+        'service_request_product_request_parts' => 'spare-parts-requests.index',
+        'amc_tickets' => 'support-ticket.index',
+    ];
+
+    /** Rows of the period report => the section whose permission they need. */
+    private const REPORT_ROWS = [
+        'New Customers' => 'customers',
+        'New Leads' => 'leads',
+        'Quotations Created' => 'quotations',
+        'Quotation Value (INR)' => 'quotations',
+        'New AMCs' => 'amcs',
+        'Service Cases Opened' => 'service_requests',
+        'Service Cases Completed' => 'service_requests',
+        'Follow-ups Scheduled' => 'follow_ups',
+        'Follow-ups Completed' => 'follow_ups',
+        'Support Tickets Raised' => 'amc_tickets',
+        'Pending Service Cases' => 'service_requests',
+        'In-Progress Service Cases' => 'service_requests',
+        'Overdue Service Cases' => 'service_requests',
+        'Follow-ups Overdue' => 'follow_ups',
+        'Follow-ups Due Today' => 'follow_ups',
+        'Follow-ups Pending' => 'follow_ups',
+    ];
+
     public function index(Request $request)
     {
         $filters = $this->filters($request);
@@ -22,8 +60,14 @@ class CrmDashboardController extends Controller
             'dashboardData' => $this->buildData($filters),
             'dashboardDataUrl' => route('crm.dashboard.data'),
             'dashboardAssumptions' => $this->assumptions(),
-            'sectionMeta' => $this->definitions(),
-            'recentTickets' => $this->recentSupportTickets(),
+            'sectionMeta' => $this->visibleDefinitions(),
+            'recentTickets' => $this->canSee('amc_tickets') ? $this->recentSupportTickets() : collect(),
+            'visible' => [
+                'case_status' => $this->canSee('service_requests'),
+                'follow_ups' => $this->canSee('follow_ups'),
+                'tickets' => $this->canSee('amc_tickets'),
+                'report' => collect(self::REPORT_ROWS)->contains(fn ($section) => $this->canSee($section)),
+            ],
         ]);
     }
 
@@ -52,6 +96,13 @@ class CrmDashboardController extends Controller
         $report = $reports->build($data['period'] ?? 'daily', $data['date'] ?? null);
         $file = 'crm-'.$report['period'].'-report-'.$report['date'];
 
+        foreach (['activity', 'snapshot'] as $part) {
+            $report[$part] = array_values(array_filter($report[$part], fn ($row) => $this->canSee(self::REPORT_ROWS[$row['label']] ?? '')));
+        }
+        if (! $this->canSee('service_requests')) {
+            $report['overdue_cases'] = [];
+        }
+
         return match ($data['format'] ?? 'json') {
             'pdf' => \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.crm-period-report', ['report' => $report])->download($file.'.pdf'),
             'csv' => response()->streamDownload(function () use ($reports, $report) {
@@ -76,7 +127,7 @@ class CrmDashboardController extends Controller
         $sections = [];
         $summary = [];
 
-        foreach ($this->definitions() as $key => $definition) {
+        foreach ($this->visibleDefinitions() as $key => $definition) {
             $dataset = $this->dataset($key, $filters);
             [$sectionFrom, $sectionTo] = $this->sectionPeriods($filters, $key);
 
@@ -130,17 +181,17 @@ class CrmDashboardController extends Controller
             'hero' => [
                 'title' => 'CRM command center across acquisition, quotations, AMC flow and service execution.',
                 'subtitle' => 'This card-first dashboard combines real data from customers, staff, leads, quotations, AMCs, service requests, pickups, field issues and part requests.',
-                'highlights' => [
-                    ['label' => 'Linked Revenue', 'value' => $this->currency($sections['customers']['insights']['metric_total'] ?? 0)],
-                    ['label' => 'Lead Conversion', 'value' => ($sections['leads']['insights']['primary_rate'] ?? 0) . '%'],
-                    ['label' => 'Request Completion', 'value' => ($sections['service_requests']['insights']['primary_rate'] ?? 0) . '%'],
-                    ['label' => 'Issue Resolution', 'value' => ($sections['field_issues']['insights']['primary_rate'] ?? 0) . '%'],
-                ],
+                'highlights' => array_values(array_filter([
+                    isset($sections['customers']) ? ['label' => 'Linked Revenue', 'value' => $this->currency($sections['customers']['insights']['metric_total'])] : null,
+                    isset($sections['leads']) ? ['label' => 'Lead Conversion', 'value' => $sections['leads']['insights']['primary_rate'].'%'] : null,
+                    isset($sections['service_requests']) ? ['label' => 'Request Completion', 'value' => $sections['service_requests']['insights']['primary_rate'].'%'] : null,
+                    isset($sections['field_issues']) ? ['label' => 'Issue Resolution', 'value' => $sections['field_issues']['insights']['primary_rate'].'%'] : null,
+                ])),
             ],
             'summary_cards' => $summary,
-            'case_status' => $this->caseStatus($filters),
-            'overdue_cases' => $this->overdueCases($filters),
-            'followup_alerts' => $this->followUpAlerts($filters),
+            'case_status' => $this->canSee('service_requests') ? $this->caseStatus($filters) : [],
+            'overdue_cases' => $this->canSee('service_requests') ? $this->overdueCases($filters) : [],
+            'followup_alerts' => $this->canSee('follow_ups') ? $this->followUpAlerts($filters) : [],
             'sections' => $sections,
         ];
     }
@@ -153,7 +204,7 @@ class CrmDashboardController extends Controller
         }
 
         $service = app(\App\Services\FollowUpAlertService::class);
-        $hasView = \Illuminate\Support\Facades\Route::has('follow-up.view-page');
+        $hasView = \Illuminate\Support\Facades\Route::has('follow-up.view-page') && PanelPermission::allowsRoute('follow-up.view-page');
 
         return [
             'counts' => $service->counts($filters),
@@ -245,25 +296,22 @@ class CrmDashboardController extends Controller
     /** List page each summary card opens when clicked. */
     private function cardUrl(string $key): ?string
     {
-        $routes = [
-            'customers' => 'customer.index',
-            'staffs' => 'staff.index',
-            'leads' => 'leads.index',
-            'quotations' => 'quotation.index',
-            'amc_plans' => 'amc-plans.index',
-            'amcs' => 'amcs-lists.index',
-            'service_requests' => 'service-request.index',
-            'service_request_products' => 'service-request.index',
-            'case_transfer_requests' => 'case-transfer.index',
-            'service_request_product_pickups' => 'pickup-requests.index',
-            'field_issues' => 'field-issues.index',
-            'service_request_product_request_parts' => 'spare-parts-requests.index',
-            'amc_tickets' => 'support-ticket.index',
-        ];
-
-        $name = $routes[$key] ?? null;
+        $name = self::SECTION_ROUTES[$key] ?? null;
 
         return $name && \Illuminate\Support\Facades\Route::has($name) ? route($name) : null;
+    }
+
+    private function canSee(string $section): bool
+    {
+        $route = $section === 'follow_ups' ? 'follow-up.index' : (self::SECTION_ROUTES[$section] ?? null);
+
+        return $route !== null && PanelPermission::allowsRoute($route);
+    }
+
+    /** The sections the logged-in staff member's role may see. */
+    private function visibleDefinitions(): array
+    {
+        return array_filter($this->definitions(), fn ($key) => $this->canSee($key), ARRAY_FILTER_USE_KEY);
     }
 
     private function definitions(): array

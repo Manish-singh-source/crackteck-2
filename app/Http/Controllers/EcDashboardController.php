@@ -15,16 +15,39 @@ use App\Models\Product;
 use App\Models\ProductVariantAttribute;
 use App\Models\ProductVariantAttributeValue;
 use App\Models\SubCategory;
+use App\Support\PanelPermission;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class EcDashboardController extends Controller
 {
     private ?string $resolvedOrderStatusColumn = null;
+
+    /** Dashboard block => the modules whose List permission it needs. Sales figures also need Orders. */
+    private const BLOCKS = [
+        'sales_analytics' => ['Orders'],
+        'order_insights' => ['Orders'],
+        'recent_orders' => ['Orders'],
+        'revenue_breakdown' => ['Orders'],
+        'product_insights' => ['Products', 'Orders'],
+        'category_insights' => ['Categories', 'Orders'],
+        'brand_insights' => ['Brands', 'Orders'],
+        'variant_insights' => ['Product Variants'],
+        'customer_insights' => ['Customers'],
+        'review_insights' => ['Reviews'],
+        'inventory_overview' => ['Products'],
+        'contact_overview' => ['Contacts'],
+    ];
+
+    private const CARDS = [
+        'revenue' => 'Orders', 'orders' => 'Orders', 'pending' => 'Orders', 'delivered' => 'Orders',
+        'customers' => 'Customers', 'products' => 'Products',
+    ];
 
     public function index(Request $request)
     {
@@ -33,6 +56,7 @@ class EcDashboardController extends Controller
 
         return view('e-commerce.index', [
             'data' => $data,
+            'show' => array_map(fn ($modules) => $this->can(...$modules), self::BLOCKS) + ['orders' => $this->can('Orders')],
             'filters' => array_merge($filters, [
                 'categories' => ParentCategory::where('status', 'active')->orderBy('name')->get(['id', 'name']),
                 'subCategories' => SubCategory::where('status', 'active')->orderBy('name')->get(['id', 'parent_category_id', 'name']),
@@ -114,7 +138,7 @@ class EcDashboardController extends Controller
 
     private function buildDashboardData(array $filters): array
     {
-        return [
+        $data = [
             'meta' => [
                 'range' => [
                     'from' => $filters['date_from'],
@@ -128,21 +152,45 @@ class EcDashboardController extends Controller
                     'Payment mix prefers order_payments.payment_method and falls back to payments.method only when payment records are missing.',
                 ],
             ],
-            'summary_cards' => $this->getSummaryCards($filters),
-            'sales_analytics' => $this->getSalesAnalytics($filters),
-            'order_insights' => $this->getOrderInsights($filters),
-            'recent_orders' => $this->getRecentOrders($filters),
-            'product_insights' => $this->getProductInsights($filters),
-            'category_insights' => $this->getCategoryInsights($filters),
-            'brand_insights' => $this->getBrandInsights($filters),
-            'variant_insights' => $this->getVariantInsights($filters),
-            'customer_insights' => $this->getCustomerInsights($filters),
-            'revenue_breakdown' => $this->getRevenueBreakdown($filters),
-            'review_insights' => $this->getReviewInsights($filters),
-            'inventory_overview' => $this->getInventoryOverview($filters),
-            'contact_overview' => $this->getContactOverview($filters),
         ];
+
+        $data['summary_cards'] = $this->getSummaryCards($filters);
+        $data['summary_cards']['cards'] = array_values(array_filter($data['summary_cards']['cards'], fn ($card) => $this->can(self::CARDS[$card['key']])));
+
+        // Blocks the role may not see are not even calculated.
+        foreach ([
+            'sales_analytics' => 'getSalesAnalytics',
+            'order_insights' => 'getOrderInsights',
+            'recent_orders' => 'getRecentOrders',
+            'product_insights' => 'getProductInsights',
+            'category_insights' => 'getCategoryInsights',
+            'brand_insights' => 'getBrandInsights',
+            'variant_insights' => 'getVariantInsights',
+            'customer_insights' => 'getCustomerInsights',
+            'revenue_breakdown' => 'getRevenueBreakdown',
+            'review_insights' => 'getReviewInsights',
+            'inventory_overview' => 'getInventoryOverview',
+            'contact_overview' => 'getContactOverview',
+        ] as $block => $method) {
+            if ($this->can(...self::BLOCKS[$block])) {
+                $data[$block] = $this->{$method}($filters);
+            }
+        }
+
+        if (isset($data['customer_insights']) && ! $this->can('Orders')) {
+            $data['customer_insights']['top_by_orders'] = $data['customer_insights']['top_by_spend'] = $data['customer_insights']['recently_active'] = [];
+        }
+
+        return $data;
     }
+
+    private function can(string ...$modules): bool
+    {
+        $user = Auth::guard('staff_web')->user();
+
+        return collect($modules)->every(fn ($module) => PanelPermission::allows($user, "Ecommerce {$module} List"));
+    }
+
 
     private function getSummaryCards(array $filters): array
     {

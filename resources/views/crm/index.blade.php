@@ -60,6 +60,7 @@
 
         @include('crm.partials.dashboard-filters')
 
+        @if($visible['case_status'])
         <div class="section-shell mb-4" id="caseStatusPanel">
             <div class="section-head">
                 <div>
@@ -69,7 +70,9 @@
             </div>
             <div class="row g-3" id="caseStatusCards"></div>
         </div>
+        @endif
 
+        @if($visible['report'])
         <div class="section-shell mb-4" id="periodReportPanel">
             <div class="section-head flex-wrap">
                 <div>
@@ -90,7 +93,9 @@
             </div>
             <div id="reportOutput"><div class="text-muted small">Choose a period and click Generate.</div></div>
         </div>
+        @endif
 
+        @if($visible['case_status'])
         <div class="section-shell mb-4" id="overdueCasesPanel">
             <div class="section-head">
                 <div>
@@ -112,7 +117,9 @@
                 </table>
             </div>
         </div>
+        @endif
 
+        @if($visible['follow_ups'])
         <div class="section-shell mb-4" id="followUpAlertsPanel">
             <div class="section-head">
                 <div>
@@ -131,9 +138,11 @@
                 </table>
             </div>
         </div>
+        @endif
 
         <div class="row g-4" id="summaryCards"></div>
 
+        @if($visible['tickets'])
         <!-- Recent AMC Support Tickets (Scanned Barcode Issues) -->
         <div class="section-shell mt-4" id="recentSupportTicketsPanel">
             <div class="section-head">
@@ -272,6 +281,7 @@
                 </table>
             </div>
         </div>
+        @endif
 
         @foreach($sectionMeta as $key => $section)
             <div class="section-shell mt-4">
@@ -377,6 +387,7 @@ window.crmDashboardConfig = {
     }
 
     function renderCaseStatus(cards) {
+        if (!document.getElementById('caseStatusCards')) return;
         document.getElementById('caseStatusCards').innerHTML = cards.map((card) => {
             const color = tones[card.tone] || '#1e7bff';
             const body = `<div class="insight-pill d-flex justify-content-between align-items-center"><div><div class="insight-label">${esc(card.label)}</div><div class="metric-value">${num(card.value)}</div><div class="small text-muted">${esc(card.share)}% of all cases</div></div><span class="metric-icon" style="background:${color}1A;color:${color};"><i class="${esc(card.icon)}"></i></span></div>`;
@@ -385,6 +396,7 @@ window.crmDashboardConfig = {
     }
 
     function renderOverdueCases(payload) {
+        if (!document.getElementById('overdueCasesPanel')) return;
         const items = payload.items || [];
         const count = Number(payload.count || 0);
         document.getElementById('overdueCasesCount').textContent = num(count);
@@ -399,6 +411,7 @@ window.crmDashboardConfig = {
     }
 
     function renderFollowUpAlerts(payload) {
+        if (!document.getElementById('followUpAlertsPanel')) return;
         const counts = payload.counts || {};
         const items = payload.items || [];
         const link = document.getElementById('followUpListLink');
@@ -462,6 +475,7 @@ window.crmDashboardConfig = {
     renderDashboard(config.initialData || {});
 
     // ---- Daily / weekly / monthly reports ----
+    if (!document.getElementById('periodReportPanel')) return;
     let reportPeriod = 'daily';
     const reportUrl = (format) => `${config.reportEndpoint}?${new URLSearchParams({ period: reportPeriod, date: document.getElementById('reportDate').value, format })}`;
     const syncReportLinks = () => {

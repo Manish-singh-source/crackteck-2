@@ -23,9 +23,35 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use App\Support\PanelPermission;
 
 class WarehouseDashboardController extends Controller
 {
+    /** Block on the page => list pages that show the same data. A role needs one of them to see the block. */
+    private const BLOCKS = [
+        'summary_cards' => [
+            'warehouses' => ['warehouses-list.index'], 'products' => ['products.index'], 'scrap' => ['scrap-items.index'],
+            'out' => ['warehouse.low-stock.index'], 'low' => ['warehouse.low-stock.index'], 'revenue' => ['order.index'],
+        ],
+        'overview' => [
+            'inventory_value' => ['products.index'], 'rack_utilization' => ['rack.index'],
+            'inventory_turnover' => ['order.index'], 'return_rate' => ['order.index'],
+        ],
+        'charts' => [
+            'purchase_orders_timeline' => ['purchases.index', 'vendor.index'], 'purchase_order_status' => ['purchases.index', 'vendor.index'],
+            'top_vendors' => ['purchases.index', 'vendor.index'], 'purchase_order_value' => ['purchases.index', 'vendor.index'],
+            'products_by_category' => ['products.index'], 'stock_status' => ['products.index'],
+            'best_sellers' => ['order.index'], 'top_product_trend' => ['order.index'], 'serial_status' => ['serials.index'],
+            'scrap_trend' => ['scrap-items.index'], 'stock_alert_trend' => ['warehouse.low-stock.index'],
+            'revenue_trend' => ['order.index'], 'revenue_contribution' => ['order.index'],
+        ],
+        'lists' => [
+            'warehouse_performance' => ['warehouses-list.index'], 'low_stock_products' => ['warehouse.low-stock.index'],
+            'out_of_stock_products' => ['warehouse.low-stock.index'], 'top_revenue_products' => ['order.index'],
+            'scrap_by_brand' => ['scrap-items.index'], 'revenue_by_category' => ['order.index'],
+        ],
+    ];
+
     public function index(Request $request)
     {
         $filters = $this->filters($request);
@@ -33,9 +59,10 @@ class WarehouseDashboardController extends Controller
         return view('warehouse.index', [
             'filterOptions' => $this->options(),
             'initialFilters' => $filters,
-            'dashboardData' => $this->buildData($filters),
+            'dashboardData' => $this->onlyAllowed($this->buildData($filters)),
             'dashboardDataUrl' => route('warehouse.dashboard.data'),
             'dashboardAssumptions' => $this->assumptions(),
+            'show' => array_map(fn ($blocks) => array_map(fn ($routes) => PanelPermission::allowsRoute(...$routes), $blocks), self::BLOCKS),
         ]);
     }
 
@@ -45,9 +72,24 @@ class WarehouseDashboardController extends Controller
 
         return response()->json([
             'filters' => $filters,
-            'data' => $this->buildData($filters),
+            'data' => $this->onlyAllowed($this->buildData($filters)),
             'generated_at' => now()->toIso8601String(),
         ]);
+    }
+
+    /** Drops every figure the logged-in role may not see, so it never reaches the browser. */
+    private function onlyAllowed(array $data): array
+    {
+        $allowed = fn (string $part, string $key) => PanelPermission::allowsRoute(...(self::BLOCKS[$part][$key] ?? ['warehouse.analytics']));
+
+        $data['summary_cards'] = array_values(array_filter($data['summary_cards'], fn ($card) => $allowed('summary_cards', $card['key'])));
+        foreach (['charts', 'lists'] as $part) {
+            $data[$part] = array_filter($data[$part], fn ($key) => $allowed($part, $key), ARRAY_FILTER_USE_KEY);
+        }
+        // Rack capacity and filled counts belong to the rack utilisation figure.
+        $data['overview'] = array_filter($data['overview'], fn ($key) => $allowed('overview', str_starts_with($key, 'rack_') ? 'rack_utilization' : $key), ARRAY_FILTER_USE_KEY);
+
+        return $data;
     }
 
     private function buildData(array $filters): array

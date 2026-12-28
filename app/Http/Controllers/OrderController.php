@@ -13,11 +13,13 @@ use App\Models\Product;
 use App\Models\ProductSerial;
 use App\Models\ReturnOrder;
 use App\Models\Staff;
+use App\Services\OrderDeliveryService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -63,6 +65,8 @@ class OrderController extends Controller
 
     public function store(StoreOrderRequest $request)
     {
+        OrderDeliveryService::requirePerson($request->status, $request->integer('assigned_person_id') ?: null);
+
         try {
             DB::beginTransaction();
 
@@ -191,6 +195,9 @@ class OrderController extends Controller
             'shipping_zipcode' => 'required|string|max:20',
             'notes' => 'nullable|string|max:1000',
         ]);
+        if ($request->status !== $order->status) {
+            OrderDeliveryService::requirePerson($request->status, $order->assigned_person_id);
+        }
 
         try {
             DB::beginTransaction();
@@ -525,66 +532,31 @@ class OrderController extends Controller
         return view('e-commerce.order.view', compact('order', 'totals', 'deliveryMen', 'engineers', 'assignedPerson', 'returnOrder'));
     }
 
-    public function assignPerson(Request $request, $id)
+    /** Assign (or change) the delivery person of an order; for a delivered order with an open return, the person who collects it. */
+    public function assignPerson(Request $request, OrderDeliveryService $delivery, $id)
     {
-        $validator = Validator::make($request->all(), [
-            'assigned_person_type' => 'required|in:engineer,delivery_man',
-            'delivery_man_id' => 'nullable|exists:staff,id',
-            'engineer_id' => 'nullable|exists:staff,id',
+        $data = $request->validate([
+            'person_id' => 'nullable|integer',
+            'assigned_person_type' => 'nullable|in:engineer,delivery_man',
+            'delivery_man_id' => 'nullable|integer',
+            'engineer_id' => 'nullable|integer',
+            'note' => 'nullable|string|max:300',
         ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Validation failed',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
+        $order = Order::findOrFail($id);
+        $personId = $data['person_id'] ?? (($data['assigned_person_type'] ?? null) === 'engineer' ? $data['engineer_id'] ?? null : $data['delivery_man_id'] ?? null);
+        $personId = $personId ? (int) $personId : null;
+        $return = $order->status === Order::STATUS_DELIVERED ? ReturnOrder::where('order_number', $order->order_number)->whereIn('status', ['pending', 'assigned'])->first() : null;
 
         try {
-            $order = Order::findOrFail($id);
-            $order->assigned_person_type = $request->assigned_person_type;
-
-            if ($request->assigned_person_type == 'engineer') {
-                $order->assigned_person_id = $request->engineer_id;
-                // Auto-update status to assigned_delivery_man when engineer is assigned
-                if ($order->status === 'admin_approved') {
-                    $order->status = 'assigned_delivery_man';
-                }
-                $order->assigned_at = now();
-            } else {
-                $order->assigned_person_id = $request->delivery_man_id;
-                // Auto-update status to assigned_delivery_man when delivery man is assigned
-                if ($order->status === 'admin_approved') {
-                    $order->status = 'assigned_delivery_man';
-                    $order->assigned_at = now();
-                }
-
-                // Also update return_orders table if return exists for this order
-                $returnOrder = ReturnOrder::where('order_number', $order->order_number)->first();
-                if ($returnOrder) {
-                    $returnOrder->delivery_man_id = $request->delivery_man_id;
-                    $returnOrder->return_assigned_at = now();
-                    if ($returnOrder->status === 'pending') {
-                        $returnOrder->status = 'assigned';
-                    }
-                    $returnOrder->save();
-                }
-            }
-            $order->save();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Person assigned successfully',
-            ]);
-        } catch (\Exception $e) {
-            Log::error('Error assigning person: '.$e->getMessage());
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Failed to assign person',
-            ], 500);
+            $return ? $delivery->assignReturn($order, $return, $personId) : $delivery->assign($order, $personId, $data['note'] ?? null);
+        } catch (ValidationException $e) {
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $e->getMessage(), 'errors' => $e->errors()], 422)
+                : back()->withErrors($e->errors());
         }
+        $message = $return ? 'Return pickup assigned.' : "{$order->order_number} assigned. The delivery person has been told.";
+
+        return $request->expectsJson() ? response()->json(['success' => true, 'message' => $message]) : back()->with('success', $message);
     }
 
     private function calculateOrderTotals($order)
@@ -627,6 +599,9 @@ class OrderController extends Controller
 
         try {
             $order = Order::findOrFail($id);
+            if ($request->status && $request->status !== $order->status) {
+                OrderDeliveryService::requirePerson($request->status, $order->assigned_person_id);
+            }
             $oldOrderStatus = $order->status;
             $oldStatus = $order->status;
 
@@ -678,6 +653,8 @@ class OrderController extends Controller
                 'success' => true,
                 'message' => 'Order status updated successfully',
             ]);
+        } catch (ValidationException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage(), 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
             Log::error('Error updating order status: '.$e->getMessage());
 
@@ -784,37 +761,6 @@ class OrderController extends Controller
         }
 
         return redirect()->back()->with('success', 'Product pickup confirmed with '.count($seen).' serial number(s). Order is out for delivery.');
-    }
-    public function assignDeliveryMan(Request $request, $id)
-    {
-        $validator = Validator::make($request->all(), [
-            'delivery_man_id' => 'required|exists:delivery_men,id',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        try {
-            $order = Order::findOrFail($id);
-            $order->delivery_man_id = $request->delivery_man_id;
-            $order->save();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Delivery man assigned successfully',
-            ]);
-        } catch (\Exception $e) {
-            Log::error('Error assigning delivery man: '.$e->getMessage());
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Failed to assign delivery man',
-            ], 500);
-        }
     }
 
     public function generateInvoice($id)

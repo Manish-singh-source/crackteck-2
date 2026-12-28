@@ -7,6 +7,8 @@ use App\Models\CashReceived;
 use App\Models\Order;
 use App\Models\OrderPayment;
 use App\Models\OrderStatusLog;
+use App\Models\ReturnOrder;
+use App\Models\Staff;
 use App\Notifications\CrmActivityNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  * Delivery of e-commerce orders from the web panel: status changes, tracking and COD.
  *
  * Flow: pending → admin_approved → assigned_delivery_man → order_accepted → product_taken → delivered.
- * Assignment and warehouse pickup keep their own forms on the order page; this service handles the
+ * Warehouse pickup keeps its own form on the order page; this service handles the assignment and the
  * other steps, logs every change (also those made from the app) and the cash collected on delivery.
  */
 class OrderDeliveryService
@@ -42,10 +44,118 @@ class OrderDeliveryService
             'pending' => ['admin_approved' => 'Approve order', 'cancelled' => 'Cancel order'],
             'admin_approved' => ['cancelled' => 'Cancel order'],
             'assigned_delivery_man' => ['order_accepted' => 'Accepted by delivery person', 'admin_approved' => 'Unassign (back to To assign)', 'cancelled' => 'Cancel order'],
-            'order_accepted' => ['cancelled' => 'Cancel order'],
+            'order_accepted' => ['admin_approved' => 'Unassign (back to To assign)', 'cancelled' => 'Cancel order'],
             'product_taken' => ['delivered' => 'Delivered (confirmed by office)'],
             default => [],
         };
+    }
+
+    /** Stages in which the office may choose, or change, the delivery person. Later the goods are with that person. */
+    public const ASSIGNABLE = ['admin_approved', 'assigned_delivery_man', 'order_accepted'];
+
+    /** Stages that make no sense without a delivery person. */
+    private const NEEDS_PERSON = ['assigned_delivery_man', 'order_accepted', 'product_taken'];
+
+    /** Give the order to a delivery person, or to someone else than now. A change needs a reason and must be accepted again. */
+    public function assign(Order $order, ?int $staffId, ?string $note = null): Order
+    {
+        [$order, $person, $before] = DB::transaction(function () use ($order, $staffId, $note) {
+            $o = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($o->status, self::ASSIGNABLE, true)) {
+                self::refuse($o->status === 'pending' ? 'Approve the order before assigning it.' : ($o->status === 'product_taken'
+                    ? 'The goods are already with the delivery person. Record a failed attempt and return them to the warehouse first.'
+                    : 'An order that is '.mb_strtolower(self::STAGES[$o->status] ?? $o->status).' cannot be assigned.'));
+            }
+            $person = $this->deliveryPerson($staffId);
+            if ($person->staff_role !== 'engineer' && $o->orderItems()->where('installation', 'yes')->exists()) {
+                self::refuse('This order needs installation, so only an engineer can be assigned.');
+            }
+            $before = $o->status !== 'admin_approved' && $o->assigned_person_id ? Staff::find($o->assigned_person_id) : null;
+            if ($before && $before->id === $person->id) {
+                self::refuse('The order is already assigned to '.self::nameOf($person).'.');
+            }
+            if ($before && blank($note)) {
+                throw ValidationException::withMessages(['note' => 'Say why the delivery person is changed.']);
+            }
+
+            $text = $before ? 'Changed from '.self::nameOf($before).' to '.self::nameOf($person).': '.$note : 'Assigned to '.self::nameOf($person).($note ? ': '.$note : '');
+            $from = $o->status;
+            $o->fill(['assigned_person_type' => $person->staff_role, 'assigned_person_id' => $person->id, 'assigned_at' => now(), 'status' => 'assigned_delivery_man', 'accepted_at' => null]);
+            self::$pendingNote = $text;
+            try {
+                $o->save();
+            } finally {
+                self::$pendingNote = null;
+            }
+            if ($from === $o->status) { // the model hook logs only a change of status
+                OrderStatusLog::create(['order_id' => $o->id, 'from_status' => $from, 'to_status' => $from, 'note' => $text, 'staff_id' => auth('staff_web')->id(), 'source' => 'web']);
+            }
+
+            return [$o, $person, $before];
+        });
+
+        $this->tell($person, 'New delivery assigned', "Order {$order->order_number} is assigned to you.".($order->expected_delivery_date ? ' Expected delivery: '.$order->expected_delivery_date->format('d M Y').'.' : ''), $order);
+        if ($before) {
+            $this->tell($before, 'Delivery given to someone else', "Order {$order->order_number} is no longer assigned to you.", $order);
+        }
+
+        return $order;
+    }
+
+    /** Pick-up of returned goods. The order keeps the person who delivered it (cash on delivery is booked on them). */
+    public function assignReturn(Order $order, ReturnOrder $return, ?int $staffId): void
+    {
+        $person = $this->deliveryPerson($staffId);
+        if ($person->staff_role !== 'delivery_man') {
+            self::refuse('Choose a delivery man for the return.');
+        }
+        $return->update(['delivery_man_id' => $person->id, 'return_assigned_at' => now(), 'status' => 'assigned']);
+        $this->tell($person, 'Return pickup assigned', "Collect the return of order {$order->order_number}.", $order);
+    }
+
+    /** For the forms that set a status directly. */
+    public static function requirePerson(string $status, ?int $staffId): void
+    {
+        if (in_array($status, self::NEEDS_PERSON, true) && ! $staffId) {
+            self::refuse('Assign a delivery person first: an order cannot be "'.self::STAGES[$status].'" without one.');
+        }
+    }
+
+    private function deliveryPerson(?int $staffId): Staff
+    {
+        $person = $staffId ? Staff::find($staffId) : null;
+        if (! $person) {
+            self::refuse('Choose a delivery person.');
+        }
+        if (! in_array($person->staff_role, ['delivery_man', 'engineer'], true)) {
+            self::refuse(self::nameOf($person).' is not a delivery man or an engineer.');
+        }
+        if ($person->status !== 'active') {
+            self::refuse(self::nameOf($person).' is not active.');
+        }
+
+        return $person;
+    }
+
+    private static function nameOf(Staff $s): string
+    {
+        return trim($s->first_name.' '.$s->last_name) ?: 'staff #'.$s->id;
+    }
+
+    /** Bell and push message to one delivery person. They may not have the panel permission StaffAlert checks for. */
+    private function tell(Staff $person, string $title, string $body, Order $order): void
+    {
+        try {
+            $person->notify(new CrmActivityNotification(['title' => $title, 'message' => $body, 'category' => 'delivery', 'route_name' => 'order_assigned', 'url' => null, 'created_at' => now()->toIso8601String()]));
+            SendFcmNotification::dispatch([$person->id], $title, $body, ['type' => 'order_assigned', 'order_id' => (string) $order->id], []);
+        } catch (\Throwable $e) {
+            report($e); // a message must never undo the assignment
+        }
+    }
+
+    private static function refuse(string $message): never
+    {
+        throw ValidationException::withMessages(['status' => $message]);
     }
 
     public function changeStatus(Order $order, string $status, ?string $note, ?string $expectedDate): void
@@ -58,6 +168,7 @@ class OrderDeliveryService
             throw ValidationException::withMessages(['note' => 'Add a note: why the order is '.($status === 'delivered' ? 'marked delivered without the customer OTP' : ($status === 'cancelled' ? 'cancelled' : 'unassigned')).'.']);
         }
 
+        $unassigned = $status === 'admin_approved' && $order->status !== 'pending' && $order->assigned_person_id ? Staff::find($order->assigned_person_id) : null;
         DB::transaction(function () use ($order, $status, $note, $expectedDate) {
             $userNote = $note;
             if ($expectedDate) {
@@ -77,6 +188,7 @@ class OrderDeliveryService
                     // Unassigned: the order goes back to the To assign queue.
                     $order->assigned_person_id = null;
                     $order->assigned_at = null;
+                    $order->accepted_at = null;
                 }
             }
 
@@ -104,6 +216,9 @@ class OrderDeliveryService
 
         if ($order->wasChanged('status') || $order->wasChanged('expected_delivery_date')) {
             $this->notifyCustomer($order);
+        }
+        if ($unassigned) {
+            $this->tell($unassigned, 'Delivery taken back', "Order {$order->order_number} is no longer assigned to you.", $order);
         }
     }
 

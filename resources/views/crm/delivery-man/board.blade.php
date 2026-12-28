@@ -97,9 +97,23 @@
                         <td class="text-end">₹{{ number_format((float) $order->total_amount, 2) }}<div class="small {{ $cod ? 'text-warning' : 'text-muted' }}">{{ $cod ? 'COD' : 'Prepaid' }}</div></td>
                         <td><span class="badge {{ $badge[$order->status] ?? 'bg-secondary' }}">{{ $stages[$order->status] ?? $order->status }}</span>
                             <div class="small text-muted">{{ $order->updated_at->diffForHumans() }}</div></td>
-                        <td>@if ($order->assignedPerson){{ $order->assignedPerson->first_name }} {{ $order->assignedPerson->last_name }}<div class="small text-muted">{{ $order->assigned_person_type === 'engineer' ? 'Engineer' : 'Delivery' }}</div>
-                            @elseif ($order->status === 'admin_approved')<a href="{{ route('order.view', $order->id) }}#assign-delivery-man-form" class="btn btn-sm btn-outline-primary py-0">Assign</a>
-                            @else <span class="text-muted">—</span>@endif</td>
+                        <td>@if ($order->assignedPerson && $order->status !== 'admin_approved'){{ $order->assignedPerson->first_name }} {{ $order->assignedPerson->last_name }}<div class="small text-muted">{{ $order->assigned_person_type === 'engineer' ? 'Engineer' : 'Delivery' }}</div>@endif
+                            @if (in_array($order->status, $delivery::ASSIGNABLE, true))
+                                @canroute('order.assign-person')
+                                @php $change = $order->status !== 'admin_approved' && $order->assignedPerson; @endphp
+                                <details class="small"><summary class="text-primary">{{ $change ? 'Change person' : 'Assign' }}</summary>
+                                    <form method="POST" action="{{ route('order.assign-person', $order->id) }}" class="mt-1" style="min-width:190px">@csrf @method('PUT')
+                                        <select name="person_id" class="form-select form-select-sm mb-1" required aria-label="Delivery person for {{ $order->order_number }}">
+                                            <option value="">Choose…</option>
+                                            @foreach ($staff as $s)@if ($s->status === 'active' && ! ($change && $s->id === (int) $order->assigned_person_id) && (! $order->installation_count || $s->staff_role === 'engineer'))<option value="{{ $s->id }}">{{ $s->first_name }} {{ $s->last_name }} ({{ $s->staff_role === 'engineer' ? 'Engineer' : 'Delivery' }})</option>@endif @endforeach
+                                        </select>
+                                        <input name="note" maxlength="300" class="form-control form-control-sm mb-1" placeholder="{{ $change ? 'Reason for the change' : 'Note (optional)' }}" @required($change)>
+                                        @if ($order->installation_count)<div class="text-muted mb-1">Needs installation: engineers only.</div>@endif
+                                        <button class="btn btn-sm btn-primary py-0">{{ $change ? 'Change' : 'Assign' }}</button>
+                                    </form>
+                                </details>
+                                @endcanroute
+                            @elseif (! $order->assignedPerson)<span class="text-muted">—</span>@endif</td>
                         <td class="{{ $late ? 'text-danger fw-semibold' : '' }}">{{ $order->expected_delivery_date?->format('d M Y') ?? '—' }}@if ($late)<div class="small">Late</div>@endif</td>
                         @if ($stage === 'cod')
                             @php $state = $delivery->codState($order); $entry = $order->cashReceived->sortByDesc('id')->first(); @endphp

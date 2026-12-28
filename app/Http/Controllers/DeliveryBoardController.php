@@ -33,7 +33,7 @@ class DeliveryBoardController extends Controller
 
         $orders = (clone $base)
             ->with(['customer', 'shippingAddress', 'assignedPerson', 'orderPayments', 'cashReceived.staff'])
-            ->withCount('orderItems')
+            ->withCount(['orderItems', 'orderItems as installation_count' => fn ($q) => $q->where('installation', 'yes')])
             ->when($stage === 'active', fn ($q) => $q->whereIn('status', $active))
             ->when($stage === 'late', fn ($q) => $q->whereIn('status', $active)->whereNotNull('expected_delivery_date')->whereDate('expected_delivery_date', '<', today()))
             ->when($stage === 'cod', fn ($q) => $q->whereHas('orderPayments', fn ($p) => $p->where('payment_method', 'cod')))

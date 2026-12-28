@@ -26,6 +26,7 @@
                         @foreach ($moves as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
                     </select>
                     @if ($order->status === 'admin_approved')<div class="form-text">Assign a delivery person in the card below.</div>@endif
+                    @if ($order->status === 'assigned_delivery_man')<div class="form-text">To give it to someone else, use the card below.</div>@endif
                     @if ($order->status === 'order_accepted')<div class="form-text">Next step: confirm the warehouse pickup below.</div>@endif
                     @if ($order->status === 'product_taken')<div class="form-text">The delivery person normally closes this with the customer's OTP in the app.</div>@endif
                 </div>

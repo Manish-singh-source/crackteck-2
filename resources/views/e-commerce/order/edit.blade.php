@@ -300,58 +300,6 @@
             const orderId = {{ $order->id }};
 
             // Update order status
-            $('#assign-delivery-man-btn').on('click', function() {
-                const deliveryManId = $('#delivery-man').val();
-                const button = $(this);
-                const originalText = button.html();
-
-                // Show loading state
-                button.prop('disabled', true).html(
-                    '<i class="fas fa-spinner fa-spin me-1"></i> Assigning...');
-
-                $.ajax({
-                    url: `{{ url('/demo') }}/e-commerce/order/${orderId}/assign-delivery-man`,
-                    method: 'POST',
-                    data: {
-                        delivery_man_id: deliveryManId,
-                        _token: '{{ csrf_token() }}'
-                    },
-                    success: function(response) {
-                        if (response.success) {
-                            if (typeof toastr !== 'undefined') {
-                                toastr.success(response.message);
-                            } else {
-                                alert(response.message);
-                            }
-                            // Reload page to show updated timestamps
-                            setTimeout(() => {
-                                location.reload();
-                            }, 1000);
-                        } else {
-                            if (typeof toastr !== 'undefined') {
-                                toastr.error(response.message);
-                            } else {
-                                alert(response.message);
-                            }
-                        }
-                    },
-                    error: function(xhr) {
-                        const message = xhr.responseJSON?.message ||
-                            'Failed to assign delivery man';
-                        if (typeof toastr !== 'undefined') {
-                            toastr.error(message);
-                        } else {
-                            alert(message);
-                        }
-                    },
-                    complete: function() {
-                        // Restore button state
-                        button.prop('disabled', false).html(originalText);
-                    }
-                });
-            });
-
-            // Update order status
             $('#update-status-btn').on('click', function() {
                 const newDeliveryStatus = $('#delivery-status').val();
                 const expectedDeliveryDate = $('#expected_delivery_date').val();

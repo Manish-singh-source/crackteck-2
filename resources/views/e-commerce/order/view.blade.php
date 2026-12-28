@@ -821,9 +821,10 @@
                     @include('e-commerce.order.partials.delivery-status')
                     @include('e-commerce.order.partials.delivery-proof')
 
-                    <!-- Assign Delivery Man Card - Show only when status is admin_approved -->
-                    @if ($order->status === 'admin_approved')
+                    <!-- Assign Delivery Man Card - until the goods are handed over -->
+                    @if (in_array($order->status, \App\Services\OrderDeliveryService::ASSIGNABLE, true))
                         @php
+                            $changing = $order->status !== 'admin_approved' && $order->assigned_person_id;
                             // Check if any product in the order requires installation
                             $hasInstallation = $order->orderItems->contains('installation', 'yes');
                         @endphp
@@ -831,7 +832,7 @@
                             <div class="card-header border-bottom-dashed">
                                 <div class="d-flex">
                                     <h5 class="card-title flex-grow-1 mb-0">
-                                        Assign Person
+                                        {{ $changing ? 'Change Delivery Person' : 'Assign Person' }}
                                     </h5>
                                 </div>
                             </div>
@@ -928,8 +929,15 @@
                                     </div>
                                     @endif
 
+                                    @if ($changing)
+                                        <div class="mb-3">
+                                            <label for="assign_note" class="form-label">Reason for the change</label>
+                                            <input type="text" class="form-control" id="assign_note" name="note" maxlength="300" required>
+                                        </div>
+                                    @endif
+
                                     <button type="submit" class="btn btn-primary w-100 mt-3">
-                                        <i class="mdi mdi-check-circle me-2"></i>Assign Person
+                                        <i class="mdi mdi-check-circle me-2"></i>{{ $changing ? 'Change Person' : 'Assign Person' }}
                                     </button>
                                 </form>
                             </div>

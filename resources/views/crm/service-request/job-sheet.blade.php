@@ -8,8 +8,6 @@
         body { font-family: Arial, sans-serif; color: #222; max-width: 900px; margin: 0 auto; padding: 20px; font-size: 14px; }
         h1 { font-size: 22px; margin: 0; }
         .head { display: flex; justify-content: space-between; gap: 24px; border-bottom: 2px solid #222; padding-bottom: 10px; margin-bottom: 12px; }
-        .head img { height: 44px; width: auto; display: block; margin: 0 0 6px -27px; } /* the image has blank space on its left */
-        .head .company { font-size: 12px; line-height: 1.5; max-width: 60%; }
         .head .doc { text-align: right; line-height: 1.6; white-space: nowrap; }
         h2 { font-size: 15px; border-bottom: 2px solid #222; padding-bottom: 4px; margin-top: 24px; }
         h3 { font-size: 14px; margin-bottom: 6px; }
@@ -47,15 +45,8 @@
     <div class="alert error no-print">{{ $errors->first() }}</div>
 @endif
 
-@php $company = config('company'); @endphp
 <div class="head">
-    <div class="company">
-        @if (is_file(public_path($company['logo'])))<img src="{{ asset($company['logo']) }}" alt="{{ $company['name'] }}">@endif
-        <strong>{{ $company['name'] }}</strong><br>
-        @if ($company['address']){{ $company['address'] }}<br>@endif
-        {{ implode(' | ', array_filter([$company['phone'], $company['email']])) }}
-        @if ($company['gstin'])<br><strong>GSTIN:</strong> {{ $company['gstin'] }}@endif
-    </div>
+    @include('crm.service-request.partials.company-header')
     <div class="doc">
         <h1>Job Sheet</h1>
         <div><strong>No:</strong> {{ $case->jobSheetNumber() }}</div>

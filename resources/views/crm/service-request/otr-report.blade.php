@@ -33,7 +33,7 @@
 </div>
 
 <div class="head">
-    <div><h1>Onsite Technical Report (OTR)</h1><div>{{ config('app.name', 'Crackteck') }}</div></div>
+    <div><h1>Onsite Technical Report (OTR)</h1><div>{{ config('company.name') }}</div></div>
     <div style="text-align:right">
         <div><strong>Case:</strong> {{ $case->request_id }}</div>
         <div><strong>Type:</strong> {{ $case->service_type === 'amc' ? 'AMC' : $label($case->service_type) }}</div>

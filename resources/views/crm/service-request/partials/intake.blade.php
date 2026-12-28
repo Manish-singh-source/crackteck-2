@@ -1,8 +1,11 @@
 {{-- Round 5 rows 75 / 76: device intake (photos, condition, accessories) and pickup slip, per pickup --}}
-@php $intakePickups = $pickups->whereIn('status', ['picked', 'received', 'completed', 'returned']); @endphp
+@php $intakePickups = $pickups->whereIn('status', \App\Models\ServiceRequestProductPickup::COLLECTED); @endphp
 @if ($intakePickups->isNotEmpty())
     <div class="mt-3">
         <h6 class="fw-semibold"><i class="mdi mdi-camera"></i> Device intake</h6>
+        @if (($showErrors ?? true) && $errors->hasAny(['photos', 'photos.*', 'condition_notes', 'accessories']))
+            <div class="alert alert-danger py-2">{{ $errors->first() }}</div>
+        @endif
         @foreach ($intakePickups as $ip)
             <div class="border rounded p-2 mb-2">
                 <div class="d-flex justify-content-between flex-wrap gap-2">

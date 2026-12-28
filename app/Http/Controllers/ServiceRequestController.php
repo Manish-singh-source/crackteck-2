@@ -1278,7 +1278,11 @@ class ServiceRequestController extends Controller
         $engineers = Staff::where('staff_role', 'engineer')->where('status', 'active')->get();
         $deliveryMen = Staff::where('staff_role', 'delivery_man')->where('status', 'active')->get();
 
-        return view('crm/service-request/view-amc-service-request', compact('request', 'engineers', 'deliveryMen') + ['caseHistory' => app(\App\Services\CaseHistory::class)->for($request)]);
+        // Device intake box (photos and pickup slip)
+        $intakePickups = ServiceRequestProductPickup::with('serviceRequestProduct')->where('request_id', $request->id)
+            ->whereIn('status', ServiceRequestProductPickup::COLLECTED)->get();
+
+        return view('crm/service-request/view-amc-service-request', compact('request', 'engineers', 'deliveryMen', 'intakePickups') + ['caseHistory' => app(\App\Services\CaseHistory::class)->for($request)]);
     }
 
     public function editAmcServiceRequest($id, $service_type)

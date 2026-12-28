@@ -10,7 +10,7 @@
         table { width: 100%; border-collapse: collapse; margin: 10px 0; }
         th, td { border: 1px solid #bbb; padding: 6px 8px; text-align: left; vertical-align: top; }
         th { background: #f2f2f2; width: 22%; }
-        .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #222; padding-bottom: 8px; }
+        .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; border-bottom: 2px solid #222; padding-bottom: 8px; }
         .photos img { width: 110px; height: 110px; object-fit: cover; border: 1px solid #bbb; margin: 0 6px 6px 0; }
         .terms { font-size: 11px; color: #555; }
         .sign { display: flex; justify-content: space-between; margin-top: 50px; }
@@ -33,8 +33,9 @@
 </div>
 
 <div class="head">
-    <div><h1>{{ config('app.name', 'Crackteck') }}</h1><div>Device {{ $pickup->walk_in ? 'Receipt (walk-in)' : 'Pickup Slip' }}</div></div>
-    <div style="text-align:right">
+    @include('crm.service-request.partials.company-header')
+    <div style="text-align:right;line-height:1.6;white-space:nowrap">
+        <h1>{{ $pickup->walk_in ? 'Device Receipt (walk-in)' : 'Device Pickup Slip' }}</h1>
         <div><strong>Slip No:</strong> {{ $pickup->slip_number }}</div>
         <div><strong>Case:</strong> {{ $case?->request_id }}</div>
         <div><strong>{{ $pickup->walk_in ? 'Received' : 'Picked up' }}:</strong> {{ ($pickup->walk_in ? $pickup->received_at : ($pickup->picked_at ?? $pickup->received_at))?->format('d M Y, h:i A') ?? '—' }}</div>

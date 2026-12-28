@@ -10,6 +10,9 @@ class ServiceRequestProductPickup extends Model
     //
     use SoftDeletes;
 
+    /** Statuses in which the device has been collected: photos can be added and a slip printed. */
+    public const COLLECTED = ['picked', 'received', 'completed', 'returned'];
+
     protected $fillable = [
         'request_id',
         'product_id',

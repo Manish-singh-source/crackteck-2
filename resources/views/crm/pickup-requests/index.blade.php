@@ -156,7 +156,12 @@
                                                 ['Returned', $p->returned_at?->format('d M Y, h:i A')],
                                                 ['Cancelled', $p->cancelled_at?->format('d M Y, h:i A')],
                                             ]) }}"><i class="las la-route"></i></button>
-                                        <a href="{{ route('pickup-requests.view', $p->id) }}" class="btn btn-sm btn-light" title="Pickup details and earthing check"><i class="las la-eye"></i></a>
+                                        @if (in_array($p->status, $p::COLLECTED, true))
+                                            @canroute('service-request.pickup-slip')
+                                                <a href="{{ route('service-request.pickup-slip', $p->id) }}" target="_blank" class="btn btn-sm btn-light" title="Print pickup slip"><i class="las la-print"></i></a>
+                                            @endcanroute
+                                        @endif
+                                        <a href="{{ route('pickup-requests.view', $p->id) }}" class="btn btn-sm btn-light" title="Pickup details, photos and earthing check"><i class="las la-eye"></i></a>
                                         <a href="{{ $caseUrl($sr) }}" class="btn btn-sm btn-light" title="Open case"><i class="las la-external-link-alt"></i></a>
                                     </td>
                                 </tr>

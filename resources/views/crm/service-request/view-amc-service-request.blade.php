@@ -512,6 +512,14 @@
 
                     @include('crm.service-request.partials.recommendation')
 
+                    @if ($intakePickups->isNotEmpty())
+                        <div class="card mt-3">
+                            <div class="card-body pt-0">
+                                @include('crm.service-request.partials.intake', ['pickups' => $intakePickups])
+                            </div>
+                        </div>
+                    @endif
+
                     {{-- Engineer Diagnosis Details Card --}}
                     @foreach ($request->products as $index => $product)
                         @if ($product->diagnosisDetails && $product->diagnosisDetails->count() > 0)

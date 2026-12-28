@@ -88,6 +88,17 @@
                     </div>
                 </div>
 
+                <div class="card" id="device-intake">
+                    <div class="card-header border-bottom-dashed"><h5 class="card-title mb-0">Pickup Photos &amp; Slip</h5></div>
+                    <div class="card-body">
+                        @if (in_array($pickup->status, $pickup::COLLECTED, true))
+                            @include('crm.service-request.partials.intake', ['pickups' => collect([$pickup]), 'showErrors' => false])
+                        @else
+                            <p class="text-muted mb-0">{{ $pickup->status === 'cancelled' ? 'This pickup is cancelled.' : 'Photos and the pickup slip are available once the device has been picked up.' }}</p>
+                        @endif
+                    </div>
+                </div>
+
                 <div class="card">
                     <div class="card-header border-bottom-dashed"><h5 class="card-title mb-0">Diagnosis Details</h5></div>
                     <div class="card-body table-responsive">

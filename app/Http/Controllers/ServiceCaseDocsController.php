@@ -169,7 +169,7 @@ class ServiceCaseDocsController extends Controller
             'accessories' => 'nullable|string|max:1000',
         ]);
 
-        if (! in_array($pickup->status, ['picked', 'received', 'completed', 'returned'], true)) {
+        if (! in_array($pickup->status, ServiceRequestProductPickup::COLLECTED, true)) {
             throw ValidationException::withMessages(['photos' => 'Intake details can be recorded once the device has been picked up.']);
         }
 
@@ -191,7 +191,7 @@ class ServiceCaseDocsController extends Controller
     public function pickupSlip($pickupId)
     {
         $pickup = ServiceRequestProductPickup::with(['serviceRequest.customer', 'serviceRequest.addressDetail', 'serviceRequestProduct', 'assignedPerson'])->findOrFail($pickupId);
-        if (! in_array($pickup->status, ['picked', 'received', 'completed', 'returned'], true)) {
+        if (! in_array($pickup->status, ServiceRequestProductPickup::COLLECTED, true)) {
             abort(422, 'A pickup slip is issued once the device has been picked up.');
         }
         if (! $pickup->slip_number) {

@@ -73,6 +73,7 @@ class DashboardController extends Controller
             ['Pending engineer stock requests', fn () => EngineerStockController::requests()->count(), 'engineer-stock.requests', []],
             ['Engineer returns to verify', fn () => EngineerStockLog::where('type', 'return')->where('status', 'pending')->count(), 'engineer-stock.returns', []],
             ['Stock adjustments to approve', fn () => StockAdjustment::where('status', 'pending')->count(), 'stock-adjustments.index', ['status' => 'pending']],
+            ['Stock counts to approve', fn () => \App\Models\StockCount::where('status', 'pending')->count(), 'stock-counts.index', ['status' => 'pending']],
             ['Scrap to approve', fn () => DamagedStock::where('status', 'scrap_requested')->count(), 'damaged-stock.index', ['status' => 'scrap_requested']],
         ], fn ($p) => $may($p[2]));
 

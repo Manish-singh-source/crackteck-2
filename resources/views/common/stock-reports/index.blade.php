@@ -67,12 +67,12 @@
                                 <tr class="align-middle">
                                     <td><a href="{{ route('product-list.view', $product->id) }}" class="text-dark fw-medium">{{ $product->product_name }}</a></td>
                                     <td>{{ $product->sku ?? 'N/A' }}</td>
-                                    <td>{{ $product->warehouse->name ?? 'N/A' }}</td>
+                                    <td>{{ $product->report_warehouse }}</td>
                                     <td>{{ $product->parentCategorie->name ?? 'N/A' }}</td>
                                     <td>{{ $product->brand->name ?? 'N/A' }}</td>
                                     <td>{{ $product->stock_quantity }}</td>
                                     <td>
-                                        <span class="badge bg-{{ ['in' => 'success', 'low' => 'warning', 'out' => 'danger'][$product->stockLevel()] ?? 'secondary' }}">{{ $levels[$product->stockLevel()] }}</span>
+                                        <span class="badge bg-{{ ['in' => 'success', 'low' => 'warning', 'out' => 'danger'][$product->report_level] ?? 'secondary' }}">{{ $levels[$product->report_level] }}</span>
                                     </td>
                                     <td>₹{{ number_format($product->stock_value, 2) }}</td>
                                     <td>{{ $product->last_restocked_at ? \Carbon\Carbon::parse($product->last_restocked_at)->format('Y-m-d') : 'N/A' }}</td>

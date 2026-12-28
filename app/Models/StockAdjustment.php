@@ -11,7 +11,7 @@ class StockAdjustment extends Model
 
     public const REASONS = ['Stock count difference', 'Found extra stock', 'Lost or stolen', 'Wrong entry correction', 'Used internally', 'Other'];
 
-    protected $fillable = ['adjustment_number', 'product_id', 'warehouse_id', 'type', 'quantity', 'reason', 'remarks', 'serials', 'status', 'requested_by', 'decided_by', 'decided_at', 'decision_note'];
+    protected $fillable = ['adjustment_number', 'product_id', 'warehouse_id', 'type', 'quantity', 'reason', 'remarks', 'serials', 'stock_count_id', 'status', 'requested_by', 'decided_by', 'decided_at', 'decision_note'];
 
     protected $casts = ['serials' => 'array', 'decided_at' => 'datetime'];
 

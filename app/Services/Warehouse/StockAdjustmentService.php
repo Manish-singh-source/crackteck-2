@@ -18,15 +18,20 @@ class StockAdjustmentService
         $adjustment = DB::transaction(function () use ($d, $codes) {
             $this->check(Product::findOrFail($d['product_id']), $d['type'], (int) $d['quantity'], (int) $d['warehouse_id'], $codes);
 
-            return StockAdjustment::create($d + ['adjustment_number' => DocNumber::next('stock_adjustments', 'adjustment_number', 'ADJ'), 'serials' => $codes ?: null, 'status' => 'pending', 'requested_by' => auth('staff_web')->id()]);
+            return $this->create($d + ['serials' => $codes ?: null, 'requested_by' => auth('staff_web')->id()]);
         });
         StaffAlert::send('Stock adjustment awaiting approval', "{$adjustment->adjustment_number}: {$adjustment->product->product_name}, {$adjustment->type} by {$adjustment->quantity}.", 'stock_adjustment', 'stock-adjustments.index', ['status' => 'pending']);
 
         return $adjustment;
     }
 
+    public function create(array $d): StockAdjustment
+    {
+        return StockAdjustment::create($d + ['adjustment_number' => DocNumber::next('stock_adjustments', 'adjustment_number', 'ADJ'), 'status' => 'pending']);
+    }
+
     /** @return array{0:\Illuminate\Support\Collection,1:string[]} units to remove, and new serials to add */
-    private function check(Product $product, string $type, int $quantity, int $warehouseId, array $codes): array
+    public function check(Product $product, string $type, int $quantity, int $warehouseId, array $codes): array
     {
         if ($type === 'decrease') {
             $available = StockFigures::available($product->id, $warehouseId);

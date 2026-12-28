@@ -93,7 +93,7 @@
                     </a>
                 </li>
                 @endcanroute
-                @canroute('stock.index', 'stock-adjustments.index', 'stock-transfers.index', 'engineer-stock.index', 'spare-parts.index', 'damaged-stock.index', 'scrap-items.index', 'warehouse.low-stock.index')
+                @canroute('stock.index', 'stock-adjustments.index', 'stock-counts.index', 'stock-transfers.index', 'engineer-stock.index', 'spare-parts.index', 'damaged-stock.index', 'scrap-items.index', 'warehouse.low-stock.index')
                 <li class="menu-title mt-2">Stock</li>
                 @endcanroute
                 @canroute('stock.index')
@@ -101,6 +101,14 @@
                     <a class='tp-link' href="{{ route('stock.index') }}">
                         <i class="fas fa-boxes"></i>
                         <span class="ps-1">Stock Management</span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('stock-counts.index')
+                <li>
+                    <a class='tp-link' href="{{ route('stock-counts.index') }}">
+                        <i class="fas fa-clipboard-check"></i>
+                        <span class="ps-1">Stock Count</span>
                     </a>
                 </li>
                 @endcanroute

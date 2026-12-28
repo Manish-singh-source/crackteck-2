@@ -299,6 +299,18 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::get('/stock-adjustments/{adjustment}', 'showAdjustment')->whereNumber('adjustment')->name('stock-adjustments.show');
         Route::post('/stock-adjustments/{adjustment}/decide', 'decideAdjustment')->whereNumber('adjustment')->name('stock-adjustments.decide');
     });
+    Route::controller(\App\Http\Controllers\Warehouse\StockCountController::class)->prefix('/stock-counts')->name('stock-counts.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{count}', 'show')->whereNumber('count')->name('show');
+        Route::get('/{count}/enter', 'edit')->whereNumber('count')->name('edit');
+        Route::put('/{count}', 'update')->whereNumber('count')->name('update');
+        Route::post('/{count}/products', 'addProduct')->whereNumber('count')->name('add-product');
+        Route::post('/{count}/submit', 'submit')->whereNumber('count')->name('submit');
+        Route::post('/{count}/decide', 'decide')->whereNumber('count')->name('decide');
+        Route::post('/{count}/cancel', 'cancel')->whereNumber('count')->name('cancel');
+    });
     Route::controller(\App\Http\Controllers\Warehouse\EngineerStockController::class)->prefix('/engineer-stock')->name('engineer-stock.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/requests', 'requestList')->name('requests');

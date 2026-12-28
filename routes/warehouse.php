@@ -64,6 +64,8 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::get('/edit-vendor/{id}', 'edit')->name('vendor_list.edit');
         // Update Vendor
         Route::put('/edit-vendor/{id}', 'update')->name('vendor_list.update');
+        // Activate / Deactivate Vendor
+        Route::put('/vendor-status/{id}', 'updateStatus')->name('vendor_list.update-status');
         // Delete Vendor
         Route::delete('/vendor/{id}', 'destroy')->name('vendor_list.destroy');
     });

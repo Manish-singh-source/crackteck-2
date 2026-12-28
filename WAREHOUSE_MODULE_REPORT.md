@@ -1,12 +1,12 @@
 # Warehouse Module Report
 
-**Date:** 26 Dec 2026
+**Date:** 28 Dec 2026
 **Compared with:** Warehouse Module.pdf, all 44 pages (section by section in WAREHOUSE_PDF_CHECK.md)
-**Tested on:** local site only. Not tested on the live site or in the real mobile apps.
+**Tested on:** local site, and the Staff App code against a local server. Not tested on the live site or on a phone.
 
 ## Result
 
-The office panel and the server side of the whole PDF are built. The Delivery App and Engineer App still need new screens.
+The office panel and server side are built, and the new Engineer and Delivery screens are now in the Staff App (`D:\Crackteck\final-crackteck`). The Customer App needed no change.
 
 ## How the work flows now
 
@@ -32,59 +32,46 @@ The person who makes a request cannot approve it. Only the Super Admin can do bo
 | Customer returns had no inspection | They stay in quarantine until inspected |
 | Stock and serial status could be changed by hand | They change only through recorded steps |
 
-## Test results
+## Test results (28 Dec 2026)
 
 | Test | Result |
 |---|---|
-| Warehouse workflow tests | 25 of 25 pass |
-| Warehouse and invoice pages opened in Chrome | 73 addresses checked. One failed when opened without an invoice; it now opens the delivery list |
-| Serial selection on the invoice form in Chrome | Works (form not sent) |
-| Project's other tests | 32 pass, 22 fail (cart, checkout and coupon) |
+| Warehouse workflow tests, on a copy of the local database | 25 of 25 pass |
+| Staff App against a local server: handover OTP, delivery with cash on delivery, installation | Passes |
+| Staff App code analysis | No errors (one old unused-import warning) |
+| Staff App Android build (debug) | Builds |
+| Panel screens compared with Warehouse_Module.md | Two gaps fixed: vendor Activate / Deactivate button, "Physical Stock" column |
+| Staff App existing tests | 9 fail, the same 9 as without the new code |
 
-The 22 failing tests fail before they reach any shop code: an older database migration does not run on the test database. They failed in the same way before this work.
-
-The workflow tests ran on copies of the database, so no real stock was changed.
-
-**Not tested:** real SMS and push messages, barcode scanners, label printers, the mobile apps and the live site.
+**Not tested:** the new screens on a phone, the camera scanner, real SMS and push messages, label printers and the live site.
 
 ## Needs your attention
 
-**1. More serial numbers than stock.** Four products already had this before the work:
-
-| Product ID | Active serials | Stock |
-|---|---|---|
-| 1 | 19 | 14 |
-| 3 | 8 | 6 |
-| 4 | 6 | 3 |
-| 9 | 8 | 7 |
-
-Count the real units. For each serial that is not there, open it under Serial Numbers and use "Not in the warehouse". This does not change the stock quantity. If the stock figure is wrong, use a Stock Adjustment.
+**1. More serial numbers than stock.** In the local database, product 1 has 20 active serials but 15 units in stock. Count the real units. For each serial that is not there, open it under Serial Numbers and use "Not in the warehouse". This does not change the stock quantity. Check the live database the same way.
 
 **2. Roles.** Only the Admin role received the new permissions. On the Roles page, tick what the other roles need, above all under Deliveries, Installations, Returns, Engineer Stock and Spare Parts Request ("Approve").
 
 **3. Old records.** Old GRNs have no warehouse, and 5 old vendor bills have no product lines. They were left as they are.
 
-## For the app developer
+## What is new in the Staff App
 
-All addresses start with `/api/v1` and use the same login as the existing staff API. A refused request answers with status 422 and a `message` to show.
-
-| App | Request | Send |
+| Who | Where | What it does |
 |---|---|---|
-| Engineer | GET `/my-stock` | |
-| Engineer | GET `/stock-handovers` | |
-| Engineer | POST `/stock-handovers/{id}/confirm` | `otp` |
-| Engineer | GET `/installations`, `/installations/{id}` | |
-| Engineer | POST `/installations/{id}/scan` | `serial_number` |
-| Engineer | POST `/installations/{id}/complete` | `remarks`, `photos[]` |
-| Delivery | GET `/stock-deliveries`, `/stock-deliveries/{id}` | `status` (optional filter) |
-| Delivery | POST `/stock-deliveries/{id}/scan` | `serial_number` (at dispatch, and again at the customer) |
-| Delivery | POST `/stock-deliveries/{id}/dispatch` | |
-| Delivery | POST `/stock-deliveries/{id}/send-otp` | |
-| Delivery | POST `/stock-deliveries/{id}/complete` | `otp`, `payment_mode`, `payment_reference`, `received_by_name`, `photos[]` |
+| Engineer | Home → My stock & OTP | Stock held with serial numbers; confirm a handover with the OTP |
+| Engineer | Home → Unit installation | Scan the unit, add photos, confirm the installation |
+| Delivery | Home → Invoice deliveries | Scan and dispatch, scan again, customer OTP, cash on delivery, photos |
+| Delivery and Engineer | OTP screen of a website order | Scan every picked unit before the OTP is accepted |
 
-Two existing requests accept one more optional field: the spare part request takes `required_date`, and the OTP check of a website order takes `serials[]`.
+Serial numbers can be scanned with the camera or typed. The scanner needs one new package, `mobile_scanner`.
 
-Until the app screens exist, the office can do the scans, the OTP and the installation in the panel.
+The app talks to the live server by default, so the server must be updated **before** the new app is released. To try it against a local server:
+
+`flutter run --dart-define=API_BASE_URL=http://<PC-IP>:8000/api/v1`
+
+Still not in the app:
+
+- A part requested during diagnosis does not ask for a reason, required date or photos.
+- A failed invoice delivery is recorded by the office in the panel.
 
 ## Before using it live
 
@@ -94,12 +81,13 @@ Until the app screens exist, the office can do the scans, the OTP and the instal
 4. Run `php artisan optimize:clear`.
 5. Tick the new permissions for each role.
 6. Send one real delivery OTP and one engineer OTP to check the SMS.
+7. Release the new Staff App.
 
-The local database is already updated. The backup from just before is `D:\xampp\crackteck-backups\crackteck-db-just-before-warehouse-part2-migration-2026-12-26.sql`.
+This computer's local database was updated on 28 Dec 2026. The backup from just before is `C:\xampp\crackteck-backups\crackteck-db-before-warehouse-2026-12-26.sql`.
 
 ## Running the tests again
 
-The tests need a copy of the updated database, for example `crackteck_wh_test`. They undo their own changes. In Git Bash:
+The tests need a copy of the updated database, for example `crackteck_wh_test`, with at least two active warehouses that belong to a branch. They undo their own changes. In Git Bash:
 
 `WAREHOUSE_TEST_DB=crackteck_wh_test php artisan test tests/Feature/WarehouseModuleTest.php tests/Feature/WarehouseSalesFlowTest.php`
 

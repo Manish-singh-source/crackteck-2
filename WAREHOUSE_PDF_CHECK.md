@@ -7,7 +7,7 @@
 
 ## Result
 
-**The office panel and the server side of all 44 pages are built.** What remains are the screens in the two mobile apps, which are a separate project. A few points work slightly differently from the PDF; they are listed below.
+**The office panel and the server side of all 44 pages are built.** The new Engineer and Delivery screens were added to the Staff App on 28 Dec 2026. A few points work slightly differently from the PDF; they are listed below.
 
 Test results and go-live steps are in WAREHOUSE_MODULE_REPORT.md.
 
@@ -23,10 +23,10 @@ Test results and go-live steps are in WAREHOUSE_MODULE_REPORT.md.
 | 7. Racks and bins | Done | Every serial number is linked to its rack; racks have a status |
 | 8. Stock Transfers | Done | Destination rack, scan of every unit on receipt, units blocked from the moment of the request |
 | 9. Spare Parts Request | Done | Approve, prepare and hand over. The Engineer App can send a required date |
-| 10. Engineer Stock | Done, app screen needed | OTP when stock is handed to the engineer |
+| 10. Engineer Stock | Done | OTP when stock is handed to the engineer |
 | 11. Sales Invoice serials | Done | Exact serials are required and reserved |
-| 12. Delivery scan | Done, app screen needed | Scan at dispatch and at the customer, then customer OTP |
-| 13. Installation scan | Done, app screen needed | Scan must match the invoice; status "Installed" |
+| 12. Delivery scan | Done | Scan at dispatch and at the customer, then customer OTP |
+| 13. Installation scan | Done | Scan must match the invoice; status "Installed" |
 | 14. Serial register | Done | Search by GRN, invoice and rack; QR code; Reserved, Installed and Returned |
 | 15. Track Product | Done | The complete history of one unit on one page |
 | 16. Returns and inspection | Done | Return form, quarantine, inspection |

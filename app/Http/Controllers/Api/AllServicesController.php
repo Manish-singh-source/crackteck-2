@@ -539,7 +539,8 @@ class AllServicesController extends Controller
                         'estimated_value' => null,
                         'notes' => $request->additional_notes ?? null,
                     ]);
-                } elseif ($request->service_type == 'amc') {
+                } elseif ($request->service_type == 'amc' && ! $request->boolean('pay_after_submit')) {
+                    // With pay_after_submit the AMC stays pending until Razorpay confirms the payment.
                     $amc->status = 'active';
                     $amc->save();
                 }
@@ -550,7 +551,10 @@ class AllServicesController extends Controller
                     $this->notifyCrmOfAppRequest($servicesRequest, $request);
                 }
 
-                return response()->json(['quick_service_request' => $data], 200);
+                // Every case gets its bill on creation; the app pays it with bill-payment type "service".
+                $bill = $request->service_type === 'amc' ? null : ServiceRequestQuotation::where('request_id', $servicesRequest->id)->where('grand_total', '>', 0)->first();
+
+                return response()->json(['quick_service_request' => $data, 'bill' => $bill ? ['id' => $bill->id, 'amount' => (float) $bill->grand_total] : null], 200);
             }
         } catch (\Exception $e) {
             DB::rollBack();
@@ -1483,7 +1487,7 @@ class AllServicesController extends Controller
 
         return ApiResponse::success([
             'outstanding' => round($invoices->sum('balance'), 2),
-            'invoices' => $invoices->map(fn ($r) => ['number' => $r['number'], 'type' => $r['type_label'], 'reference_id' => $r['ref'], 'date' => $r['date']->toDateString(), 'due_date' => $r['due_date']->toDateString(), 'total' => $r['net_total'], 'paid' => $r['paid'], 'balance' => $r['balance'], 'status' => $r['status_label']])->values(),
+            'invoices' => $invoices->map(fn ($r) => ['bill_type' => in_array($r['type'], ['service', 'invoice', 'amc'], true) ? $r['type'] : null, 'bill_id' => $r['id'], 'number' => $r['number'], 'type' => $r['type_label'], 'reference_id' => $r['ref'], 'date' => $r['date']->toDateString(), 'due_date' => $r['due_date']->toDateString(), 'total' => $r['net_total'], 'paid' => $r['paid'], 'balance' => $r['balance'], 'status' => $r['status_label']])->values(),
             'payments' => $receipts->map(fn ($r) => ['number' => $r['number'], 'invoice_number' => $r['invoice_number'], 'date' => $r['date']->toDateString(), 'amount' => $r['amount'], 'mode' => $r['mode_label'], 'transaction_reference' => $r['reference'], 'is_refund' => $r['is_refund'], 'status' => $r['status_label']])->values(),
         ], 'Payment history retrieved successfully.');
     }

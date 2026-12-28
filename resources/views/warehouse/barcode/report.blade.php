@@ -54,7 +54,7 @@
             <tbody>
             @php $st = \App\Models\ProductSerial::STATUSES; @endphp
             @forelse ($rows as $r)
-                @php $code = $r->manual_serial ?: $r->auto_generated_serial; @endphp
+                @php $code = $r->final_serial; @endphp
                 <tr>
                     <td class="font-monospace">@canroute('barcode.scan')<a href="{{ route('barcode.scan', ['code' => $code]) }}">{{ $code }}</a>@else{{ $code }}@endcanroute</td>
                     <td>@if ($r->barcode_url)<img src="{{ asset($r->barcode_url) }}" alt="" style="height:26px">@else<span class="badge bg-danger-subtle text-danger">missing</span>@endif</td>

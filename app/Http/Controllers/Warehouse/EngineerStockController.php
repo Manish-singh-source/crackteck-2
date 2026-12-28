@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Warehouse;
 
 use App\Http\Controllers\Controller;
+use App\Models\EngineerHandover;
 use App\Models\EngineerStock;
 use App\Models\EngineerStockLog;
 use App\Models\Product;
@@ -11,6 +12,8 @@ use App\Models\ServiceRequest;
 use App\Models\ServiceRequestProductRequestPart as Part;
 use App\Services\BranchStockService;
 use App\Services\Warehouse\EngineerStockService;
+use App\Services\Warehouse\Handovers;
+use App\Services\Warehouse\Otp;
 use App\Services\Warehouse\Serials;
 use App\Support\PanelPermission;
 use Illuminate\Http\Request;
@@ -22,7 +25,7 @@ class EngineerStockController extends Controller
 
     public const TYPES = ['issue' => 'Issued', 'consume' => 'Consumed', 'return' => 'Returned', 'transfer' => 'Transferred'];
 
-    public function __construct(private EngineerStockService $service) {}
+    public function __construct(private EngineerStockService $service, private Handovers $handovers) {}
 
     /** Requests from engineers for stock to carry (made in the engineer app). */
     public static function requests()
@@ -32,7 +35,7 @@ class EngineerStockController extends Controller
 
     private function tabs(string $on): array
     {
-        return [['Engineer Stock', route('engineer-stock.index'), $on === 'index'], ['Requests ('.self::requests()->count().')', route('engineer-stock.requests'), $on === 'requests'],
+        return [['Engineer Stock', route('engineer-stock.index'), $on === 'index'], ['Handovers ('.EngineerHandover::whereIn('status', EngineerHandover::OPEN)->count().')', route('engineer-stock.handovers'), $on === 'handovers'], ['Requests ('.self::requests()->count().')', route('engineer-stock.requests'), $on === 'requests'],
             ['Returns to verify ('.EngineerStockLog::where('type', 'return')->where('status', 'pending')->count().')', route('engineer-stock.returns'), $on === 'returns']];
     }
 
@@ -42,15 +45,17 @@ class EngineerStockController extends Controller
     {
         \App\Support\RequestText::clean($request);
         $like = self::like($request);
+        $held = (int) EngineerStock::selectRaw('SUM('.EngineerStock::HELD_SQL.') n')->value('n');
 
         return $this->listing($request, self::TITLE + [
-            'tabs' => $this->tabs('index'), 'export' => 'engineer-stock', 'buttons' => [['Issue Stock', route('engineer-stock.create'), 'engineer-stock.create']],
-            'rows' => EngineerStock::with(['engineer', 'product', 'requestPart.serviceRequest'])->when($request->integer('engineer_id'), fn ($q, $v) => $q->where('engineer_id', $v))->when($request->input('show') === 'held', fn ($q) => $q->holding())
+            'tabs' => $this->tabs('index'), 'export' => 'engineer-stock',
+            'cards' => [['Total Items Issued', (int) EngineerStock::sum('issued_quantity')], ['Available with Engineers', $held, 'info', route('engineer-stock.index', ['show' => 'held'])], ['Used / Installed', (int) EngineerStock::sum('consumed_quantity'), 'success'], ['Returned', (int) EngineerStock::sum('returned_quantity')], ['Pending Return', (int) EngineerStockLog::where('type', 'return')->where('status', 'pending')->sum('quantity'), 'warning', route('engineer-stock.returns')]], 'buttons' => [['Issue Stock', route('engineer-stock.create'), 'engineer-stock.create']],
+            'rows' => EngineerStock::with(['engineer', 'product', 'requestPart.serviceRequest', 'serials'])->when($request->integer('engineer_id'), fn ($q, $v) => $q->where('engineer_id', $v))->when($request->input('show') === 'held', fn ($q) => $q->holding())
                 ->when($like, fn ($q) => $q->where(fn ($w) => $w->where('issue_number', 'like', $like)->orWhereHas('product', fn ($p) => $p->where('product_name', 'like', $like)->orWhere('sku', 'like', $like))))->latest('id'),
             'filters' => ['engineer_id' => ['Engineer', 'select', self::engineers()], 'q' => ['Search', 'text', 'Product, SKU or issue number'], 'show' => ['Show', 'select', ['held' => 'Still with the engineer']]],
             'columns' => [
                 'Issue No.' => fn ($s) => self::link(route('engineer-stock.show', $s->id), $s->issue_number), 'Engineer Name' => fn ($s) => self::person($s->engineer), 'Product Name' => fn ($s) => $s->product?->product_name, 'SKU' => fn ($s) => $s->product?->sku, 'Service Request' => fn ($s) => $s->requestPart?->serviceRequest?->request_id ?? '—',
-                'Issued Quantity' => fn ($s) => $s->issued_quantity, 'Consumed Quantity' => fn ($s) => $s->consumed_quantity, 'Available Quantity' => fn ($s) => $s->held(), 'Return Quantity' => fn ($s) => $s->returned_quantity, 'Last Updated' => fn ($s) => self::date($s->updated_at, 'd M Y, h:i A'),
+                'Serial numbers held' => fn ($s) => $s->serials->map->final_serial->implode(', ') ?: '—', 'Issued Quantity' => fn ($s) => $s->issued_quantity, 'Consumed Quantity' => fn ($s) => $s->consumed_quantity, 'Available Quantity' => fn ($s) => $s->held(), 'Return Quantity' => fn ($s) => $s->returned_quantity, 'Last Updated' => fn ($s) => self::date($s->updated_at, 'd M Y, h:i A'),
             ],
             'actions' => fn ($s) => [['Open', route('engineer-stock.show', $s->id)]],
         ]);
@@ -75,11 +80,11 @@ class EngineerStockController extends Controller
             'warehouse_id' => ['label' => 'From Warehouse', 'type' => 'select', 'options' => self::warehouses(), 'value' => $part?->product?->warehouse_id ?? BranchStockService::defaultWarehouseId(), 'required' => true, 'col' => 'col-md-6'],
             'quantity' => ['label' => 'Quantity', 'type' => 'number', 'min' => 1, 'max' => $part?->requested_quantity ?? 10000, 'value' => $part?->requested_quantity, 'required' => true, 'col' => 'col-md-3'],
             'issue_date' => ['label' => 'Issue Date', 'type' => 'date', 'value' => now(), 'max' => now()->toDateString(), 'required' => true, 'col' => 'col-md-3'],
-            'serials' => ['label' => 'Serial numbers (serialized products)', 'type' => 'textarea', 'rows' => 3, 'max' => 50000, 'hint' => 'One per unit, scanned or typed on separate lines.', 'col' => 'col-md-6'],
+            'serials' => ['label' => 'Serial numbers (serialized products)', 'type' => 'serials', 'product' => $part?->part_id, 'hint' => 'One per unit.', 'col' => 'col-md-6'],
             'remarks' => ['label' => 'Remarks', 'type' => 'textarea', 'rows' => 3, 'col' => 'col-md-6'],
         ];
         if (! $part) {
-            return view('warehouse.module.form', ['title' => 'Issue Stock to Engineer', 'subtitle' => 'Stock leaves the warehouse and moves to the engineer\'s account.', 'back' => route('engineer-stock.index'), 'action' => route('engineer-stock.store'), 'submit' => 'Issue Stock', 'fields' => $fields]);
+            return view('warehouse.module.form', ['title' => 'Issue Stock to Engineer', 'subtitle' => 'The units are set aside and the engineer gets an OTP. Stock moves to the engineer when the handover is confirmed.', 'back' => route('engineer-stock.index'), 'action' => route('engineer-stock.store'), 'submit' => 'Generate Handover OTP', 'fields' => $fields]);
         }
         unset($fields['engineer_id'], $fields['product_id']);
 
@@ -88,7 +93,7 @@ class EngineerStockController extends Controller
             'facts' => ['Engineer' => self::person($part->engineer), 'Product' => $part->product ? "{$part->product->product_name} ({$part->product->sku})" : null, 'Requested Quantity' => $part->requested_quantity, 'Requested on' => self::date($part->created_at), 'Type' => $part->product ? Product::TYPES[$part->product->product_type] : null],
             'tables' => [['Stock by warehouse', ['Warehouse', 'Available'], StockController::rows((int) $part->part_id)->where('physical', '>', 0)->map(fn ($r) => [$r['warehouse']?->name, $r['available']])]],
             'forms' => [
-                ['title' => 'Issue stock', 'action' => route('engineer-stock.store'), 'submit' => 'Issue Stock', 'fields' => ['request' => ['type' => 'hidden', 'value' => $part->id], 'engineer_id' => ['type' => 'hidden', 'value' => $part->engineer_id], 'product_id' => ['type' => 'hidden', 'value' => $part->part_id]] + $fields],
+                ['title' => 'Issue stock', 'action' => route('engineer-stock.store'), 'submit' => 'Generate Handover OTP', 'fields' => ['request' => ['type' => 'hidden', 'value' => $part->id], 'engineer_id' => ['type' => 'hidden', 'value' => $part->engineer_id], 'product_id' => ['type' => 'hidden', 'value' => $part->part_id]] + $fields],
                 ['title' => 'Decline request', 'action' => route('engineer-stock.decline', $part->id), 'submit' => 'Decline', 'color' => 'outline-danger', 'fields' => ['reason' => ['label' => 'Reason', 'required' => true]]],
             ],
         ]);
@@ -99,15 +104,62 @@ class EngineerStockController extends Controller
         $d = $request->validate(['engineer_id' => ['required', \Illuminate\Validation\Rule::exists('staff', 'id')->where('staff_role', 'engineer')->where('status', 'active')], 'product_id' => 'required|exists:products,id', 'warehouse_id' => 'required|exists:warehouses,id', 'quantity' => 'required|integer|min:1|max:10000', 'issue_date' => 'required|date|before_or_equal:today', 'serials' => 'nullable|string|max:50000', 'remarks' => 'nullable|string|max:1000', 'request' => 'nullable|integer']);
         $part = ! empty($d['request']) ? self::requests()->findOrFail($d['request']) : null;
 
-        return $this->step(fn () => $this->service->issue((int) $d['engineer_id'], Product::findOrFail($d['product_id']), (int) $d['warehouse_id'], (int) $d['quantity'], Serials::parse($d['serials'] ?? null), ['issue_date' => $d['issue_date'], 'remarks' => $d['remarks'] ?? null], $part),
-            fn ($s) => "{$s->issue_number}: stock issued.", fn ($s) => route('engineer-stock.show', $s->id));
+        return $this->step(fn () => $this->handovers->prepare((int) $d['engineer_id'], Product::findOrFail($d['product_id']), (int) $d['warehouse_id'], (int) $d['quantity'], Serials::parse($d['serials'] ?? null), ['issue_date' => $d['issue_date'], 'remarks' => $d['remarks'] ?? null], $part),
+            fn ($h) => "{$h->handover_number}: units set aside. The engineer has received an OTP.", fn ($h) => route('engineer-stock.handover', $h->id));
+    }
+
+    public function handoverList(Request $request)
+    {
+        $status = $request->input('status') ?: 'open';
+
+        return $this->listing($request, self::TITLE + [
+            'tabs' => $this->tabs('handovers'), 'export' => 'engineer-handovers', 'buttons' => [['Issue Stock', route('engineer-stock.create'), 'engineer-stock.create']],
+            'rows' => EngineerHandover::with(['engineer', 'product', 'warehouse', 'requestPart.serviceRequest'])->when($status === 'open', fn ($q) => $q->whereIn('status', EngineerHandover::OPEN))->when(isset(EngineerHandover::STATUSES[$status]), fn ($q) => $q->where('status', $status))->latest('id'),
+            'filters' => ['status' => ['Status', 'select', ['open' => 'Open'] + array_map(fn ($s) => $s[0], EngineerHandover::STATUSES)]],
+            'columns' => ['Handover' => fn ($h) => self::link(route('engineer-stock.handover', $h->id), $h->handover_number), 'Date' => fn ($h) => self::date($h->issue_date), 'Engineer' => fn ($h) => self::person($h->engineer), 'Product' => fn ($h) => $h->product?->product_name, 'Quantity' => fn ($h) => $h->quantity, 'Warehouse' => fn ($h) => $h->warehouse?->name, 'Service Request' => fn ($h) => $h->requestPart?->serviceRequest?->request_id ?? '—', 'Status' => fn ($h) => self::badge(EngineerHandover::STATUSES, $h->status)],
+            'actions' => fn ($h) => [['Open', route('engineer-stock.handover', $h->id)]],
+        ]);
+    }
+
+    public function handover(EngineerHandover $handover)
+    {
+        $handover->load(['engineer', 'product', 'warehouse', 'creator', 'requestPart.serviceRequest.customer']);
+        $url = fn (string $do) => ['title' => '', 'action' => route('engineer-stock.handover-step', $handover->id), 'fields' => ['do' => ['type' => 'hidden', 'value' => $do]]];
+        $forms = [];
+        if (PanelPermission::allowsRoute('engineer-stock.handover-step') && in_array($handover->status, EngineerHandover::OPEN, true)) {
+            if ($handover->status === 'pending') {
+                $f = $url('verify');
+                $forms[] = ['title' => 'Engineer OTP', 'submit' => 'Verify OTP', 'text' => 'The engineer confirms the OTP in the app, or tells it to you here.', 'fields' => $f['fields'] + ['otp' => ['label' => 'OTP', 'required' => true, 'maxlength' => 6, 'hint' => Otp::hint($handover)]]] + $f;
+                $forms[] = ['title' => 'New OTP', 'submit' => 'Send a new OTP', 'color' => 'outline-primary'] + $url('send');
+            } else {
+                $forms[] = ['title' => 'Confirm issue', 'submit' => 'Confirm Issue', 'color' => 'success', 'text' => 'Warehouse stock goes down and the units move to the engineer.'] + $url('confirm');
+            }
+            $forms[] = ['title' => 'Cancel handover', 'submit' => 'Cancel handover', 'color' => 'outline-danger', 'text' => 'The units become available again.'] + $url('cancel');
+        }
+
+        return view('warehouse.module.show', [
+            'heading' => $handover->handover_number, 'status' => self::badge(EngineerHandover::STATUSES, $handover->status), 'back' => route('engineer-stock.handovers'), 'forms' => $forms,
+            'links' => [$handover->engineer_stock_id ? ['Engineer Stock Record', route('engineer-stock.show', $handover->engineer_stock_id)] : null, $handover->request_part_id && PanelPermission::allowsRoute('spare-parts.view') ? ['Spare Parts Request', route('spare-parts.view', $handover->request_part_id)] : null],
+            'facts' => ['Spare Request ID' => $handover->request_part_id ? '#'.$handover->request_part_id : null, 'Engineer' => self::person($handover->engineer), 'Service Request' => $handover->requestPart?->serviceRequest?->request_id, 'Customer' => $handover->requestPart?->serviceRequest ? self::person($handover->requestPart->serviceRequest->customer) : null, 'Issuing Warehouse' => $handover->warehouse?->name, 'Product' => $handover->product ? "{$handover->product->product_name} ({$handover->product->sku})" : null, 'Quantity' => $handover->quantity,
+                'Issued by' => self::person($handover->creator), 'Issue Date' => self::date($handover->issue_date), 'OTP confirmed' => $handover->verified_at ? self::date($handover->verified_at, 'd M Y, h:i A').($handover->verified_via === 'app' ? ' in the engineer app' : ' at the warehouse') : null, 'Remarks' => $handover->remarks],
+            'tables' => [['Serial numbers', ['SRB Serial', 'Manufacturer Serial', 'Status'], $handover->serials()->map(fn ($s) => [$s->final_serial, $s->manual_serial ?? '—', self::badge(ProductSerial::STATUSES, $s->status)])]],
+        ]);
+    }
+
+    public function handoverStep(Request $request, EngineerHandover $handover)
+    {
+        $d = $request->validate(['do' => 'required|in:verify,send,confirm,cancel', 'otp' => 'nullable|string|max:10|required_if:do,verify']);
+
+        return $this->step(fn () => match ($d['do']) {
+            'verify' => $this->handovers->verify($handover, $d['otp'], 'office'), 'send' => $this->handovers->sendOtp($handover), 'confirm' => $this->handovers->confirm($handover), 'cancel' => $this->handovers->cancel($handover),
+        }, ['verify' => 'OTP confirmed. Now confirm the issue.', 'send' => 'A new OTP was sent to the engineer.', 'confirm' => 'Issued. The units are on the engineer\'s account.', 'cancel' => 'Handover cancelled. The units are available again.'][$d['do']]);
     }
 
     public function decline(Request $request, Part $part)
     {
         $d = $request->validate(['reason' => 'required|string|max:255']);
         abort_unless(self::requests()->whereKey($part->id)->exists(), 422, 'This request is already handled.');
-        $part->update(['status' => 'warehouse_rejected', 'warehouse_rejected_at' => now(), 'reason' => $d['reason']]);
+        $part->update(['status' => 'warehouse_rejected', 'warehouse_rejected_at' => now(), 'rejection_reason' => $d['reason']]);
 
         return redirect()->route('engineer-stock.requests')->with('success', 'Request declined.');
     }

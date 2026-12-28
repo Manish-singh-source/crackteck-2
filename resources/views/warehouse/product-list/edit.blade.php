@@ -51,7 +51,7 @@
                                             <div class="col-xl-6 col-lg-6">
                                                 <div>
                                                     @include('components.form.select', [
-                                                        'label' => 'Vendor',
+                                                        'label' => 'Vendor (Optional)',
                                                         'name' => 'vendor_id',
                                                         'options' => $vendors->prepend('-- Select Vendor --', ''),
                                                         'model' => $product,
@@ -62,7 +62,7 @@
                                             <div class="col-xl-6 col-lg-6">
                                                 <div>
                                                     @include('components.form.select', [
-                                                        'label' => 'Vendor Invoice Number',
+                                                        'label' => 'Vendor Invoice Number (Optional)',
                                                         'name' => 'vendor_purchase_order_id',
                                                         'id' => 'vendor_purchase_order_id',
                                                         'options' =>
@@ -245,29 +245,7 @@
                                                 </div>
                                             </div>
 
-                                            <div class="col-xl-6 col-lg-6">
-                                                <div class="mb-3">
-                                                    @include('components.form.input', [
-                                                        'label' => 'Brand Warranty',
-                                                        'name' => 'brand_warranty',
-                                                        'type' => 'text',
-                                                        'placeholder' => 'Enter Brand Warranty',
-                                                        'model' => $product,
-                                                    ])
-                                                </div>
-                                            </div>
-
-                                            <div class="col-xl-6 col-lg-6">
-                                                <div class="mb-3">
-                                                    @include('components.form.input', [
-                                                        'label' => 'Company Warranty',
-                                                        'name' => 'company_warranty',
-                                                        'type' => 'text',
-                                                        'placeholder' => 'e.g. 1 year or 6 months (used by Warranty Master)',
-                                                        'model' => $product,
-                                                    ])
-                                                </div>
-                                            </div>
+                                            @include('warehouse.product-list._warranty-fields')
                                         </div>
                                     </div>
                                 </div>

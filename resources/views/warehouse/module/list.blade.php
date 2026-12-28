@@ -5,7 +5,11 @@
     <div class="py-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
         <div><h4 class="fs-18 fw-semibold m-0">{{ $title }}</h4>@if ($subtitle)<p class="text-muted mb-0 fs-13">{{ $subtitle }}</p>@endif</div>
         <div class="d-flex flex-wrap gap-2">
-            @if ($export)<a href="{{ request()->fullUrlWithQuery(['export' => 'excel', 'page' => null]) }}" class="btn btn-outline-success"><i class="mdi mdi-file-excel-outline"></i> Export to Excel</a>@endif
+            @if ($export)
+                <a href="{{ request()->fullUrlWithQuery(['export' => 'excel', 'page' => null]) }}" class="btn btn-outline-success"><i class="mdi mdi-file-excel-outline"></i> Excel</a>
+                <a href="{{ request()->fullUrlWithQuery(['export' => 'pdf', 'page' => null]) }}" class="btn btn-outline-danger"><i class="mdi mdi-file-pdf-box"></i> PDF</a>
+                <a href="{{ request()->fullUrlWithQuery(['export' => 'print', 'page' => null]) }}" target="_blank" class="btn btn-outline-secondary"><i class="mdi mdi-printer"></i> Print</a>
+            @endif
             @foreach ($buttons as $i => $b)<a href="{{ $b[1] }}" class="btn {{ $loop->first ? 'btn-primary' : 'btn-outline-primary' }}">{{ $b[0] }}</a>@endforeach
         </div>
     </div>
@@ -14,12 +18,12 @@
     @if ($cards)
         <div class="row g-3 mb-3">
             @foreach ($cards as $c)
-                <div class="col-6 col-md"><div class="card mb-0 h-100"><div class="card-body py-3"><div class="text-muted fs-13">{{ $c[0] }}</div><div class="fs-20 fw-semibold text-{{ $c[2] ?? 'dark' }}">{{ $c[1] }}</div></div></div></div>
+                <div class="col-6 col-md"><div class="card mb-0 h-100 position-relative"><div class="card-body py-3"><div class="text-muted fs-13">{{ $c[0] }}</div><div class="fs-20 fw-semibold text-{{ $c[2] ?? 'dark' }}">{{ $c[1] }}</div>@isset($c[3])<a class="stretched-link" href="{{ $c[3] }}" aria-label="Open {{ $c[0] }}"></a>@endisset</div></div></div>
             @endforeach
         </div>
     @endif
     @if ($tabs)
-        <ul class="nav nav-tabs mb-3">@foreach ($tabs as $t)<li class="nav-item"><a class="nav-link {{ $t[2] ? 'active' : '' }}" href="{{ $t[1] }}">{{ $t[0] }}</a></li>@endforeach</ul>
+        <ul class="nav {{ empty($pills) ? 'nav-tabs' : 'nav-pills gap-1' }} mb-3">@foreach ($tabs as $t)<li class="nav-item"><a class="nav-link {{ empty($pills) ? '' : 'py-1 px-2 fs-13 border' }} {{ $t[2] ? 'active' : '' }}" href="{{ $t[1] }}">{{ $t[0] }}</a></li>@endforeach</ul>
     @endif
 
     @if ($filters)

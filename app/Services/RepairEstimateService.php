@@ -155,8 +155,9 @@ class RepairEstimateService
             $stock = Product::whereIn('id', $needed->keys())->lockForUpdate()->get()->keyBy('id');
             foreach ($needed as $productId => $quantity) {
                 $part = $stock->get($productId);
-                if (! $part || (int) $part->stock_quantity < $quantity) {
-                    throw ValidationException::withMessages(['stock' => 'Not enough stock for '.($part->product_name ?? 'part #'.$productId).': '.((int) ($part->stock_quantity ?? 0))." available, {$quantity} needed."]);
+                $free = $part ? \App\Services\Warehouse\StockFigures::free($part) : 0;
+                if ($free < $quantity) {
+                    throw ValidationException::withMessages(['stock' => 'Not enough stock for '.($part->product_name ?? 'part #'.$productId).': '.$free." available, {$quantity} needed."]);
                 }
             }
             foreach ($needed as $productId => $quantity) {

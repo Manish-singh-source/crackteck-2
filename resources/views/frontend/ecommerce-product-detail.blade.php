@@ -337,10 +337,13 @@
                                             </li>
                                         @endif
 
-                                        @if ($product->warehouseProduct && $product->warehouseProduct->stock_quantity)
+                                        @php
+                                            $freeStock = $product->warehouseProduct ? \App\Services\Warehouse\StockFigures::free($product->warehouseProduct) : 0;
+                                        @endphp
+                                        @if ($freeStock)
                                             <li>
                                                 <p class="body-md-2 fw-semibold">Availability</p>
-                                                <span class="body-text-3">{{ $product->warehouseProduct->stock_quantity }}
+                                                <span class="body-text-3">{{ $freeStock }}
                                                     in stock</span>
                                             </li>
                                         @endif
@@ -504,7 +507,7 @@
                                                         <span>Free shipping and fast delivery available</span>
                                                     </li>
                                                 @endif
-                                                @if ($product->warehouseProduct && $product->warehouseProduct->stock_quantity > 0)
+                                                @if ($freeStock > 0)
                                                     <li class="feature-item d-flex align-items-start mb-3">
                                                         <i class="icon-check text-success me-3 mt-1"></i>
                                                         <span>In stock and ready to ship immediately</span>

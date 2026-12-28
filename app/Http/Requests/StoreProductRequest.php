@@ -56,6 +56,11 @@ class StoreProductRequest extends FormRequest
             // Stock is never set here: it changes through GRN, transfers, issues and adjustments.
             'unit' => 'required|in:'.implode(',', \App\Models\Product::UNITS),
             'product_type' => 'required|in:serialized,non_serialized',
+            'manufacturer_serial_required' => 'nullable|boolean',
+            'reorder_quantity' => 'nullable|integer|min:1|max:1000000',
+            'warranty_type' => 'nullable|in:'.implode(',', array_keys(\App\Models\Product::WARRANTY_TYPES)),
+            'warranty_duration' => 'nullable|integer|min:1|max:240|required_if:warranty_type,'.implode(',', array_diff(array_keys(\App\Models\Product::WARRANTY_TYPES), ['none'])),
+            'warranty_unit' => 'nullable|in:'.implode(',', array_keys(\App\Models\Product::WARRANTY_UNITS)),
             'min_stock_alert' => 'nullable|integer|min:0|max:1000000',
 
             'main_product_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
@@ -83,6 +88,7 @@ class StoreProductRequest extends FormRequest
             'sub_category_id.exists' => 'Selected sub category is invalid.',
             'warehouse_id.required' => 'Warehouse is required.',
             'warehouse_id.exists' => 'Selected warehouse is invalid.',
+            'warranty_duration.required_if' => 'Enter the warranty duration.',
             'product_name.required' => 'Product name is required.',
             'product_name.max' => 'Product name may not be greater than 255 characters.',
             'hsn_code.required' => 'HSN Code is required.',

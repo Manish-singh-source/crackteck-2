@@ -35,12 +35,25 @@ class Warranty extends Model
         'repair_count',
         'notes',
         'created_by',
+        'invoice_id',
+        'installed_on',
     ];
 
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
+        'installed_on' => 'date',
     ];
+
+    public function invoice()
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
+    public function unit()
+    {
+        return $this->belongsTo(ProductSerial::class, 'product_serial_id');
+    }
 
     protected static function boot()
     {

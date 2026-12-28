@@ -271,6 +271,7 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
             Route::get('/', 'index')->name('index');
             Route::get('/create', 'create')->name('create');
             Route::post('/', 'store')->name('store');
+            Route::get('/units', 'units')->name('units');
             Route::get('/draft/{id}', 'edit')->where('id', $id)->name('edit');
             Route::put('/draft/{id}', 'update')->where('id', $id)->name('update');
             Route::get('/{type}/{id}', 'show')->where(['type' => $sale, 'id' => $id])->name('show');

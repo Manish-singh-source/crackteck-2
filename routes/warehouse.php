@@ -135,8 +135,9 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::get('/scrap-items', 'index')->name('scrap-items.index');
         // Add to Scrap
         Route::post('/add-to-scrap', 'addToScrap')->name('scrap-items.add-to-scrap');
-        // Remove from Scrap
-        Route::post('/remove-from-scrap/{id}', 'removeFromScrap')->name('scrap-items.remove-from-scrap');
+        // Add Scrap Product: goes to approval, scrap is final
+        Route::get('/scrap-items/create', 'create')->name('scrap-items.create');
+        Route::post('/scrap-items', 'store')->name('scrap-items.store');
     });
 
     // ------------------------------------------------------------ Warranty Master -------------------------------------------------------------
@@ -164,17 +165,20 @@ Route::prefix('demo/warehouse')->group(function () {
     Route::controller(TrackProductController::class)->group(function () {
         // Track Product List Page
         Route::get('/track-product-list', 'index')->name('track-product.index');
+        Route::get('/track-product/{serial}', 'show')->whereNumber('serial')->name('track-product.show');
         // Track Product Search
         Route::post('/track-product-search', 'search')->name('track-product.search');
     });
 
     // ------------------------------------------------------------ Spare Parts List -------------------------------------------------------------
 
+    Route::controller(\App\Http\Controllers\Warehouse\PartRequestController::class)->prefix('/spare-parts')->name('spare-parts.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('view');
+        Route::post('/{id}/decide', 'decide')->whereNumber('id')->name('decide');
+        Route::post('/{id}/prepare', 'prepare')->whereNumber('id')->name('prepare');
+    });
     Route::controller(SparePartController::class)->group(function () {
-        // Spare Parts Requests
-        Route::get('/spare-parts', 'index')->name('spare-parts.index');
-        // View/Edit Stock Request Page
-        Route::get('/spare-parts/{id}', 'view')->name('spare-parts.view');
         // Assign Delivery Man/Engineer
         Route::put('/assign-person/{id}', 'assignPerson')->name('spare-parts.assign-person');
         // Admin Approval/Rejection
@@ -285,6 +289,8 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::get('/stock', 'index')->name('stock.index');
         Route::get('/stock/history', 'history')->name('stock.history');
         Route::get('/stock/{product}', 'show')->whereNumber('product')->name('stock.show');
+        Route::post('/stock/{product}/place', 'place')->whereNumber('product')->name('stock.place');
+        Route::post('/stock/{product}/minimum', 'minimum')->whereNumber('product')->name('stock.minimum');
         Route::get('/stock-adjustments', 'adjustments')->name('stock-adjustments.index');
         Route::get('/stock-adjustments/create', 'createAdjustment')->name('stock-adjustments.create');
         Route::post('/stock-adjustments', 'storeAdjustment')->name('stock-adjustments.store');
@@ -294,6 +300,9 @@ Route::prefix('demo/warehouse')->group(function () {
     Route::controller(\App\Http\Controllers\Warehouse\EngineerStockController::class)->prefix('/engineer-stock')->name('engineer-stock.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/requests', 'requestList')->name('requests');
+        Route::get('/handovers', 'handoverList')->name('handovers');
+        Route::get('/handovers/{handover}', 'handover')->whereNumber('handover')->name('handover');
+        Route::post('/handovers/{handover}', 'handoverStep')->whereNumber('handover')->name('handover-step');
         Route::post('/requests/{part}/decline', 'decline')->whereNumber('part')->name('decline');
         Route::get('/returns', 'returns')->name('returns');
         Route::get('/returns/{log}', 'verifyForm')->whereNumber('log')->name('verify-form');
@@ -308,6 +317,8 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->name('create');
         Route::post('/', 'store')->name('store');
+        Route::post('/check', 'check')->name('check');
+        Route::get('/units', 'units')->name('units');
         Route::get('/{serial}', 'show')->whereNumber('serial')->name('show');
         Route::post('/{serial}', 'update')->whereNumber('serial')->name('update');
         Route::post('/{serial}/remove', 'remove')->whereNumber('serial')->name('remove');
@@ -318,6 +329,32 @@ Route::prefix('demo/warehouse')->group(function () {
         Route::post('/', 'store')->name('store');
         Route::get('/{damaged}', 'show')->whereNumber('damaged')->name('show');
         Route::post('/{damaged}/move', 'move')->whereNumber('damaged')->name('move');
+    });
+    Route::controller(\App\Http\Controllers\Warehouse\DeliveryController::class)->prefix('/deliveries')->name('stock-deliveries.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{delivery}', 'show')->whereNumber('delivery')->name('show');
+        Route::post('/{delivery}/scan', 'scan')->whereNumber('delivery')->name('scan');
+        Route::post('/{delivery}/dispatch', 'dispatch')->whereNumber('delivery')->name('dispatch');
+        Route::post('/{delivery}/otp', 'otp')->whereNumber('delivery')->name('otp');
+        Route::post('/{delivery}/complete', 'complete')->whereNumber('delivery')->name('complete');
+        Route::post('/{delivery}/complete-office', 'completeOffice')->whereNumber('delivery')->name('complete-office');
+        Route::post('/{delivery}/cancel', 'cancel')->whereNumber('delivery')->name('cancel');
+    });
+    Route::controller(\App\Http\Controllers\Warehouse\InstallationController::class)->prefix('/installations')->name('installations.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{installation}', 'show')->whereNumber('installation')->name('show');
+        Route::post('/{installation}', 'complete')->whereNumber('installation')->name('complete');
+    });
+    Route::controller(\App\Http\Controllers\Warehouse\StockReturnController::class)->prefix('/returns')->name('stock-returns.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{return}', 'show')->whereNumber('return')->name('show');
+        Route::post('/{return}/inspect', 'inspect')->whereNumber('return')->name('inspect');
     });
     Route::get('/reports', [\App\Http\Controllers\Warehouse\ReportController::class, 'index'])->name('warehouse-reports.index');
 });

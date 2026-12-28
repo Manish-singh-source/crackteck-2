@@ -17,7 +17,23 @@ class WarehouseRack extends Model
         'floor',
         'quantity',
         'filled_quantity',
+        'status',
     ];
+
+    public function scopeActive($query)
+    {
+        return $query->where('status', 'active');
+    }
+
+    /** Units standing in these racks: serialized units by their serial, other products by their warehouse quantity. */
+    public static function recount(array $ids): void
+    {
+        foreach (array_unique(array_filter($ids)) as $id) {
+            $units = ProductSerial::where('warehouse_rack_id', $id)->whereNull('deleted_at')->count()
+                + (int) WarehouseStock::where('warehouse_rack_id', $id)->whereHas('product', fn ($q) => $q->where('product_type', '!=', 'serialized'))->sum('quantity');
+            static::whereKey($id)->update(['filled_quantity' => max(0, $units)]);
+        }
+    }
 
     public function warehouse()
     {
@@ -32,7 +48,7 @@ class WarehouseRack extends Model
     /** e.g. "Rack A · Zone 1 · L2-P3" */
     public function label(): string
     {
-        return trim($this->rack_name.($this->zone_area ? ' · '.$this->zone_area : '').' · L'.($this->level_no ?? '-').'-P'.($this->position_no ?? '-'));
+        return trim($this->rack_name.($this->rack_no && $this->rack_no !== $this->rack_name ? ' ('.$this->rack_no.')' : '').($this->zone_area ? ' · Row '.$this->zone_area : '').($this->level_no ? ' · Shelf '.$this->level_no : '').($this->position_no ? ' · Bin '.$this->position_no : ''));
     }
 
     public function freeSpace(): int

@@ -17,7 +17,7 @@ class StockTransfer extends Model
     ];
 
     protected $fillable = [
-        'from_engineer_id', 'to_engineer_id', 'transfer_date', 'discrepancy_note',
+        'from_engineer_id', 'to_engineer_id', 'transfer_date', 'reason', 'discrepancy_note',
         'transfer_number', 'from_warehouse_id', 'to_warehouse_id', 'transfer_type', 'status', 'notes',
         'requested_by', 'approved_by', 'approved_at', 'decision_note', 'dispatched_by', 'dispatched_at', 'received_by', 'received_at',
     ];

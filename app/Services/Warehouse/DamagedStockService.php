@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductSerial;
 use App\Models\ScrapItem;
 use App\Models\Staff;
+use App\Models\WarrantyClaim;
 use App\Services\BranchStockService;
 use App\Services\StaffAlert;
 use App\Support\PanelPermission;
@@ -21,8 +22,8 @@ class DamagedStockService
     /** status => statuses it may move to */
     public const NEXT = [
         'damaged' => ['warranty_claim', 'repair', 'scrap_requested'],
-        'warranty_claim' => ['restored', 'refunded', 'damaged'],
-        'repair' => ['restored', 'damaged'],
+        'warranty_claim' => ['restored', 'given_back', 'refunded', 'damaged'],
+        'repair' => ['restored', 'given_back', 'damaged'],
         'scrap_requested' => ['scrapped', 'damaged'],
     ];
 
@@ -87,6 +88,7 @@ class DamagedStockService
 
             match ($to) {
                 'restored' => $this->restore($record),
+                'given_back' => $this->giveBack($record),
                 'scrapped' => $this->scrap($record, $note),
                 'refunded' => $record->serial?->update(['status' => 'lost', 'warehouse_id' => null]),
                 default => null,
@@ -105,8 +107,20 @@ class DamagedStockService
 
     private function restore(DamagedStock $record): void
     {
+        if ($record->warranty_claim_id && WarrantyClaim::whereKey($record->warranty_claim_id)->value('status') === 'replaced') {
+            throw ValidationException::withMessages(['status' => 'The customer got a replacement for this unit. It cannot be put into stock; ask for scrap instead.']);
+        }
         BranchStockService::change($record->product_id, $record->warehouse_id, (int) $record->quantity, 'damage_restored', $record, "Repaired or replaced ({$record->damage_number})");
         $record->serial?->update(['status' => 'active', 'warehouse_id' => $record->warehouse_id]);
+    }
+
+    /** The customer's own unit after a repair. */
+    private function giveBack(DamagedStock $record): void
+    {
+        if (! in_array($record->source, ['return', 'warranty'], true)) {
+            throw ValidationException::withMessages(['status' => 'This unit is company stock. Put it back in stock instead.']);
+        }
+        $record->serial?->update(['status' => 'delivered', 'warehouse_id' => null]);
     }
 
     private function scrap(DamagedStock $record, ?string $note): void
@@ -115,9 +129,11 @@ class DamagedStockService
         ScrapItem::create([
             'product_id' => $record->product_id, 'product_serial_id' => $serial?->id, 'damaged_stock_id' => $record->id, 'serial_number' => $serial?->final_serial, 'product_name' => $record->product?->product_name,
             'product_sku' => $record->product?->sku, 'quantity_scrapped' => $record->quantity, 'reason_for_scrap' => mb_substr($record->reason, 0, 255), 'scrap_notes' => $record->damage_number.($note ? ': '.$note : ''),
-            'photos' => $record->photos ?? [], 'scrapped_by' => Staff::whereKey(auth('staff_web')->id())->value('id'), 'scrapped_at' => now(),
+            'photos' => $record->photos ?? [], 'scrapped_by' => $record->scrap_requested_by, 'approved_by' => Staff::whereKey(auth('staff_web')->id())->value('id'), 'scrapped_at' => now(),
+            'scrap_type' => $record->scrap_type ?? 'other', 'warranty_claim_id' => $record->warranty_claim_id, 'loss_value' => round((float) ($serial?->cost_price ?: $record->product?->cost_price) * (int) $record->quantity, 2),
         ]);
         $serial?->update(['status' => 'scrap']);
+        BranchStockService::note($record->product_id, $record->warehouse_id, (int) $record->quantity, 'scrap', $record, "{$record->damage_number}: {$record->reason}");
     }
 
     private function log(DamagedStock $record, string $status, ?string $note): void

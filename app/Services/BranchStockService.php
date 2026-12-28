@@ -7,6 +7,7 @@ use App\Models\ProductSerial;
 use App\Models\StockMovement;
 use App\Models\Warehouse;
 use App\Models\WarehouseStock;
+use App\Services\Warehouse\StockFigures;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,7 @@ use Illuminate\Validation\ValidationException;
  * Which warehouse a change hits:
  *   1. the warehouse set with using() (e.g. the warehouse the issued serials sit in), else
  *   2. for stock in: the product's home warehouse; for stock out: the home warehouse while it has
- *      enough, then the warehouses holding the most stock.
+ *      enough, then the warehouses holding the most stock. Units reserved in a warehouse are taken last.
  */
 class BranchStockService
 {
@@ -91,7 +92,7 @@ class BranchStockService
         $now = $warehouseId ? self::quantity($productId, $warehouseId) : 0;
         StockMovement::create([
             'product_id' => $productId, 'warehouse_id' => $warehouseId, 'movement_type' => $type, 'quantity' => $quantity, 'stock_before' => $now, 'stock_after' => $now,
-            'reference_type' => $ref ? $ref::class : null, 'reference_id' => $ref?->getKey(), 'created_by' => Auth::guard('staff_web')->id(), 'notes' => $note,
+            'reference_type' => $ref ? $ref::class : null, 'reference_id' => $ref?->getKey(), 'created_by' => Auth::guard('staff_web')->id() ?? Auth::guard('staff_api')->id(), 'notes' => $note,
         ]);
     }
 
@@ -122,14 +123,18 @@ class BranchStockService
         $order = collect([self::$context, $product->warehouse_id])->filter()
             ->concat($rows->sortByDesc('quantity')->keys())->unique()->values();
 
-        foreach ($order as $wh) {
-            if ($need <= 0) {
-                break;
-            }
-            $take = min($need, (int) ($rows[$wh]->quantity ?? 0));
-            if ($take > 0) {
-                self::adjust($product->id, $wh, -$take, 'out');
-                $need -= $take;
+        $left = $rows->map(fn ($r) => (int) $r->quantity)->all();
+        // Nobody named a warehouse (website order, repair): use free units first, so units reserved in one
+        // warehouse stay there while another still has some.
+        $reserved = self::$context ? [] : StockFigures::reserved($product->id);
+        foreach (self::$context ? [false] : [true, false] as $spareReserved) {
+            foreach ($order as $wh) {
+                $take = min($need, ($left[$wh] ?? 0) - ($spareReserved ? ($reserved[$product->id.':'.$wh] ?? 0) : 0));
+                if ($take > 0) {
+                    self::adjust($product->id, $wh, -$take, 'out');
+                    $left[$wh] -= $take;
+                    $need -= $take;
+                }
             }
         }
         // The total went below what the warehouses held (data drift): book the rest on the first choice.
@@ -183,7 +188,7 @@ class BranchStockService
                 'stock_after' => $before + $delta,
                 'reference_type' => $refType ?? self::$meta['ref_type'] ?? null,
                 'reference_id' => $refId ?? self::$meta['ref_id'] ?? null,
-                'created_by' => Auth::guard('staff_web')->id() ?? null,
+                'created_by' => Auth::guard('staff_web')->id() ?? Auth::guard('staff_api')->id(),
                 'notes' => $note ?? self::$note ?? self::describeRequest(),
             ]);
         });

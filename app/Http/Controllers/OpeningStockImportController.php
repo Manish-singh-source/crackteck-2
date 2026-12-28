@@ -238,7 +238,7 @@ class OpeningStockImportController extends Controller
     private function createSerialsAndBarcodes(Product $product): void
     {
         for ($i = 0; $i < $product->stock_quantity; $i++) {
-            $serial = ProductSerial::generateAutoSerial($product->sku);
+            $serial = ProductSerial::generateAutoSerial();
 
             ProductSerial::create([
                 'product_id' => $product->id,

@@ -22,7 +22,12 @@ class Product extends Model
         'model_no',
         'unit',
         'product_type',
+        'manufacturer_serial_required',
         'min_stock_alert',
+        'reorder_quantity',
+        'warranty_type',
+        'warranty_duration',
+        'warranty_unit',
         'short_description',
         'full_description',
         'technical_specification',
@@ -190,6 +195,26 @@ class Product extends Model
             (SELECT MAX(created_at) FROM stock_movements WHERE stock_movements.product_id = products.id AND stock_after > stock_before),
             (SELECT purchase_date FROM vendor_purchase_orders WHERE vendor_purchase_orders.id = products.vendor_purchase_order_id AND vendor_purchase_orders.deleted_at IS NULL)
         ) as last_restocked_at');
+    }
+
+    public const WARRANTY_TYPES = ['manufacturer' => 'Manufacturer warranty', 'company' => 'SRB warranty', 'none' => 'No warranty'];
+
+    public const WARRANTY_UNITS = ['months' => 'Months', 'years' => 'Years'];
+
+    /** The typed duration is also kept as text, which the website and Warranty Master read. */
+    public function applyWarrantyDuration(): void
+    {
+        if ($this->warranty_type === 'none') {
+            $this->fill(['warranty_duration' => null, 'warranty_unit' => null, 'company_warranty' => null, 'brand_warranty' => null]);
+        } elseif ($this->warranty_type && $this->warranty_duration) {
+            $unit = $this->warranty_unit ?: 'months';
+            $text = $this->warranty_duration.' '.((int) $this->warranty_duration === 1 ? rtrim($unit, 's') : $unit);
+            // The customer is covered for this period in both cases; the vendor only for the manufacturer's warranty.
+            $this->company_warranty = $text;
+            if ($this->warranty_type === 'manufacturer') {
+                $this->brand_warranty = $text;
+            }
+        }
     }
 
     /**

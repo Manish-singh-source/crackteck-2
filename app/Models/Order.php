@@ -128,6 +128,8 @@ class Order extends Model
         // Warranty Master: register warranties for the delivered units.
         static::saved(function ($order) {
             if ($order->status === self::STATUS_DELIVERED && $order->wasChanged('status')) {
+                $order->loadMissing('orderItems');
+                ProductSerial::whereIn('id', $order->orderItems->flatMap(fn ($i) => $i->serialIds())->all() ?: [0])->whereIn('status', ['sold', 'dispatched'])->get()->each(fn ($s) => $s->update(['status' => 'delivered']));
                 app(\App\Services\WarrantyService::class)->createFromOrderSafely($order);
             }
         });

@@ -150,7 +150,12 @@
                                         <label class="fw-semibold">Company Warranty:</label>
                                         <p class="text-muted">{{ $product->company_warranty ?? 'N/A' }}</p>
                                     </div>
-                                </div>                            </div>
+                                </div>
+                                <div class="col-md-6"><div class="mb-3"><label class="fw-semibold">Warranty Type:</label><p class="text-muted">{{ \App\Models\Product::WARRANTY_TYPES[$product->warranty_type] ?? 'Not set' }}</p></div></div>
+                                <div class="col-md-6"><div class="mb-3"><label class="fw-semibold">Manufacturer Serial Required:</label><p class="text-muted">{{ $product->manufacturer_serial_required ? 'Yes' : 'No' }}</p></div></div>
+                                <div class="col-md-6"><div class="mb-3"><label class="fw-semibold">Minimum Stock:</label><p class="text-muted">{{ $product->alertLevel() }}</p></div></div>
+                                <div class="col-md-6"><div class="mb-3"><label class="fw-semibold">Reorder Quantity:</label><p class="text-muted">{{ $product->reorder_quantity ?? 'Not set' }}</p></div></div>
+                                                            </div>
                         </div>
                     </div>
 
@@ -1103,61 +1108,12 @@
                                     ]);
                                 });
                             } else {
-                                toastr.error(
-                                    'An error occurred while processing your request.'
-                                );
+                                toastr.error(xhr.responseJSON?.message || 'An error occurred while processing your request.');
                             }
                         }
                     });
                 });
 
-                // Handle restore product
-                $('.restore-btn').on('click', function() {
-                    const scrapId = $(this).data('scrap-id');
-                    const button = $(this);
-
-                    if (confirm('Are you sure you want to restore this product?')) {
-                        button.prop('disabled', true);
-
-                        $.ajax({
-                            url: '{{ route('scrap-items.remove-from-scrap', ':id') }}'
-                                .replace(':id',
-                                    scrapId),
-                            method: 'POST',
-                            data: {
-                                _token: '{{ csrf_token() }}'
-                            },
-                            success: function(response) {
-                                if (response.success) {
-                                    // toastr.success(response.message);
-                                    location.reload();
-                                    // Remove the row from table
-                                    button.closest('tr').fadeOut(function() {
-                                        $(this).remove();
-
-                                        // Check if table is empty and reload if needed
-                                        if ($('tbody tr:visible').length ===
-                                            0) {
-                                            setTimeout(function() {
-                                                location.reload();
-                                            }, 1000);
-                                        }
-                                    });
-                                } else {
-                                    console.log(response)
-                                    button.prop('disabled', false);
-                                }
-                            },
-                            error: function(xhr) {
-                                console.log(xhr.responseJSON)
-                                toastr.error(
-                                    'An error occurred while restoring the product.'
-                                );
-                                button.prop('disabled', false);
-                            }
-                        });
-                    }
-                });
             });
 
         });
@@ -1212,7 +1168,7 @@
                             $('#' + key + '_error').text(errors[key][0]);
                         });
                     } else {
-                        toastr.error('An error occurred while processing your request.');
+                        toastr.error(xhr.responseJSON?.message || 'An error occurred while processing your request.');
                     }
                 }
             });

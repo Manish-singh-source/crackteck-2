@@ -23,7 +23,19 @@ class VendorPurchaseOrder extends Model
         'vendor_gstin',
         'po_status',
         'remarks',
+        'purchase_order_id',
+        'warehouse_id',
     ];
+
+    public function order()
+    {
+        return $this->belongsTo(PurchaseOrder::class, 'purchase_order_id');
+    }
+
+    public function warehouse()
+    {
+        return $this->belongsTo(Warehouse::class);
+    }
 
     public function items()
     {

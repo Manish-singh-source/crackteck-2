@@ -171,6 +171,7 @@
                                                     ],
                                                 ])
                                             </div>
+                                            <div class="col-12">@include('components.form.input', ['label' => 'Remarks', 'name' => 'remarks', 'type' => 'text', 'placeholder' => 'Payment terms, contact times, notes'])</div>
                                         </div>
                                     </div>
                                 </div>

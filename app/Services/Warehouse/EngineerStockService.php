@@ -18,38 +18,6 @@ use Illuminate\Validation\ValidationException;
  */
 class EngineerStockService
 {
-    /** Issue from a warehouse straight to an engineer, optionally answering the engineer's stock request. */
-    public function issue(int $engineerId, Product $product, int $warehouseId, int $quantity, array $codes, array $extra, ?Part $request = null): EngineerStock
-    {
-        return DB::transaction(function () use ($engineerId, $product, $warehouseId, $quantity, $codes, $extra, $request) {
-            if ($request) {
-                $request = Part::whereKey($request->id)->lockForUpdate()->firstOrFail();
-                if ($request->issued_at || ! in_array($request->status, ['pending', 'admin_approved', 'warehouse_approved', 'customer_approved', 'assigned', 'ap_approved'], true)) {
-                    $this->fail('This stock request is already issued or closed.');
-                }
-                if ((int) $request->engineer_id !== $engineerId || (int) $request->part_id !== (int) $product->id) {
-                    $this->fail('The engineer and product must match the stock request.');
-                }
-                if ($quantity > (int) $request->requested_quantity) {
-                    $this->fail("The engineer asked for {$request->requested_quantity}; you cannot issue more on this request.");
-                }
-            }
-            $available = StockFigures::available($product->id, $warehouseId, ['part' => $request?->id]);
-            if ($available < $quantity) {
-                $this->fail("{$product->product_name}: only {$available} available in this warehouse.");
-            }
-            $serials = Serials::pickInStock($product, $codes, $quantity, $warehouseId);
-            $stock = $this->hold($engineerId, $product, $quantity, $serials, $extra + ['warehouse_id' => $warehouseId, 'request_part_id' => $request?->id]);
-            BranchStockService::change($product->id, $warehouseId, -$quantity, 'issue', $stock, 'Issued to '.$this->name($stock)." ({$stock->issue_number})");
-            $request?->update([
-                'requested_quantity' => $quantity, 'warehouse_id' => $warehouseId, 'issued_at' => now(), 'issued_by' => auth('staff_web')->id(), 'warehouse_approved_at' => $request->warehouse_approved_at ?? now(),
-                'issued_serials' => $serials->map(fn ($s) => ['id' => $s->id, 'serial' => $s->final_serial])->all() ?: null, 'status' => 'picked', 'picked_at' => now(),
-            ]);
-
-            return $stock;
-        });
-    }
-
     /** Put units on the engineer's account. The caller has already taken them out of the warehouse. */
     public function hold(int $engineerId, Product $product, int $quantity, Collection $serials, array $extra): EngineerStock
     {

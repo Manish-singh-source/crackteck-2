@@ -6,16 +6,16 @@
         <h4 class="fs-18 fw-semibold m-0">Warehouse Dashboard</h4>
         <div class="d-flex flex-wrap gap-2">
             @foreach ($actions as $a)<a href="{{ route($a[1]) }}" class="btn btn-sm {{ $loop->first ? 'btn-primary' : 'btn-outline-primary' }}"><i class="mdi {{ $a[2] }}"></i> {{ $a[0] }}</a>@endforeach
-            @canroute('warehouse.analytics')<a href="{{ route('warehouse.analytics') }}" class="btn btn-sm btn-light">Analytics</a>@endcanroute
+            @canroute('warehouse.analytics')<a href="{{ route('warehouse.analytics') }}" class="btn btn-sm btn-light border"><i class="mdi mdi-chart-line"></i> Charts</a>@endcanroute
         </div>
     </div>
     @include('crm.partials.flash')
 
     <div class="row g-3 mb-3">
         @foreach ($cards as $c)
-            <div class="col-6 col-lg-4 col-xxl-2">
+            <div class="col-6 col-md-4 col-xl-3 col-xxl-2">
                 <div class="card h-100 mb-0"><div class="card-body d-flex justify-content-between gap-2">
-                    <div><div class="text-muted fs-13">{{ $c['label'] }}</div><div class="fs-24 fw-semibold">{{ $c['value'] }}</div><div class="text-muted small">{{ $c['sub'] }}</div></div>
+                    <div><div class="text-muted fs-13">{{ $c['label'] }}</div><div class="fs-20 fw-semibold text-break">{{ $c['value'] }}</div><div class="text-muted small">{{ $c['sub'] }}</div></div>
                     <i class="{{ $c['icon'] }} fs-20 text-{{ $c['color'] }}"></i>
                     @if ($c['url'])<a href="{{ $c['url'] }}" class="stretched-link" aria-label="Open {{ $c['label'] }}"></a>@endif
                 </div></div>

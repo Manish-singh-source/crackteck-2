@@ -34,6 +34,21 @@
                                 <dt class="col-5">Original Serial</dt>
                                 <dd class="col-7">{{ $warranty->original_serial_number ?? '-' }}</dd>
 
+                                <dt class="col-5">Manufacturer Serial</dt>
+                                <dd class="col-7">{{ $warranty->unit?->manual_serial ?? '-' }}</dd>
+
+                                @if ($warranty->invoice)
+                                    <dt class="col-5">Invoice</dt>
+                                    <dd class="col-7">{{ $warranty->invoice->invoice_number }} <span class="text-muted">({{ \Carbon\Carbon::parse($warranty->invoice->invoice_date)->format('d M Y') }})</span></dd>
+                                    <dt class="col-5">Delivered On</dt>
+                                    <dd class="col-7">{{ $warranty->invoice->deliveries->firstWhere('status', 'delivered')?->delivered_at?->format('d M Y') ?? 'Not recorded' }}</dd>
+                                @elseif ($warranty->order?->delivered_at)
+                                    <dt class="col-5">Delivered On</dt>
+                                    <dd class="col-7">{{ $warranty->order->delivered_at->format('d M Y') }}</dd>
+                                @endif
+                                <dt class="col-5">Installed On</dt>
+                                <dd class="col-7">{{ $warranty->installed_on?->format('d M Y') ?? 'Not recorded' }}</dd>
+
                                 <dt class="col-5">Duration</dt>
                                 <dd class="col-7">{{ $warranty->warranty_months }} months</dd>
 
@@ -56,6 +71,8 @@
                                     @if ($warranty->order)
                                         Order {{ $warranty->order->order_number }}
                                         <span class="text-muted">({{ $warranty->source === 'order' ? 'auto-created on delivery' : 'registered manually' }})</span>
+                                    @elseif ($warranty->invoice)
+                                        Invoice {{ $warranty->invoice->invoice_number }}
                                     @else
                                         Registered manually (old entry)
                                     @endif
@@ -69,9 +86,6 @@
                                     <dd class="col-7">{{ $warranty->notes }}</dd>
                                 @endif
                             </dl>
-                            @if ($warranty->repair_count > 0)
-                                <p class="fs-12 text-muted mt-3 mb-0">After a repair the unit gets a new serial number. The warranty keeps its original end date.</p>
-                            @endif
                         </div>
                     </div>
 
@@ -93,11 +107,11 @@
                                     <img src="data:image/png;base64,{{ $barcode }}" alt="Barcode for {{ $warranty->serial_number }}"
                                         class="img-fluid" style="max-height: 80px;">
                                     <div class="fw-semibold mt-2 font-monospace">{{ $warranty->serial_number }}</div>
-                                    @if ($warranty->repair_count > 0)
+                                    @if ($warranty->original_serial_number && $warranty->original_serial_number !== $warranty->serial_number)
                                         <p class="fs-12 text-warning mt-2 mb-0">
                                             <i class="fas fa-exclamation-triangle me-1"></i>
-                                            The serial changed after repair. Replace the old label
-                                            ({{ $warranty->original_serial_number }}) on the unit with this one.
+                                            The unit was replaced. The old label was on the first unit
+                                            ({{ $warranty->original_serial_number }}); this one belongs on the unit the customer has now.
                                         </p>
                                     @endif
                                 @else
@@ -251,22 +265,6 @@
                                 <h6 class="fw-semibold">Mark as Repaired</h6>
                                 <form method="post" action="{{ route('warranty-master.claims.repair', $openClaim->id) }}" class="row g-2">
                                     @csrf
-                                    <div class="col-12">
-                                        <div class="form-check form-check-inline">
-                                            <input class="form-check-input" type="radio" name="serial_mode" id="mode_manual" value="manual"
-                                                {{ old('serial_mode', 'manual') === 'manual' ? 'checked' : '' }}>
-                                            <label class="form-check-label" for="mode_manual">Enter new serial</label>
-                                        </div>
-                                        <div class="form-check form-check-inline">
-                                            <input class="form-check-input" type="radio" name="serial_mode" id="mode_auto" value="auto"
-                                                {{ old('serial_mode') === 'auto' ? 'checked' : '' }}>
-                                            <label class="form-check-label" for="mode_auto">Generate automatically</label>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6" id="new_serial_wrap">
-                                        <input type="text" name="new_serial_number" class="form-control" value="{{ old('new_serial_number') }}"
-                                            placeholder="New serial number">
-                                    </div>
                                     <div class="col-md-6">
                                         <input type="date" name="repaired_date" class="form-control"
                                             value="{{ old('repaired_date', now()->toDateString()) }}" max="{{ now()->toDateString() }}" required>
@@ -276,10 +274,10 @@
                                     </div>
                                     <div class="col-12">
                                         <p class="fs-12 text-muted mb-2">
-                                            Serial {{ $openClaim->old_serial_number }} will be replaced. Warranty stays valid until
+                                            The unit keeps serial number {{ $openClaim->old_serial_number }}. Warranty stays valid until
                                             {{ $warranty->end_date->format('d M Y') }}.
                                         </p>
-                                        <button class="btn btn-success"><i class="fas fa-check me-1"></i> Repaired: Update Serial</button>
+                                        <button class="btn btn-success"><i class="fas fa-check me-1"></i> Mark as Repaired</button>
                                     </div>
                                 </form>
                                 @endif
@@ -296,7 +294,7 @@
                                 <div class="collapse {{ $scrapErrors ? 'show' : '' }} mt-3" id="scrap_replace_form">
                                     <div class="border border-primary-subtle rounded p-3">
                                         <p class="fs-12 text-muted mb-2">
-                                            The damaged unit ({{ $openClaim->old_serial_number }}) is moved to <strong>Scrap Items</strong> and the customer gets a
+                                            The damaged unit ({{ $openClaim->old_serial_number }}) is sent for <strong>scrap approval</strong> and the customer gets a
                                             replacement. The warranty moves to the replacement and stays valid until {{ $warranty->end_date->format('d M Y') }}.
                                         </p>
                                         <form method="post" action="{{ route('warranty-master.claims.scrap-replace', $openClaim->id) }}" class="row g-2">
@@ -343,7 +341,7 @@
                                             </div>
                                             <div class="col-12">
                                                 <button class="btn btn-primary"
-                                                    onclick="return confirm('Move unit {{ $openClaim->old_serial_number }} to Scrap Items and replace it? This cannot be undone.')">
+                                                    onclick="return confirm('Send unit {{ $openClaim->old_serial_number }} for scrap and replace it? This cannot be undone.')">
                                                     <i class="fas fa-recycle me-1"></i> Scrap &amp; Replace Unit
                                                 </button>
                                             </div>
@@ -523,18 +521,6 @@
 
 @section('scripts')
     <script>
-        (function () {
-            const wrap = document.getElementById('new_serial_wrap');
-            if (!wrap) return;
-            const toggle = () => {
-                const manual = document.getElementById('mode_manual').checked;
-                wrap.classList.toggle('d-none', !manual);
-                wrap.querySelector('input').required = manual;
-            };
-            document.querySelectorAll('input[name="serial_mode"]').forEach(r => r.addEventListener('change', toggle));
-            toggle();
-        })();
-
         // Scrap & Replace: show the field for the chosen replacement source (only that one is sent)
         (function () {
             const stockWrap = document.getElementById('rep_stock_wrap');

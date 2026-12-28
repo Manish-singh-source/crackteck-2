@@ -92,6 +92,12 @@ class ReturnOrder extends Model
                 $returnOrder->return_order_number = self::generateReturnOrderNumber();
             }
         });
+        // The goods reached the warehouse: they go to quarantine until they are inspected.
+        static::updated(function ($returnOrder) {
+            if ($returnOrder->wasChanged('status') && $returnOrder->status === self::STATUS_RECEIVED) {
+                app(\App\Services\Warehouse\StockReturns::class)->fromReturnOrder($returnOrder);
+            }
+        });
     }
 
     public static function generateReturnOrderNumber()

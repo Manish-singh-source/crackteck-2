@@ -35,7 +35,13 @@ class StoreVendorRequest extends FormRequest
             'pincode' => 'required|digits:6',
             'pan_no' => 'nullable|unique:vendors,pan_no',
             'gst_no' => 'nullable|unique:vendors,gst_no',
+            'remarks' => 'nullable|string|max:1000',
             'status' => 'required|in:inactive,active',
         ];
+    }
+
+    public function messages(): array
+    {
+        return ['gst_no.unique' => 'A vendor with this GST number already exists.', 'pan_no.unique' => 'A vendor with this PAN already exists.', 'email.unique' => 'A vendor with this email already exists.'];
     }
 }

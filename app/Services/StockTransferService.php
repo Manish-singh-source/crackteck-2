@@ -12,6 +12,7 @@ use App\Models\WarehouseStock;
 use App\Services\Warehouse\DamagedStockService;
 use App\Services\Warehouse\DocNumber;
 use App\Services\Warehouse\EngineerStockService;
+use App\Services\Warehouse\Racks;
 use App\Services\Warehouse\Serials;
 use App\Services\Warehouse\StockFigures;
 use Illuminate\Support\Collection;
@@ -21,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Stock transfer between warehouses, branches and engineers.
  *
- * requested → approved (by someone other than the requester; the stock is now reserved) → dispatched (stock
+ * requested (the units are reserved) → approved (by someone other than the requester) → dispatched (stock
  * leaves the source, serials checked) → received in one or more parts. Units that arrive damaged go to damaged
  * stock; units that never arrive are written off as missing when the transfer is closed.
  *
@@ -35,9 +36,9 @@ class StockTransferService
     /**
      * @param  string  $from  "w:ID" (warehouse) or "e:ID" (engineer)
      * @param  string  $to  same
-     * @param  array<int, array{product_id:int, quantity:int}>  $lines
+     * @param  array<int, array{product_id:int, quantity:int, serials?:string, warehouse_rack_id?:int}>  $lines  serial numbers are needed when serialized stock leaves a warehouse
      */
-    public function request(string $from, string $to, array $lines, ?string $notes, int $staffId, ?string $date = null): StockTransfer
+    public function request(string $from, string $to, array $lines, ?string $notes, int $staffId, ?string $date = null, ?string $reason = null): StockTransfer
     {
         if ($from === $to) {
             throw ValidationException::withMessages(['to' => 'Choose a different destination.']);
@@ -46,23 +47,35 @@ class StockTransferService
         [$toWh, $toEng] = $this->place($to, 'to');
 
         $lines = collect($lines)->filter(fn ($l) => ! empty($l['product_id']) && (int) ($l['quantity'] ?? 0) > 0)
-            ->groupBy('product_id')->map(fn ($g, $pid) => ['product_id' => (int) $pid, 'quantity' => (int) $g->sum('quantity')])->values();
+            ->groupBy('product_id')->map(fn ($g, $pid) => ['product_id' => (int) $pid, 'quantity' => (int) $g->sum('quantity'), 'warehouse_rack_id' => $g->first()['warehouse_rack_id'] ?? null, 'codes' => Serials::parse($g->map(fn ($l) => $l['serials'] ?? '')->implode("\n"))])->values();
         if ($lines->isEmpty()) {
             throw ValidationException::withMessages(['lines' => 'Add at least one product with a quantity.']);
         }
 
-        $transfer = DB::transaction(function () use ($fromWh, $fromEng, $toWh, $toEng, $lines, $notes, $staffId, $date) {
+        $transfer = DB::transaction(function () use ($fromWh, $fromEng, $toWh, $toEng, $lines, $notes, $staffId, $date, $reason) {
             $transfer = StockTransfer::create([
                 'transfer_number' => DocNumber::next('stock_transfers', 'transfer_number', 'STR'),
                 'from_warehouse_id' => $fromWh?->id, 'to_warehouse_id' => $toWh?->id, 'from_engineer_id' => $fromEng?->id, 'to_engineer_id' => $toEng?->id,
                 // Different branches (or a warehouse without a branch) make it a branch transfer.
                 'transfer_type' => $fromEng || $toEng ? 'engineer' : ($fromWh->branch_id && $fromWh->branch_id === $toWh->branch_id ? 'warehouse' : 'branch'),
-                'transfer_date' => $date ?: today(), 'status' => 'requested', 'notes' => $notes, 'requested_by' => $staffId,
+                'transfer_date' => $date ?: today(), 'status' => 'requested', 'reason' => $reason, 'notes' => $notes, 'requested_by' => $staffId,
             ]);
             foreach ($lines as $l) {
-                $transfer->items()->create($l);
+                $product = Product::whereKey($l['product_id'])->lockForUpdate()->firstOrFail();
+                if ($toWh && $l['warehouse_rack_id']) {
+                    Racks::check((int) $l['warehouse_rack_id'], $l['quantity'], $toWh->id, $product);
+                }
+                $transfer->items()->create(['product_id' => $l['product_id'], 'quantity' => $l['quantity'], 'warehouse_rack_id' => $toWh ? $l['warehouse_rack_id'] : null]);
             }
             $this->assertAvailable($transfer);
+            if ($fromWh) {
+                // The exact units are chosen now, so nobody else can sell or issue them while the transfer waits.
+                foreach ($transfer->items()->with('product')->get() as $item) {
+                    $units = Serials::pickInStock($item->product, $lines->firstWhere('product_id', $item->product_id)['codes'], (int) $item->quantity, $fromWh->id);
+                    Serials::reserve($units);
+                    $item->update(['serial_ids' => $units->pluck('id')->all() ?: null]);
+                }
+            }
 
             return $transfer;
         });
@@ -87,13 +100,29 @@ class StockTransferService
 
     public function reject(StockTransfer $transfer, int $staffId, string $note): void
     {
-        DB::transaction(fn () => $this->lock($transfer, ['requested'])->update(['status' => 'rejected', 'approved_by' => $staffId, 'approved_at' => now(), 'decision_note' => $note]));
+        DB::transaction(function () use ($transfer, $staffId, $note) {
+            $transfer = $this->lock($transfer, ['requested']);
+            $this->releaseUnits($transfer);
+            $transfer->update(['status' => 'rejected', 'approved_by' => $staffId, 'approved_at' => now(), 'decision_note' => $note]);
+        });
         $this->notify($transfer, 'Stock transfer rejected', "{$transfer->transfer_number} rejected: {$note}");
     }
 
     public function cancel(StockTransfer $transfer, string $note): void
     {
-        DB::transaction(fn () => $this->lock($transfer, ['requested', 'approved'])->update(['status' => 'cancelled', 'decision_note' => $note]));
+        DB::transaction(function () use ($transfer, $note) {
+            $transfer = $this->lock($transfer, ['requested', 'approved']);
+            $this->releaseUnits($transfer);
+            $transfer->update(['status' => 'cancelled', 'decision_note' => $note]);
+        });
+    }
+
+    private function releaseUnits(StockTransfer $transfer): void
+    {
+        $transfer->items()->get()->each(function (StockTransferItem $item) {
+            Serials::release($item->serial_ids ?? []);
+            $item->update(['serial_ids' => null]);
+        });
     }
 
     /**
@@ -118,7 +147,8 @@ class StockTransferService
                     if ($have < $qty) {
                         throw ValidationException::withMessages(['transfer' => "{$product->product_name}: only {$have} available in {$transfer->fromName()}, {$qty} to send."]);
                     }
-                    $serials = Serials::pickInStock($product, $codes, $qty, $transfer->from_warehouse_id);
+                    // Transfers requested before units were chosen up front pick them here.
+                    $serials = $item->serial_ids ? Serials::matchAll($product, $item->serial_ids, $codes, 'on this transfer') : Serials::pickInStock($product, $codes, $qty, $transfer->from_warehouse_id);
                     $note = "Sent to {$transfer->toName()} ({$transfer->transfer_number})";
                     $transfer->to_engineer_id
                         ? BranchStockService::change($product->id, $transfer->from_warehouse_id, -$qty, 'transfer_out', $transfer, $note)
@@ -164,7 +194,14 @@ class StockTransferService
                 }
                 $any = true;
                 [$goodSerials, $badSerials, $lost] = $this->splitSerials($item, $product, $good, $damaged, $line, $close);
-                $this->arrive($transfer, $product, $good, $goodSerials);
+                $rack = (int) ($line['warehouse_rack_id'] ?? 0) ?: null;
+                if ($transfer->to_warehouse_id) {
+                    Racks::check($rack, $good, $transfer->to_warehouse_id, $product);
+                }
+                $this->arrive($transfer, $product, $good, $goodSerials, $rack);
+                if ($rack) {
+                    $item->warehouse_rack_id = $rack;
+                }
 
                 if ($damaged) {
                     $this->writeOff($transfer, $product, $damaged, 'transfer_damage');
@@ -204,8 +241,7 @@ class StockTransferService
         $scope = fn ($q) => $q->whereIn('id', $waiting->pluck('id')->all());
         $bad = Serials::pick($product, Serials::parse($line['damaged_serials'] ?? null), $damaged, $scope, 'in transit on this transfer');
         $rest = $waiting->whereNotIn('id', $bad->pluck('id')->all())->values();
-        // Everything left arrived in good condition: no need to scan it again.
-        $ok = $rest->count() === $good ? $rest : Serials::pick($product, Serials::parse($line['serials'] ?? null), $good, $scope, 'in transit on this transfer');
+        $ok = Serials::pick($product, Serials::parse($line['serials'] ?? null), $good, $scope, 'in transit on this transfer');
         if ($ok->pluck('id')->intersect($bad->pluck('id'))->isNotEmpty()) {
             Serials::fail("{$product->product_name}: a serial number is entered as both good and damaged.");
         }
@@ -213,7 +249,7 @@ class StockTransferService
         return [$ok, $bad, $close ? $rest->whereNotIn('id', $ok->pluck('id'))->values() : collect()];
     }
 
-    private function arrive(StockTransfer $t, Product $product, int $qty, Collection $serials): void
+    private function arrive(StockTransfer $t, Product $product, int $qty, Collection $serials, ?int $rackId): void
     {
         if (! $qty) {
             return;
@@ -227,7 +263,10 @@ class StockTransferService
         $t->from_engineer_id
             ? BranchStockService::change($product->id, $t->to_warehouse_id, $qty, 'transfer_in', $t, $note)
             : $this->rawAdjust($product->id, $t->to_warehouse_id, $qty, 'transfer_in', $t, $note);
-        $serials->each(fn (ProductSerial $s) => $s->update(['status' => 'active', 'warehouse_id' => $t->to_warehouse_id]));
+        $serials->each(fn (ProductSerial $s) => $s->update(['status' => 'active', 'warehouse_id' => $t->to_warehouse_id, 'warehouse_rack_id' => $rackId]));
+        if ($rackId && ! $product->isSerialized()) {
+            Racks::store($product->id, $t->to_warehouse_id, $rackId);
+        }
     }
 
     /** Units sent between warehouses still count in the company total until they are lost or damaged. */

@@ -2,73 +2,69 @@
 
 **Date:** 26 Dec 2026
 **Compared with:** Warehouse Module.pdf, all 44 pages
-**Code checked:** branch `accounts-module`, commit `e3f1d1a`
-**How:** by reading the code and the local database structure. No new tests were run for this check.
+**Code:** branch `accounts-module`
+**Tested on:** the local site only
 
 ## Result
 
-**Not all changes are done.** The basic module (pages 1 to 21) is mostly built. The detailed workflow (pages 22 to 44) is only partly built, because those pages were not in the md file used for the first round.
+**The office panel and the server side of all 44 pages are built.** What remains are the screens in the two mobile apps, which are a separate project. A few points work slightly differently from the PDF; they are listed below.
+
+Test results and go-live steps are in WAREHOUSE_MODULE_REPORT.md.
 
 ## Pages 22 to 44, section by section
 
-| PDF section | Status | What is missing |
+| PDF section | Status | Added in this round |
 |---|---|---|
-| 2. Product List | Mostly done | "Manufacturer Serial Required" (Yes / No). Warranty is typed as text, not type + duration |
-| 3. Purchase Orders | Mostly done | Payment terms, discount, automatic vendor GST number and address |
-| 4. Vendor Invoices | Partly done | Choosing the PO on the warehouse form, saving a draft, receiving warehouse. Payment is handled in Accounts |
-| 5. GRN | Mostly done | Delivery challan number, short quantity, "Validate Serials" and "Print Barcode Labels" buttons, one box per unit. Numbers look like `PRO-SKU-A1B2`, not `SRB-000001` |
-| 6. Stock Management | Partly done | In-transit and scrap boxes, rack column, rack-wise stock, filters for rack, brand and product type |
-| 7. Racks and bins | Partly done | A serial number is not linked to its rack. Racks have no status |
-| 8. Stock Transfers | Mostly done | Destination rack, scanning every unit on receipt, blocking the stock from the moment of the request (now from approval) |
-| 9. Spare Parts Request | Mostly done | The request form in the Engineer App was not checked |
-| 10. Engineer Stock | Partly done | **OTP when stock is handed to the engineer** |
-| 11. Sales Invoice serials | **Not done as described** | Serial numbers are optional and are marked sold at once. They must be required and reserved first |
-| 12. Delivery scan | Partly done | Customer OTP and proof exist. **The scan check at dispatch and at the customer is missing** |
-| 13. Installation scan | **Not done** | Scan and match with the invoice serial, "Installed" status |
-| 14. Serial register | Partly done | Search by GRN or invoice, rack, QR code, statuses Reserved, Installed and Returned |
-| 15. Track Product | **Not done** | Still the old page. The serial page has a history, but without sales invoice, delivery, installation and repair |
-| 16. Returns and inspection | **Not done for customer returns** | Return form, quarantine and inspection. Engineer returns are already checked before going back to stock |
-| 17. Scrap | Partly done | Approval works, but **scrapped units can still be put back into stock**. Scrap from a warranty claim needs no approval |
-| 18. Warranty Master | Partly done | **A repair gives the unit a new serial number**; the PDF says it must stay the same |
-| 19. Reports | Partly done | See below |
-| 20. Low Stock | Partly done | Reserved, reorder and suggested quantity, minimum per warehouse, "Create Purchase Order" button |
-| 21. Dashboard | Partly done | Boxes for inventory value, reserved, in transit, scrap, out of stock and warehouses. The charts are on the Analytics page, not on the Dashboard |
+| 2. Product List | Done | "Manufacturer Serial Required" (Yes / No), warranty type and duration, reorder quantity |
+| 3. Purchase Orders | Done | Payment terms, discount, vendor GST number and address filled in automatically |
+| 4. Vendor Invoices | Done | Choosing the PO, saving a draft, receiving warehouse, amount paid |
+| 5. GRN | Done | Challan number, short quantity, Validate Serials, Print Barcode Labels, numbers in the form `SRB-000001` |
+| 6. Stock Management | Done | In-transit and scrap boxes, rack-wise stock, more filters |
+| 7. Racks and bins | Done | Every serial number is linked to its rack; racks have a status |
+| 8. Stock Transfers | Done | Destination rack, scan of every unit on receipt, units blocked from the moment of the request |
+| 9. Spare Parts Request | Done | Approve, prepare and hand over. The Engineer App can send a required date |
+| 10. Engineer Stock | Done, app screen needed | OTP when stock is handed to the engineer |
+| 11. Sales Invoice serials | Done | Exact serials are required and reserved |
+| 12. Delivery scan | Done, app screen needed | Scan at dispatch and at the customer, then customer OTP |
+| 13. Installation scan | Done, app screen needed | Scan must match the invoice; status "Installed" |
+| 14. Serial register | Done | Search by GRN, invoice and rack; QR code; Reserved, Installed and Returned |
+| 15. Track Product | Done | The complete history of one unit on one page |
+| 16. Returns and inspection | Done | Return form, quarantine, inspection |
+| 17. Scrap | Done | Always needs approval. A scrapped unit can never go back into stock |
+| 18. Warranty Master | Done | A repair keeps the serial number |
+| 19. Reports | Done | 21 reports with filters, Excel, PDF and Print |
+| 20. Low Stock | Done | Minimum per warehouse, reorder and suggested quantity, "Create Purchase Order" |
+| 21. Dashboard | Done | 12 boxes and the pending actions. The charts open with the "Charts" button |
 
-**Vendors (page 9):** done, except the Remarks field.
-
-**Reports (pages 9, 10, 14, 21, 40 and 41):**
-- Under Warehouse Reports: stock, purchase, ageing and valuation.
-- As separate pages: branch-wise and low stock reports, and lists for stock history, GRN, transfers, serial numbers, engineer stock, damaged stock, scrap and warranty.
-- Missing: rack-wise, spare parts usage, sales serial, delivery, installation and return reports.
-- Missing: PDF export and Print, and the full set of filters on every report.
+Vendors (page 9): the Remarks field is added.
 
 ## Mandatory rules (pages 43 and 44)
 
 | Rule | Status |
 |---|---|
-| 1. One SRB serial per unit | Done for new goods; the number format is different |
-| 2. SRB serial linked to the manufacturer serial | Partly: both are saved, but the manufacturer serial can be left out. None of the 192 existing units has one |
+| 1. One SRB serial per unit | Done for new units |
+| 2. SRB serial linked to the manufacturer serial | Done for new units, when the product is set to require it |
 | 3. Serials never reused | Done |
-| 4. No sale, issue or transfer without the exact serial | Issue and transfer done; **sales invoices not** |
-| 5. A reserved serial cannot be used elsewhere | **Not done**: serials cannot be reserved |
-| 6. Wrong scans rejected | Issue and transfer done; **delivery and installation not** |
+| 4. No sale, issue or transfer without the exact serial | Done in the office panel. Website orders: see below |
+| 5. A reserved serial cannot be used elsewhere | Done. The website cannot sell reserved units either |
+| 6. Wrong scans rejected | Done |
 | 7. Stock changes only through transactions | Done |
-| 8. OTP for engineer handover | **Not done** |
-| 9. Returns go to quarantine | Engineer returns done; **customer returns not** |
-| 10. Scrapped serials blocked for good | **Not done** |
-| 11. Every movement recorded | Done: date, time, user, warehouse and reference |
+| 8. OTP for engineer handover | Done |
+| 9. Returns go to quarantine | Done |
+| 10. Scrapped serials blocked for good | Done |
+| 11. Every movement recorded | Done |
 | 12. Quantity-based stock for non-serialized products | Done |
 
-## The PDF contradicts itself on one point
+## Different from the PDF, or a choice was made
 
-- Pages 14 and 21: the sales invoice deducts stock when it is **confirmed** (this is how it works now).
-- Pages 33 and 34: the invoice only **reserves** the serials; stock is deducted at dispatch / delivery.
-
-Pages 22 to 44 call themselves "the exact workflow specification", so reserving on the invoice and deducting at dispatch is the suggested choice.
-
-## Needs the mobile apps
-
-The server side can be built here. The app developer must add the screens:
-
-- Delivery App: scan at dispatch and at the customer
-- Engineer App: OTP for receiving stock, and the installation scan
+| Point | How it works |
+|---|---|
+| When a sale reduces stock | The PDF gives two answers. Pages 33 and 34 are followed: the invoice reserves, dispatch deducts |
+| Website orders | Stock still goes down when the order is placed. The app can send the serials at delivery and they are then checked, but this is optional |
+| Old serial numbers | The 192 existing units keep their old numbers and have no manufacturer serial. Only new units get `SRB-` numbers |
+| Deliveries | One delivery covers all goods of an invoice. Part deliveries are not possible |
+| Cash on delivery | The full balance is collected |
+| Customer has no OTP | The office can confirm the delivery with a separate permission and a written reason |
+| Goods not delivered | They return to the warehouse and stay reserved for the invoice until it is cancelled or sent again |
+| Spare parts for a customer | Issue still waits for the customer's approval and payment in CRM, as before |
+| Very long lists | PDF shows up to 1,500 rows and Print up to 5,000. Use Excel for more |

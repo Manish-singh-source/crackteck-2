@@ -25,6 +25,9 @@ trait Listing
         if (isset($o['export']) && $request->input('export') === 'excel') {
             return $this->excel($o['export'], $o['columns'], $o['rows'] instanceof Collection ? $o['rows'] : $o['rows']->lazy(500));
         }
+        if (isset($o['export']) && in_array($request->input('export'), ['pdf', 'print'], true)) {
+            return $this->paper($request, $o);
+        }
         if ($o['rows'] instanceof Collection) {
             $page = LengthAwarePaginator::resolveCurrentPage();
             $o['rows'] = new LengthAwarePaginator($o['rows']->forPage($page, 25), $o['rows']->count(), 25, $page, ['path' => $request->url()]);
@@ -35,6 +38,21 @@ trait Listing
         $o['buttons'] = array_filter($o['buttons'] ?? [], fn ($b) => PanelPermission::allowsRoute($b[2]));
 
         return view('warehouse.module.list', $o + ['subtitle' => null, 'cards' => [], 'tabs' => [], 'filters' => [], 'actions' => null, 'export' => null]);
+    }
+
+    /** The filtered records as PDF or as a page to print. */
+    private function paper(Request $request, array $o)
+    {
+        $pdf = $request->input('export') === 'pdf';
+        $limit = $pdf ? 1500 : 5000;
+        if ($o['rows']->count() > $limit) {
+            return redirect($request->fullUrlWithQuery(['export' => null]))->with('error', "More than {$limit} rows. Narrow the filters, or use Excel for the full list.");
+        }
+        $used = collect($o['filters'] ?? [])->filter(fn ($f, $k) => is_string($request->input($k)) && $request->input($k) !== '')
+            ->map(fn ($f, $k) => $f[0].': '.($f[1] === 'select' ? (collect($f[2])->all()[$request->input($k)] ?? $request->input($k)) : $request->input($k)))->implode(' · ');
+        $data = ['title' => $o['title'], 'used' => $used, 'columns' => $o['columns'], 'rows' => $o['rows'] instanceof Collection ? $o['rows'] : $o['rows']->get(), 'pdf' => $pdf];
+
+        return $pdf ? \Barryvdh\DomPDF\Facade\Pdf::loadView('warehouse.module.paper', $data)->setPaper('a4', 'landscape')->download($o['export'].'-'.now()->format('Y-m-d').'.pdf') : view('warehouse.module.paper', $data);
     }
 
     protected function excel(string $name, array $columns, iterable $rows)
@@ -96,7 +114,7 @@ trait Listing
     }
 
     /** Escaped search text for LIKE. */
-    protected static function like(Request $request, string $key = 'q'): ?string
+    public static function like(Request $request, string $key = 'q'): ?string
     {
         $v = trim(is_string($request->input($key)) ? $request->input($key) : '');
 
@@ -112,6 +130,16 @@ trait Listing
     protected static function products(): array
     {
         return \App\Models\Product::whereNull('deleted_at')->orderBy('product_name')->get(['id', 'product_name', 'sku'])->mapWithKeys(fn ($p) => [$p->id => "{$p->product_name} ({$p->sku})"])->all();
+    }
+
+    protected static function categories(): array
+    {
+        return \App\Models\ParentCategory::orderBy('name')->pluck('name', 'id')->all();
+    }
+
+    protected static function brands(): array
+    {
+        return \App\Models\Brand::orderBy('name')->pluck('name', 'id')->all();
     }
 
     protected static function vendors(): array

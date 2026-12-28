@@ -313,6 +313,8 @@ class DeliveryOrderController extends Controller
             'photos.*' => 'image|mimes:jpeg,png,jpg|max:8192',
             'signature' => 'nullable',
             'received_by_name' => 'nullable|string|max:120',
+            'serials' => 'nullable|array|max:200',
+            'serials.*' => 'string|max:100',
         ]);
         if ($v->fails()) {
             return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $v->errors()], 422);
@@ -324,6 +326,17 @@ class DeliveryOrderController extends Controller
         }
         if ($order->status !== 'product_taken') {
             return response()->json(['success' => false, 'message' => 'This order is not out for delivery (status: '.$order->status.').'], 400);
+        }
+        // When the app sends the scanned units, they must be exactly the units picked for this order.
+        if ($request->filled('serials')) {
+            $picked = $order->orderItems->flatMap(fn ($i) => $i->serialIds())->unique();
+            $scanned = collect($request->input('serials'))->mapWithKeys(fn ($code) => [$code => \App\Models\ProductSerial::code(trim($code))->value('id')]);
+            if ($wrong = $scanned->filter(fn ($id) => ! $id || ! $picked->contains($id))->keys()->all()) {
+                return response()->json(['success' => false, 'message' => 'Wrong unit: '.implode(', ', $wrong).' does not belong to this order.'], 422);
+            }
+            if ($left = $picked->diff($scanned)->count()) {
+                return response()->json(['success' => false, 'message' => "Scan every unit first: {$left} not scanned yet."], 422);
+            }
         }
 
         $key = "order-otp-attempts:{$order->id}";

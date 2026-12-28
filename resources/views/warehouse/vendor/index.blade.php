@@ -65,6 +65,7 @@
                                                                 <th>Mobile</th>
                                                                 <th>Email</th>
                                                                 <th>GST No</th>
+                                                                <th>Address</th>
                                                                 {{-- <th>No of PO</th> --}}
                                                                 <th>Status</th>
                                                                 <th>Action</th>
@@ -80,6 +81,7 @@
                                                                     <td>{{ $vendor->phone ?? 'N/A' }}</td>
                                                                     <td>{{ $vendor->email ?? 'N/A' }}</td>
                                                                     <td>{{ $vendor->gst_no ?? 'N/A' }}</td>
+                                                                    <td>{{ collect([$vendor->address1, $vendor->address2, $vendor->city, $vendor->state, $vendor->pincode])->filter()->implode(', ') ?: 'N/A' }}</td>
                                                                     {{-- <td>{{ $vendor->no_of_po ? $vendor->no_of_po : 'N/A' }}</td> --}}
                                                                     <td>
                                                                         <span

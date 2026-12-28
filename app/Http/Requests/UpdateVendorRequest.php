@@ -48,7 +48,13 @@ class UpdateVendorRequest extends FormRequest
                 'nullable',
                 Rule::unique('vendors', 'gst_no')->ignore($vendorId),
             ],
+            'remarks' => 'nullable|string|max:1000',
             'status' => 'required|in:inactive,active',
         ];
+    }
+
+    public function messages(): array
+    {
+        return ['gst_no.unique' => 'A vendor with this GST number already exists.', 'pan_no.unique' => 'A vendor with this PAN already exists.', 'email.unique' => 'A vendor with this email already exists.'];
     }
 }

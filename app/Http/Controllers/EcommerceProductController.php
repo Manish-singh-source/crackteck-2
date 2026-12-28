@@ -574,7 +574,7 @@ class EcommerceProductController extends Controller
             $serialsToCreate = $stockQuantity - $existingSerials;
 
             for ($i = 0; $i < $serialsToCreate; $i++) {
-                $autoSerial = ProductSerial::generateAutoSerial($product->id);
+                $autoSerial = ProductSerial::generateAutoSerial();
 
                 ProductSerial::create([
                     'product_id' => $product->id,

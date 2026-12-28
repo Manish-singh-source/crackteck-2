@@ -23,11 +23,17 @@ class InvoiceItem extends Model
         'discount_amount',
         'tax_amount',
         'serial_ids',
+        'warehouse_id',
     ];
 
     public function invoice()
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    public function warehouse()
+    {
+        return $this->belongsTo(Warehouse::class);
     }
 
     public function product()

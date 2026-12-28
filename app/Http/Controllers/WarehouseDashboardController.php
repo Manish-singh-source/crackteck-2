@@ -129,6 +129,7 @@ class WarehouseDashboardController extends Controller
         $revenueByCategory = $orderItems->groupBy(fn ($item) => optional($products->firstWhere('id', $item->product_id)?->parentCategorie)->name ?? 'Uncategorised')->map(fn ($group) => round((float) $group->sum('line_total'), 2))->sortDesc()->take(6);
         $revenueByBrand = $orderItems->groupBy(fn ($item) => optional($products->firstWhere('id', $item->product_id)?->brand)->name ?? 'Unknown')->map(fn ($group) => round((float) $group->sum('line_total'), 2))->sortDesc()->take(6);
 
+        $units = DB::table('warehouse_stocks')->whereIn('product_id', $products->pluck('id'))->groupBy('warehouse_id')->selectRaw('warehouse_id, SUM(quantity) q')->pluck('q', 'warehouse_id');
         $warehousePerformance = Warehouse::query()
             ->whereNull('warehouses.deleted_at')
             ->when($filters['warehouse_id'], fn ($query) => $query->where('warehouses.id', $filters['warehouse_id']))
@@ -139,11 +140,11 @@ class WarehouseDashboardController extends Controller
             ->withSum(['products as stock_units' => function (Builder $query) use ($filters) { $this->applyProductFilters($query, $filters); }], 'stock_quantity')
             ->with(['racks:id,warehouse_id,quantity,filled_quantity'])
             ->get(['warehouses.id', 'warehouses.name', 'warehouses.city', 'warehouses.state', 'warehouses.max_store_capacity', 'warehouses.verification_status'])
-            ->map(function (Warehouse $warehouse) {
+            ->map(function (Warehouse $warehouse) use ($units) {
                 $rackCapacity = (int) $warehouse->racks->sum('quantity');
                 $rackFilled = (int) $warehouse->racks->sum('filled_quantity');
                 $capBase = $rackCapacity > 0 ? $rackCapacity : (int) ($warehouse->max_store_capacity ?: 0);
-                $stockUnits = (int) ($warehouse->stock_units ?: 0);
+                $stockUnits = (int) ($units[$warehouse->id] ?? 0);
                 return [
                     'name' => $warehouse->name,
                     'location' => trim($warehouse->city . ', ' . $warehouse->state, ', '),

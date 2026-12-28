@@ -66,7 +66,7 @@ class InvoiceController extends AccountsController
         ])] : [];
         $cancel = in_array($type, ['manual', 'invoice'], true) && in_array($r['state'], ['open', 'draft'], true) && $r['paid'] <= 0 && $can('accounts.invoices.cancel');
         if ($cancel) {
-            $modals[] = ['id' => 'cancel', 'title' => 'Cancel Invoice', 'action' => route('accounts.invoices.cancel', [$type, $id]), 'submit' => 'Cancel Invoice', 'danger' => true, 'text' => 'A cancelled invoice cannot be opened again. Stock of its products is put back.', 'fields' => ['reason' => ['label' => 'Reason', 'type' => 'textarea', 'required' => true]]];
+            $modals[] = ['id' => 'cancel', 'title' => 'Cancel Invoice', 'action' => route('accounts.invoices.cancel', [$type, $id]), 'submit' => 'Cancel Invoice', 'danger' => true, 'text' => 'A cancelled invoice cannot be opened again. The units reserved for it are free again.', 'fields' => ['reason' => ['label' => 'Reason', 'type' => 'textarea', 'required' => true]]];
         }
         $refunds = $payments->where('origin', 'account_adjustments');
         $refundable = round($payments->sum('net') - $refunds->whereIn('status', ['refund_pending', 'refund_approved'])->sum('amount'), 2);
@@ -79,6 +79,13 @@ class InvoiceController extends AccountsController
         $waiting = $refunds->whereIn('status', ['refund_pending', 'refund_approved'])->sortBy('id')->first();
         $modals = array_merge($modals, $waiting ? $this->refundModals($waiting) : [], $this->branchModal($type, $id, $r['branch_id']));
         $more = $type === 'manual' && ! in_array($r['state'], ['draft', 'cancelled'], true) && $can('sales.show') ? [['Return / Email Invoice', route('sales.show', $id)]] : [];
+        $invoice = $type === 'manual' ? Invoice::with('deliveries')->find($id) : null;
+        $delivery = $invoice?->deliveries->sortByDesc('id')->first();
+        if ($invoice?->fulfilment === 'reserved' && ! $invoice->deliveries->whereIn('status', ['assigned', 'dispatched'])->count() && $can('stock-deliveries.create')) {
+            $more[] = ['Assign Delivery', route('stock-deliveries.create', ['invoice' => $id])];
+        } elseif ($delivery && $can('stock-deliveries.show')) {
+            $more[] = ['Delivery '.$delivery->delivery_number, route('stock-deliveries.show', $delivery->id)];
+        }
 
         return view('crm.accounts.module.show', [
             'heading' => 'Invoice '.$r['number'], 'back' => $this->back('invoices'), 'status' => $this->invoiceBadges($r),
@@ -89,7 +96,7 @@ class InvoiceController extends AccountsController
             ])),
             'modals' => $modals,
             'sections' => [
-                'Invoice Details' => ['Invoice Number' => $r['number'], 'Invoice Date' => $r['date']->format('d M Y'), 'Due Date' => $r['due_date']->format('d M Y'), 'Type' => $r['kind'].' ('.$r['type_label'].')', 'Source' => $r['source_label'], 'Order / Service ID' => self::link(self::safeUrl($r['ref_url'], $type), $r['ref']), 'Branch' => $r['branch'], 'Salesperson / Engineer' => $r['employee'] ?: '—', 'Returned / Refunded' => $r['returned'] > 0 ? self::money($r['returned']) : null],
+                'Invoice Details' => ['Invoice Number' => $r['number'], 'Invoice Date' => $r['date']->format('d M Y'), 'Due Date' => $r['due_date']->format('d M Y'), 'Type' => $r['kind'].' ('.$r['type_label'].')', 'Source' => $r['source_label'], 'Order / Service ID' => self::link(self::safeUrl($r['ref_url'], $type), $r['ref']), 'Branch' => $r['branch'], 'Salesperson / Engineer' => $r['employee'] ?: '—', 'Goods' => $invoice?->fulfilment ? Invoice::FULFILMENT[$invoice->fulfilment][0].($delivery?->delivered_at ? ', '.$delivery->delivered_at->format('d M Y, h:i A') : '') : null, 'Returned / Refunded' => $r['returned'] > 0 ? self::money($r['returned']) : null],
                 'Customer Details' => ['Customer' => $r['customer'], 'Phone' => $r['phone'], 'Billing Address' => $data['billing_address'] ?? null, 'GSTIN' => $data['gstin'] ?? null, 'Notes' => $r['notes'], 'Terms' => $data['terms'] ?? null, 'Cancel Reason' => $data['cancel_reason'] ?? null],
                 'Record Details' => $this->recordFacts(AccountsEntry::SALE_TABLES[$type], $id, ['Record' => $r['type_label'].' #'.$id, 'Customer ID' => $r['customer_id'], 'Employee ID' => $r['employee_code']]),
             ],
@@ -131,7 +138,7 @@ class InvoiceController extends AccountsController
     {
         $ids = array_filter((array) (is_string($ids) ? json_decode($ids, true) : $ids), 'is_numeric');
 
-        return $ids ? DB::table('product_serials')->whereIn('id', $ids)->get(['auto_generated_serial', 'manual_serial'])->map(fn ($s) => $s->manual_serial ?: $s->auto_generated_serial)->implode(', ') : '';
+        return $ids ? DB::table('product_serials')->whereIn('id', $ids)->get(['auto_generated_serial', 'manual_serial'])->map(fn ($s) => $s->auto_generated_serial.($s->manual_serial ? " (Mfr. {$s->manual_serial})" : ''))->implode(', ') : '';
     }
 
     private function serviceItems(int $id, callable $row): Collection
@@ -153,9 +160,18 @@ class InvoiceController extends AccountsController
 
         return view('crm.accounts.module.invoice-form', $extra + [
             'customers' => $customers->get(['c.id', 'c.first_name', 'c.last_name', 'c.phone', 'a.address1', 'a.address2', 'a.city', 'a.state', 'a.pincode', 'g.gst_no'])->unique('id'),
-            'products' => DB::table('products')->whereNull('deleted_at')->where('status', 'active')->orderBy('product_name')->get(['id', 'product_name', 'selling_price', 'tax', 'stock_quantity']),
+            'products' => DB::table('products')->whereNull('deleted_at')->where('status', 'active')->orderBy('product_name')->get(['id', 'product_name', 'selling_price', 'tax', 'stock_quantity', 'product_type', 'warehouse_id']), 'warehouses' => DB::table('warehouses')->where('status', 'active')->whereNull('deleted_at')->orderByRaw("default_warehouse = 'yes' DESC")->orderBy('name')->pluck('name', 'id'),
             'branches' => AccountsAccess::isSuper() ? $this->branchOptions() : [], 'defaultBranch' => AccountsAccess::defaultBranchId(), 'kinds' => self::KINDS, 'modes' => self::MODES, 'back' => $this->back('invoices'),
         ]);
+    }
+
+    /** Free units of a product in a warehouse, for the serial number box of the invoice form. */
+    public function units(Request $request)
+    {
+        $d = $request->validate(['product_id' => 'required|integer', 'warehouse_id' => 'required|integer']);
+        $free = max(0, \App\Services\Warehouse\StockFigures::available((int) $d['product_id'], (int) $d['warehouse_id']));
+
+        return response()->json(['available' => $free, 'units' => \App\Services\Warehouse\Serials::free((int) $d['product_id'], (int) $d['warehouse_id'])]);
     }
 
     public function create()
@@ -213,7 +229,7 @@ class InvoiceController extends AccountsController
     {
         return [
             'items' => 'required|array|min:1|max:100', 'items.*.product_id' => 'nullable|integer|exists:products,id', 'items.*.description' => 'required|string|max:255', 'items.*.quantity' => "required|{$quantity}|min:".($quantity === 'integer' ? 1 : 0.01).'|max:999999',
-            'items.*.unit' => 'nullable|string|max:20', 'items.*.serials' => 'nullable|string|max:2000', 'items.*.unit_price' => 'required|numeric|min:0|max:99999999', 'items.*.discount' => 'nullable|numeric|min:0', 'items.*.tax_rate' => 'nullable|numeric|min:0|max:100',
+            'items.*.unit' => 'nullable|string|max:20', 'items.*.serials' => 'nullable|string|max:20000', 'items.*.warehouse_id' => 'nullable|integer|exists:warehouses,id', 'items.*.unit_price' => 'required|numeric|min:0|max:99999999', 'items.*.discount' => 'nullable|numeric|min:0', 'items.*.tax_rate' => 'nullable|numeric|min:0|max:100',
         ];
     }
 

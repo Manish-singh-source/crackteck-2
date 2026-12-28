@@ -77,7 +77,7 @@ class DashboardController extends Controller
         ], fn ($p) => $may($p[2]));
 
         return view('warehouse.dashboard', [
-            'cards' => array_map(fn ($c) => ['label' => $c[0], 'value' => empty($c[7]) ? number_format($c[1]) : self::money($c[1]), 'sub' => $c[2], 'icon' => $c[3], 'color' => $c[4], 'url' => $may($c[5]) ? route($c[5], $c[6]) : null], $cards),
+            'cards' => array_map(fn ($c) => ['label' => $c[0], 'value' => empty($c[7]) ? number_format($c[1]) : self::money($c[1]), 'sub' => $c[2], 'icon' => $c[3], 'color' => $c[4], 'url' => route($c[5], $c[6])], array_values(array_filter($cards, fn ($c) => $may($c[5])))),
             'actions' => $actions, 'activity' => $activity, 'pending' => array_map(fn ($p) => ['label' => $p[0], 'count' => $p[1](), 'url' => route($p[2], $p[3])], $pending),
         ]);
     }

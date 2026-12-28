@@ -215,7 +215,13 @@ class PanelPermission
         return false;
     }
 
-    /** First page in a panel the logged-in staff member may open (listing pages, in config order). */
+    /**
+     * First page in a panel the logged-in staff member may open.
+     *
+     * Listing pages remain the preferred landing pages. If a role has no
+     * listing permission, fall back to another permitted, parameterless GET
+     * route so users are not stranded on a forbidden dashboard.
+     */
     public static function firstAllowedRoute(string $panel): ?string
     {
         $user = Auth::guard('staff_web')->user();
@@ -224,27 +230,39 @@ class PanelPermission
 
         // The Accounts dashboard is not a listing page, but it is where Accounts staff should land.
         if ($panel === 'CRM' && self::allows($user, 'Accounts Dashboard View')) {
-            $candidates['accounts.dashboard'] = array_search('Accounts Dashboard', $modules, true);
+            $moduleOrder = array_search('Accounts Dashboard', $modules, true);
+            $candidates['accounts.dashboard'] = [0, $moduleOrder === false ? PHP_INT_MAX : $moduleOrder];
         }
 
         foreach (Route::getRoutes()->getRoutesByName() as $name => $route) {
-            if (! in_array('GET', $route->methods(), true) || ! str_ends_with($name, '.index') || $route->parameterNames()) {
+            if (! in_array('GET', $route->methods(), true) || $route->parameterNames()) {
                 continue;
             }
             $permission = self::forRoute($name, 'GET');
-            if ($permission === null || ! str_ends_with($permission, ' List')) {
+            if ($permission === null || self::isDashboardRoute($name) || ! self::allows($user, $permission)) {
                 continue;
             }
-            $module = substr($permission, 0, -5);
-            if (self::panelOf($module) !== $panel || ! self::allows($user, $permission)) {
+            $module = substr($permission, 0, (int) strrpos($permission, ' '));
+            if (self::panelOf($module) !== $panel) {
                 continue;
             }
-            $candidates[$name] = array_search($module, $modules, true);
+
+            $action = str_ends_with($permission, ' List') ? 0
+                : (str_ends_with($permission, ' View') ? 1
+                    : (str_ends_with($permission, ' Create') ? 2
+                        : (str_ends_with($permission, ' Edit') ? 3 : 4)));
+            $moduleOrder = array_search($module, $modules, true);
+            $candidates[$name] = [$action, $moduleOrder === false ? PHP_INT_MAX : $moduleOrder];
         }
 
-        asort($candidates);
+        uasort($candidates, fn (array $a, array $b) => $a <=> $b);
 
         return array_key_first($candidates);
+    }
+
+    private static function isDashboardRoute(string $routeName): bool
+    {
+        return in_array($routeName, ['crm/index', 'warehouse/index', 'e-commerce/index'], true);
     }
 
     /** Can the logged-in staff member open the named route? (Used by the sidebars.) */

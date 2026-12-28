@@ -106,6 +106,12 @@
                                                                             <i
                                                                                 class="mdi mdi-pencil fs-14 text-warning"></i>
                                                                         </a>
+                                                                        @canroute('vendor_list.update-status')
+                                                                        <form action="{{ route('vendor_list.update-status', $vendor->id) }}" method="POST" class="d-inline">
+                                                                            @csrf @method('PUT')
+                                                                            <button type="submit" class="btn btn-sm btn-light me-1">{{ $vendor->status === 'active' ? 'Deactivate' : 'Activate' }}</button>
+                                                                        </form>
+                                                                        @endcanroute
                                                                         <form
                                                                             action="{{ route('vendor_list.destroy', $vendor->id) }}"
                                                                             method="POST" style="display: inline;"

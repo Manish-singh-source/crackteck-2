@@ -67,34 +67,72 @@
         <div class="row g-4 mt-1" id="summaryCards"></div>
 
         <div class="row g-4 mt-1">
+            @if($show['charts']['purchase_orders_timeline'])
             <div class="col-xl-8"><div class="chart-card card"><div class="card-body"><div class="d-flex justify-content-between align-items-start mb-3"><div><p class="dashboard-section-title mb-1">Warehouse Performance Analytics</p><p class="text-muted mb-0 small">Purchase order velocity and value movement across the selected range.</p></div></div><div id="purchaseOrdersTimeline" class="chart-box"></div></div></div></div>
+            @endif
+            @if($show['charts']['purchase_order_status'])
             <div class="col-xl-4"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">PO Status Mix</p><div id="purchaseOrderStatus" class="chart-box"></div></div></div></div>
+            @endif
+            @if($show['charts']['top_vendors'])
             <div class="col-xl-6"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">Top Vendors by Purchase Volume</p><div id="topVendorsChart" class="chart-box"></div></div></div></div>
+            @endif
+            @if($show['charts']['purchase_order_value'])
             <div class="col-xl-6"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">Purchase Order Value Trend</p><div id="purchaseOrderValue" class="chart-box"></div></div></div></div>
+            @endif
         </div>
 
         <div class="row g-4 mt-1">
+            @if($show['charts']['products_by_category'])
             <div class="col-xl-7"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">Products by Category</p><div id="productsByCategory" class="chart-box"></div></div></div></div>
+            @endif
+            @if($show['charts']['stock_status'])
             <div class="col-xl-5"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">Stock Status Distribution</p><div id="stockStatus" class="chart-box"></div></div></div></div>
+            @endif
+            @if($show['charts']['best_sellers'])
             <div class="col-xl-6"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">Best Selling Products</p><div id="bestSellersChart" class="chart-box"></div></div></div></div>
+            @endif
+            @if($show['charts']['top_product_trend'])
             <div class="col-xl-6"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">Product Performance Trend</p><div id="topProductTrend" class="chart-box"></div></div></div></div>
+            @endif
         </div>
 
         <div class="row g-4 mt-1">
+            @if($show['charts']['serial_status'])
             <div class="col-xl-4"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">Product Serials Status</p><div id="serialStatus" class="chart-box"></div></div></div></div>
+            @endif
+            @if($show['charts']['scrap_trend'])
             <div class="col-xl-4"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">Scrap Trend</p><div id="scrapTrend" class="chart-box"></div></div></div></div>
+            @endif
+            @if($show['charts']['stock_alert_trend'])
             <div class="col-xl-4"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">Low vs Out of Stock Trend</p><div id="stockAlertTrend" class="chart-box"></div></div></div></div>
+            @endif
+            @if($show['charts']['revenue_trend'])
             <div class="col-xl-8"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">Products Revenue Trend</p><div id="revenueTrend" class="chart-box"></div></div></div></div>
+            @endif
+            @if($show['charts']['revenue_contribution'])
             <div class="col-xl-4"><div class="chart-card card"><div class="card-body"><p class="dashboard-section-title">Revenue Contribution by Category</p><div id="revenueContribution" class="chart-box"></div></div></div></div>
+            @endif
         </div>
 
         <div class="row g-4 mt-1 mb-1">
+            @if($show['lists']['warehouse_performance'])
             <div class="col-xl-6"><div class="list-card card"><div class="card-body"><p class="dashboard-section-title">Warehouse Capacity Snapshot</p><div class="list-shell" id="warehousePerformanceList"></div></div></div></div>
+            @endif
+            @if($show['lists']['low_stock_products'])
             <div class="col-xl-3"><div class="list-card card"><div class="card-body"><p class="dashboard-section-title">Low Stock Focus</p><div class="list-shell" id="lowStockList"></div></div></div></div>
+            @endif
+            @if($show['lists']['out_of_stock_products'])
             <div class="col-xl-3"><div class="list-card card"><div class="card-body"><p class="dashboard-section-title">Out of Stock Focus</p><div class="list-shell" id="outStockList"></div></div></div></div>
+            @endif
+            @if($show['lists']['top_revenue_products'])
             <div class="col-xl-4"><div class="list-card card"><div class="card-body"><p class="dashboard-section-title">Top Revenue Products</p><div class="list-shell" id="topRevenueList"></div></div></div></div>
+            @endif
+            @if($show['lists']['scrap_by_brand'])
             <div class="col-xl-4"><div class="list-card card"><div class="card-body"><p class="dashboard-section-title">Scrap by Brand</p><div class="list-shell" id="scrapBrandList"></div></div></div></div>
+            @endif
+            @if($show['lists']['revenue_by_category'])
             <div class="col-xl-4"><div class="list-card card"><div class="card-body"><p class="dashboard-section-title">Revenue by Category</p><div class="list-shell" id="revenueCategoryList"></div></div></div></div>
+            @endif
             {{-- <div class="col-12"><div class="list-card card notes-card"><div class="card-body"><p class="dashboard-section-title">Implementation Notes</p><div class="list-shell" id="assumptionNotes">@foreach ($dashboardAssumptions as $note)<div class="list-item"><div><h6>{{ $note }}</h6></div></div>@endforeach</div></div></div></div> --}}
         </div>
     </div>
@@ -155,11 +193,11 @@ window.warehouseDashboardConfig = {
     const renderOverview = (overview, meta) => {
         const shell = document.getElementById('overviewHighlights');
         shell.innerHTML = [
-            { label: 'Inventory Value (selling price)', value: currency.format(overview.inventory_value || 0) },
-            { label: 'Rack Utilization', value: `${overview.rack_utilization || 0}%` },
-            { label: 'Inventory Turnover', value: `${overview.inventory_turnover || 0}x` },
-            { label: 'Return Rate', value: `${overview.return_rate || 0}%` },
-        ].map((item) => `<div class="col-sm-6"><div class="overview-card"><div class="overview-meta">${item.label}</div><div class="overview-value mt-2">${item.value}</div></div></div>`).join('');
+            { key: 'inventory_value', label: 'Inventory Value (selling price)', value: currency.format(overview.inventory_value || 0) },
+            { key: 'rack_utilization', label: 'Rack Utilization', value: `${overview.rack_utilization || 0}%` },
+            { key: 'inventory_turnover', label: 'Inventory Turnover', value: `${overview.inventory_turnover || 0}x` },
+            { key: 'return_rate', label: 'Return Rate', value: `${overview.return_rate || 0}%` },
+        ].filter((item) => item.key in overview).map((item) => `<div class="col-sm-6"><div class="overview-card"><div class="overview-meta">${item.label}</div><div class="overview-value mt-2">${item.value}</div></div></div>`).join('');
         document.getElementById('dashboardMetaChips').innerHTML = [`<span class="dashboard-chip">${meta.range.date_from} to ${meta.range.date_to}</span>`, `<span class="dashboard-chip">Low stock threshold: ${meta.low_stock_threshold}</span>`, `<span class="dashboard-chip">Updated ${meta.last_updated}</span>`].join('');
     };
 

@@ -87,3 +87,16 @@ All calls are under `/api/v1` with the login token.
 3. Run `php artisan migrate --force` and `php artisan optimize:clear`.
 4. Tell the app developer about the payment changes above **before** updating the live site.
 5. In Accounts > Dashboard > Branch Setup, set each employee's branch and the opening cash and bank balances.
+
+## Customer App update (26 Dec 2026)
+
+| Flow | Before | Now |
+|---|---|---|
+| Repair / installation / quick service | Charged in Razorpay, never sent to the server | Request is saved first, then its service bill is paid (`bill-payment`, type `service`) |
+| Remote AMC | Same, so it showed as unpaid; the request also failed on a database without two columns | Saved as pending, paid (type `amc`), then active. Migration adds the columns |
+| Pay Invoice button | No Razorpay, only reported as paid | Razorpay, confirmed automatically (type `invoice`) |
+| Payment history | No screen | Profile > Payment History, with Pay for unpaid bills |
+
+Server: `submit-quick-service-request` accepts `pay_after_submit` and returns `bill` (`id`, `amount`); `payment-history` rows have `bill_type` and `bill_id`.
+Tested locally with a fake Razorpay (11 checks) and `flutter analyze`. Not tested on a phone or with a real payment.
+Deploy the server (with `php artisan migrate --force`) before releasing the app.

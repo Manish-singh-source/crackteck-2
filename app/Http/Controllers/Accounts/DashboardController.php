@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Accounts;
 use App\Models\AccountRecord;
 use App\Services\Accounts\AccountsAccess;
 use App\Services\Accounts\AccountsEntry;
+use App\Support\PanelPermission;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,14 @@ class DashboardController extends AccountsController
             ['Cash Balance', $t['cash'], route('accounts.reports.index', $q + ['report' => 'cash-bank', 'account' => 'cash']), 'success'],
             ['Bank Balance', $t['bank'], route('accounts.reports.index', $q + ['report' => 'cash-bank', 'account' => 'bank']), 'primary'],
         ];
-        $recent = $ledger->filter($ledger->transactions(), $f)->take(10);
+        // Only the figures and transactions whose own screen this role may open.
+        $boxes = array_values(array_filter($boxes, fn ($box) => self::canOpen($box[2])));
+        $screens = array_filter(['receipts', 'purchases', 'expenses'], fn ($s) => PanelPermission::allowsRoute("accounts.{$s}.index"));
+        $recent = $ledger->filter($ledger->transactions(), $f)->filter(fn ($t) => in_array(match ($t['type']) {
+            'Customer Receipt', 'Customer Refund' => 'receipts',
+            'Vendor Payment' => 'purchases',
+            default => 'expenses',
+        }, $screens, true))->take(10);
         $branches = collect();
         if (AccountsAccess::isSuper()) {
             foreach (AccountsAccess::branches()->when($f['branch'], fn ($c) => $c->only([$f['branch']])) as $id => $name) {

@@ -46,6 +46,14 @@ class VendorController extends Controller
             ->with('success', 'Vendor added successfully.');
     }
 
+    public function updateStatus($id)
+    {
+        $vendor = Vendor::findOrFail($id);
+        $vendor->update(['status' => $vendor->status === 'active' ? 'inactive' : 'active']);
+
+        return back()->with('success', $vendor->status === 'active' ? 'Vendor activated.' : 'Vendor deactivated.');
+    }
+
     public function view($id)
     {
         $vendor = Vendor::findOrFail($id);

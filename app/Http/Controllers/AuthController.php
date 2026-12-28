@@ -6,6 +6,7 @@ use App\Helpers\FileUpload;
 use App\Models\User;
 use App\Models\Staff;
 use App\Services\Fast2smsService;
+use App\Support\PanelPermission;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -88,7 +89,7 @@ class AuthController extends Controller
             Auth::guard('staff_web')->login($staff);
             $request->session()->regenerate();
 
-            return redirect()->intended('demo/crm/index');
+            return $this->redirectToStaffLanding();
         }
 
         // Regular email/password login
@@ -105,12 +106,26 @@ class AuthController extends Controller
         if (Auth::guard('staff_web')->attempt($credentials)) {
             $request->session()->regenerate();
 
-            return redirect()->intended('demo/crm/index');
+            return $this->redirectToStaffLanding();
         }
 
         return back()->withErrors([
             'email' => 'The provided credentials do not match.',
         ])->onlyInput('email');
+    }
+
+    /** Send staff to the first panel page their assigned role can open. */
+    private function redirectToStaffLanding()
+    {
+        foreach (['CRM', 'Warehouse', 'E-commerce'] as $panel) {
+            if ($landing = PanelPermission::firstAllowedRoute($panel)) {
+                return redirect()->route($landing);
+            }
+        }
+
+        // Keep the normal destination for accounts with no configured panel
+        // permissions; the permission middleware will show the correct 403.
+        return redirect()->intended('demo/crm/index');
     }
 
     public function sendOtp(Request $request)

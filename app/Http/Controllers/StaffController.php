@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Rappasoft\LaravelAuthenticationLog\Models\AuthenticationLog;
 use App\Support\PanelPermission;
@@ -257,8 +258,14 @@ class StaffController extends Controller
             ->whereIn('status', ['engineer_approved', 'in_progress', 'completed'])
             ->count();
 
-        $totalPickupRequestTasks = ServiceRequestProductPickup::where('assigned_person_id', $id)->count();
-        $totalReturnRequestTasks = ServiceRequestProductReturn::where('assigned_person_id', $id)->count();
+        // Pickup/return modules are optional in older deployments. Do not let a
+        // missing module table turn the staff detail page into a 500 response.
+        $totalPickupRequestTasks = Schema::hasTable('service_request_product_pickups')
+            ? ServiceRequestProductPickup::where('assigned_person_id', $id)->count()
+            : 0;
+        $totalReturnRequestTasks = Schema::hasTable('service_request_product_returns')
+            ? ServiceRequestProductReturn::where('assigned_person_id', $id)->count()
+            : 0;
 
         $totalTasks = $totalServiceRequestTasks + $totalPickupRequestTasks + $totalReturnRequestTasks;
         // Total Tasks End
@@ -269,8 +276,12 @@ class StaffController extends Controller
         })
             ->where('status', 'completed')
             ->count();
-        $completedPickupRequestTasks = ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'completed')->count();
-        $completedReturnRequestTasks = ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'completed')->count();
+        $completedPickupRequestTasks = Schema::hasTable('service_request_product_pickups')
+            ? ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'completed')->count()
+            : 0;
+        $completedReturnRequestTasks = Schema::hasTable('service_request_product_returns')
+            ? ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'completed')->count()
+            : 0;
 
         $completedTasks = $completedServiceRequestTasks + $completedPickupRequestTasks + $completedReturnRequestTasks;
         // Completed Tasks End
@@ -281,8 +292,12 @@ class StaffController extends Controller
         })
             ->where('status', 'engineer_approved')
             ->count();
-        $pendingPickupRequestTasks = ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'approved')->count();
-        $pendingReturnRequestTasks = ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'accepted')->count();
+        $pendingPickupRequestTasks = Schema::hasTable('service_request_product_pickups')
+            ? ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'approved')->count()
+            : 0;
+        $pendingReturnRequestTasks = Schema::hasTable('service_request_product_returns')
+            ? ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'accepted')->count()
+            : 0;
 
         $pendingTasks = $pendingServiceRequestTasks + $pendingPickupRequestTasks + $pendingReturnRequestTasks;
         // Pending Tasks End
@@ -293,8 +308,12 @@ class StaffController extends Controller
         })
             ->where('status', 'in_progress')
             ->count();
-        $inProgressPickupRequestTasks = ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'picked')->count();
-        $inProgressReturnRequestTasks = ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'picked')->count();
+        $inProgressPickupRequestTasks = Schema::hasTable('service_request_product_pickups')
+            ? ServiceRequestProductPickup::where('assigned_person_id', $id)->where('status', 'picked')->count()
+            : 0;
+        $inProgressReturnRequestTasks = Schema::hasTable('service_request_product_returns')
+            ? ServiceRequestProductReturn::where('assigned_person_id', $id)->where('status', 'picked')->count()
+            : 0;
 
         $inProgressTasks = $inProgressServiceRequestTasks + $inProgressPickupRequestTasks + $inProgressReturnRequestTasks;
         // In progress Tasks End
@@ -339,14 +358,20 @@ class StaffController extends Controller
                 $history->push($row($a->assigned_at ?? $a->created_at, 'Onsite', $a->serviceRequest, $role, $status));
             });
 
-        \App\Models\RemoteSupportJob::with('serviceRequest.customer')->where('staff_id', $staffId)->get()
-            ->each(fn ($j) => $history->push($row($j->assigned_at ?? $j->created_at, 'Remote', $j->serviceRequest, 'Remote engineer', $j->status ? ucwords(str_replace('_', ' ', $j->status)) : null)));
+        if (Schema::hasTable('remote_support_jobs')) {
+            \App\Models\RemoteSupportJob::with('serviceRequest.customer')->where('staff_id', $staffId)->get()
+                ->each(fn ($j) => $history->push($row($j->assigned_at ?? $j->created_at, 'Remote', $j->serviceRequest, 'Remote engineer', $j->status ? ucwords(str_replace('_', ' ', $j->status)) : null)));
+        }
 
-        ServiceRequestProductPickup::with('serviceRequest.customer')->where('assigned_person_id', $staffId)->get()
-            ->each(fn ($p) => $history->push($row($p->created_at, 'Pickup', $p->serviceRequest, 'Pickup', $p->status ? ucwords(str_replace('_', ' ', $p->status)) : null)));
+        if (Schema::hasTable('service_request_product_pickups')) {
+            ServiceRequestProductPickup::with('serviceRequest.customer')->where('assigned_person_id', $staffId)->get()
+                ->each(fn ($p) => $history->push($row($p->created_at, 'Pickup', $p->serviceRequest, 'Pickup', $p->status ? ucwords(str_replace('_', ' ', $p->status)) : null)));
+        }
 
-        ServiceRequestProductReturn::with('serviceRequest.customer')->where('assigned_person_id', $staffId)->get()
-            ->each(fn ($r) => $history->push($row($r->created_at, 'Return', $r->serviceRequest, 'Return delivery', $r->status ? ucwords(str_replace('_', ' ', $r->status)) : null)));
+        if (Schema::hasTable('service_request_product_returns')) {
+            ServiceRequestProductReturn::with('serviceRequest.customer')->where('assigned_person_id', $staffId)->get()
+                ->each(fn ($r) => $history->push($row($r->created_at, 'Return', $r->serviceRequest, 'Return delivery', $r->status ? ucwords(str_replace('_', ' ', $r->status)) : null)));
+        }
 
         return $history->filter(fn ($h) => $h['case'])->sortByDesc('date')->values();
     }

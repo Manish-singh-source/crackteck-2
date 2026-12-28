@@ -25,6 +25,42 @@ class EngineerDiagnosisDetail extends Model
         'completed_at',
     ];
 
+    /** The checklist as an array of items. */
+    public function items(): array
+    {
+        $list = json_decode((string) $this->diagnosis_list, true);
+
+        return is_array($list) ? array_values($list) : [];
+    }
+
+    /** The recorded earthing check in a checklist ("Earthing", "Earthing at Rack"), if any. */
+    public static function findEarthing(array $items): ?array
+    {
+        foreach ($items as $item) {
+            if (is_array($item) && stripos((string) ($item['name'] ?? ''), 'earthing') === 0) {
+                return $item;
+            }
+        }
+
+        return null;
+    }
+
+    public function earthing(): ?array
+    {
+        return self::findEarthing($this->items());
+    }
+
+    /**
+     * A newly submitted checklist replaces the old one. Keep the earthing check that was
+     * already recorded unless the new checklist has its own.
+     */
+    public function keepEarthing(array $newItems): array
+    {
+        $earthing = $this->earthing();
+
+        return $earthing && ! self::findEarthing($newItems) ? [...$newItems, $earthing] : $newItems;
+    }
+
     /**
      * Get the engineer that is assigned to this diagnosis.
      */

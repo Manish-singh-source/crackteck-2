@@ -131,6 +131,8 @@ class CaseHistory
     {
         foreach ($this->rows('service_request_products', 'service_requests_id', $caseId) as $row) {
             $this->add($row->work_performed_at ?? null, 'Work performed recorded', "{$row->name} - ".($row->work_performed ?? ''), $this->staff[$row->work_performed_by ?? 0] ?? null);
+            $advice = \App\Models\ServiceRequestProduct::RECOMMENDATIONS[$row->recommendation_type ?? ''] ?? '';
+            $this->add($row->recommendation_at ?? null, 'Engineer recommendation recorded', "{$row->name} - {$advice}".(($row->recommendation ?? '') ? ": {$row->recommendation}" : ''), $this->staff[$row->recommendation_by ?? 0] ?? null);
         }
     }
 

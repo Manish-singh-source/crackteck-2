@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\ServiceRequest;
+use App\Models\ServiceRequestProduct;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class JobSheetController extends Controller
 {
@@ -14,9 +16,20 @@ class JobSheetController extends Controller
             'customer',
             'addressDetail',
             'products.diagnosisDetails.assignedEngineer.engineer',
+            'products.recommendedBy',
             'activeAssignment.engineer',
             'remoteSupportJob.engineer',
-        ])->findOrFail($id);
+        ])->find($id);
+
+        if (! $case) {
+            return redirect()->route('service-request.index')->with('error', "Service request {$id} was not found. It may have been deleted.");
+        }
+
+        // The job sheet is created the first time it is opened; its date never changes after that.
+        if (! $case->job_sheet_at) {
+            ServiceRequest::whereKey($case->id)->whereNull('job_sheet_at')->toBase()->update(['job_sheet_at' => now()]);
+            $case->job_sheet_at = ServiceRequest::whereKey($case->id)->value('job_sheet_at');
+        }
 
         $productIds = $case->products->pluck('id');
 
@@ -63,5 +76,27 @@ class JobSheetController extends Controller
         ]);
 
         return redirect()->route('service-request.job-sheet', $id)->with('success', "Work performed saved for {$product->name}.");
+    }
+
+    /** Record or update the engineer's recommendation for one device of the case. */
+    public function saveRecommendation(Request $request, $id, $productId)
+    {
+        $data = $request->validateWithBag("recommendation{$productId}", [
+            'recommendation_type' => ['required', Rule::in(array_keys(ServiceRequestProduct::RECOMMENDATIONS))],
+            'recommendation' => 'nullable|required_unless:recommendation_type,no_action|string|max:2000',
+        ], [
+            'recommendation_type.*' => 'Select what the engineer recommends.',
+            'recommendation.required_unless' => 'Enter the details of the recommendation.',
+        ]);
+
+        $product = ServiceRequest::findOrFail($id)->products()->findOrFail($productId);
+        $product->update([
+            'recommendation_type' => $data['recommendation_type'],
+            'recommendation' => $data['recommendation'] ?? null,
+            'recommendation_by' => auth('staff_web')->id(),
+            'recommendation_at' => now(),
+        ]);
+
+        return back()->with('success', "Engineer recommendation saved for {$product->name}.");
     }
 }

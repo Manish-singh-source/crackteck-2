@@ -6,7 +6,16 @@ use Illuminate\Database\Eloquent\Model;
 
 class ServiceRequestProduct extends Model
 {
-    //
+    /** What the engineer advises for the device. */
+    public const RECOMMENDATIONS = [
+        'repair' => 'Repair',
+        'replace_part' => 'Replace Part',
+        'replace_device' => 'Replace Device',
+        'take_amc' => 'Take AMC',
+        'no_action' => 'No Action Needed',
+        'other' => 'Other',
+    ];
+
     protected $fillable = [
         'service_requests_id',
         'name',
@@ -26,6 +35,10 @@ class ServiceRequestProduct extends Model
         'work_performed',
         'work_performed_by',
         'work_performed_at',
+        'recommendation_type',
+        'recommendation',
+        'recommendation_by',
+        'recommendation_at',
         'workshop_engineer_id',
         'workshop_assigned_at',
     ];
@@ -33,7 +46,21 @@ class ServiceRequestProduct extends Model
     protected $casts = [
         'images' => 'array',
         'workshop_assigned_at' => 'datetime',
+        'recommendation_at' => 'datetime',
     ];
+
+    /** Staff member who recorded the engineer recommendation. */
+    public function recommendedBy()
+    {
+        return $this->belongsTo(Staff::class, 'recommendation_by');
+    }
+
+    public function recommendationLabel(): ?string
+    {
+        return $this->recommendation_type
+            ? (self::RECOMMENDATIONS[$this->recommendation_type] ?? $this->recommendation_type)
+            : null;
+    }
 
     /**
      * Earlier service / repair records of the same physical device for this customer,

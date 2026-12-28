@@ -904,6 +904,7 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
     Route::controller(\App\Http\Controllers\JobSheetController::class)->group(function () {
         Route::get('/crm/service-request/{id}/job-sheet', 'show')->name('service-request.job-sheet');
         Route::post('/crm/service-request/{id}/products/{product_id}/work-performed', 'saveWorkPerformed')->name('service-request.work-performed');
+        Route::post('/crm/service-request/{id}/products/{product_id}/recommendation', 'saveRecommendation')->name('service-request.recommendation');
     });
 
     // ------------------------------------------------------------ Track Request Page -------------------------------------------------------------
@@ -969,6 +970,8 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         Route::get('/crm/pickup-requests', 'index')->name('pickup-requests.index');
         // View Request Page
         Route::get('/crm/view-pickup-requests/{id}', 'view')->name('pickup-requests.view');
+        // Record / update the earthing check of the picked-up device
+        Route::post('/crm/view-pickup-requests/{id}/earthing-check', 'saveEarthingCheck')->whereNumber('id')->name('pickup-requests.earthing-check');
     });
 
     // ------------------------------------------------------------ View Jobs Page -------------------------------------------------------------

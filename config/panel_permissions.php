@@ -514,6 +514,7 @@ return [
         'service-request.otr-report' => 'Service Requests Download',
         'service-request.pickup-slip' => 'Service Requests Download',
         'service-request.pickup-photos' => 'Service Requests Edit',
+        'pickup-requests.earthing-check' => 'Service Requests Edit',
         'service-request.diagnosis-media' => 'Service Requests Edit',
         'service-request.walk-in-create' => 'Service Requests Create',
         'service-request.walk-in-store' => 'Service Requests Create',

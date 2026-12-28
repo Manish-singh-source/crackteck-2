@@ -2832,7 +2832,7 @@ class ServiceRequestController extends Controller
             // Update existing diagnosis record
             $diagnosis->update([
                 'covered_item_id' => $product->item_code_id,
-                'diagnosis_list' => json_encode($diagnosisList),
+                'diagnosis_list' => json_encode($diagnosis->keepEarthing($diagnosisList)),
                 'diagnosis_notes' => $request->diagnosis_notes,
                 'completed_at' => now(),
             ]);

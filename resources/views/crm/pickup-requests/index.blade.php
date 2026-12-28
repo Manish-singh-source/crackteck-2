@@ -23,6 +23,10 @@
             </div>
         </div>
 
+        @if (session('error'))
+            <div class="alert alert-danger">{{ session('error') }}</div>
+        @endif
+
         {{-- Summary --}}
         <div class="row g-3 mb-3">
             @foreach ([
@@ -152,6 +156,7 @@
                                                 ['Returned', $p->returned_at?->format('d M Y, h:i A')],
                                                 ['Cancelled', $p->cancelled_at?->format('d M Y, h:i A')],
                                             ]) }}"><i class="las la-route"></i></button>
+                                        <a href="{{ route('pickup-requests.view', $p->id) }}" class="btn btn-sm btn-light" title="Pickup details and earthing check"><i class="las la-eye"></i></a>
                                         <a href="{{ $caseUrl($sr) }}" class="btn btn-sm btn-light" title="Open case"><i class="las la-external-link-alt"></i></a>
                                     </td>
                                 </tr>

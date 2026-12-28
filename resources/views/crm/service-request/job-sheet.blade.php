@@ -3,10 +3,14 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Job Sheet {{ $case->request_id }}</title>
+    <title>Job Sheet {{ $case->jobSheetNumber() }}</title>
     <style>
         body { font-family: Arial, sans-serif; color: #222; max-width: 900px; margin: 0 auto; padding: 20px; font-size: 14px; }
         h1 { font-size: 22px; margin: 0; }
+        .head { display: flex; justify-content: space-between; gap: 24px; border-bottom: 2px solid #222; padding-bottom: 10px; margin-bottom: 12px; }
+        .head img { height: 44px; width: auto; display: block; margin: 0 0 6px -27px; } /* the image has blank space on its left */
+        .head .company { font-size: 12px; line-height: 1.5; max-width: 60%; }
+        .head .doc { text-align: right; line-height: 1.6; white-space: nowrap; }
         h2 { font-size: 15px; border-bottom: 2px solid #222; padding-bottom: 4px; margin-top: 24px; }
         h3 { font-size: 14px; margin-bottom: 6px; }
         table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
@@ -18,9 +22,9 @@
         .toolbar { display: flex; justify-content: space-between; margin-bottom: 16px; }
         .alert { border: 1px solid #2e7d32; color: #2e7d32; padding: 8px; margin-bottom: 12px; }
         .error { border-color: #c62828; color: #c62828; }
-        .sign { display: flex; justify-content: space-between; margin-top: 60px; }
+        .sign { display: flex; justify-content: space-between; padding-top: 60px; }
         .sign div { border-top: 1px solid #222; width: 40%; padding-top: 6px; text-align: center; }
-        @media print { .no-print { display: none !important; } body { padding: 0; } }
+        @media print { .no-print { display: none !important; } body { padding: 0; font-size: 12px; } th, td { padding: 4px 8px; } h2 { margin-top: 16px; } h3 { margin: 10px 0 5px; } p { margin: 4px 0; } tr, .sign { break-inside: avoid; } h2, h3 { break-after: avoid; } }
     </style>
 </head>
 <body>
@@ -32,7 +36,7 @@
 @endphp
 
 <div class="toolbar no-print">
-    <a class="btn" href="{{ url()->previous() }}">Back</a>
+    <a class="btn" href="{{ route($case->service_type === 'amc' ? 'service-request.view-amc-service-request' : 'service-request.view-quick-service-request', $case->id) }}">Back to Case</a>
     <button type="button" onclick="window.print()">Print / Save as PDF</button>
 </div>
 
@@ -43,7 +47,21 @@
     <div class="alert error no-print">{{ $errors->first() }}</div>
 @endif
 
-<h1>Job Sheet</h1>
+@php $company = config('company'); @endphp
+<div class="head">
+    <div class="company">
+        @if (is_file(public_path($company['logo'])))<img src="{{ asset($company['logo']) }}" alt="{{ $company['name'] }}">@endif
+        <strong>{{ $company['name'] }}</strong><br>
+        @if ($company['address']){{ $company['address'] }}<br>@endif
+        {{ implode(' | ', array_filter([$company['phone'], $company['email']])) }}
+        @if ($company['gstin'])<br><strong>GSTIN:</strong> {{ $company['gstin'] }}@endif
+    </div>
+    <div class="doc">
+        <h1>Job Sheet</h1>
+        <div><strong>No:</strong> {{ $case->jobSheetNumber() }}</div>
+        <div><strong>Date:</strong> {{ $case->job_sheet_at?->format('d M Y') }}</div>
+    </div>
+</div>
 <table>
     <tr><th>Case ID</th><td>{{ $case->request_id }}</td><th>Service Type</th><td>{{ $case->service_type === 'amc' ? 'AMC' : $label($case->service_type) }}</td></tr>
     <tr><th>Request Date</th><td>{{ \Carbon\Carbon::parse($case->request_date ?? $case->created_at)->format('d M Y') }}</td><th>Status</th><td>{{ $label($case->status) }}</td></tr>
@@ -120,6 +138,14 @@
             <tr><td colspan="4">No diagnosis recorded.</td></tr>
         @endif
     </table>
+
+    <h3>Engineer Recommendation</h3>
+    @if ($product->recommendation_type)
+        <p class="text"><strong>{{ $product->recommendationLabel() }}</strong>{{ $product->recommendation ? ': '.$product->recommendation : '' }}</p>
+        <small>Recorded by {{ $name($product->recommendedBy) ?? 'N/A' }} on {{ $product->recommendation_at?->format('d M Y, h:i A') ?? 'N/A' }}</small>
+    @else
+        <p>Not recorded yet.</p>
+    @endif
 
     <h3>Work Performed</h3>
     @foreach ($remoteFixes->get($product->id, []) as $fix)

@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\CustomerAddressDetail;
 use App\Models\DeliveryMan;
 use App\Models\Engineer;
+use App\Models\EngineerDiagnosisDetail;
 use App\Models\SalesPerson;
 use App\Models\ServiceRequestProductPickup;
 use App\Models\ServiceRequestProductRequestPart;
@@ -809,8 +810,80 @@ class PickupRequestController extends Controller
             'serviceRequest.customer',
             'assignedPerson',
             'assignedEngineer.engineer',
-        ])->findOrFail($id);
+        ])->find($id);
 
-        return view('/crm/pickup-requests/view', compact('pickup'));
+        if (! $pickup) {
+            return redirect()->route('pickup-requests.index')->with('error', "Pickup request {$id} was not found. It may have been deleted.");
+        }
+
+        $diagnoses = $this->diagnosesFor($pickup)->with('assignedEngineer.engineer')->get();
+        $earthing = $diagnoses->map(fn ($d) => $d->earthing())->filter()->first();
+        $stage = self::stages()[$pickup->status] ?? ['label' => ucfirst((string) $pickup->status), 'action' => null, 'color' => 'secondary'];
+
+        return view('/crm/pickup-requests/view', compact('pickup', 'diagnoses', 'earthing', 'stage'));
+    }
+
+    /** Diagnosis records of the picked-up device, newest first. */
+    private function diagnosesFor(ServiceRequestProductPickup $pickup)
+    {
+        return EngineerDiagnosisDetail::where('service_request_id', $pickup->request_id)
+            ->where('service_request_product_id', $pickup->product_id)
+            ->latest('id');
+    }
+
+    /**
+     * Record or update the earthing check. It is saved as the "Earthing" item of the device's
+     * diagnosis, so the case page, job sheet and engineer app show it too.
+     */
+    public function saveEarthingCheck(Request $request, $id)
+    {
+        $pickup = ServiceRequestProductPickup::findOrFail($id);
+        $data = $request->validate([
+            'result' => 'required|in:working,not_working',
+            'voltage' => 'nullable|numeric|min:0|max:500',
+            'remarks' => 'nullable|required_if:result,not_working|string|max:500',
+        ], [
+            'result.required' => 'Select the earthing result.',
+            'remarks.required_if' => 'Describe the earthing problem in the remarks.',
+        ]);
+
+        if ($pickup->status === 'cancelled') {
+            return back()->with('error', 'This pickup is cancelled, so the earthing check cannot be changed.');
+        }
+
+        $saved = DB::transaction(function () use ($pickup, $data) {
+            $diagnoses = $this->diagnosesFor($pickup)->lockForUpdate()->get();
+            $diagnosis = $diagnoses->first(fn ($d) => $d->earthing() !== null) ?? $diagnoses->first();
+            if (! $diagnosis) {
+                return false;
+            }
+
+            $voltage = isset($data['voltage']) ? (float) $data['voltage'] : null;
+            $remarks = trim((string) ($data['remarks'] ?? ''));
+            $staff = auth('staff_web')->user();
+            $old = $diagnosis->earthing();
+            $entry = [
+                'name' => $old['name'] ?? 'Earthing',
+                'report' => implode('. ', array_filter([
+                    $voltage !== null ? "Neutral-earth voltage: {$voltage} V" : null,
+                    $remarks,
+                ])) ?: 'Earthing OK',
+                'status' => $data['result'],
+                'voltage' => $voltage,
+                'remarks' => $remarks,
+                'checked_by' => trim(($staff->first_name ?? '').' '.($staff->last_name ?? '')),
+                'checked_at' => now()->toDateTimeString(),
+            ];
+
+            $items = $diagnosis->items();
+            $index = $old ? array_search($old, $items, true) : count($items);
+            $items[$index] = $entry;
+
+            return $diagnosis->update(['diagnosis_list' => json_encode($items)]);
+        });
+
+        return $saved
+            ? back()->with('success', 'Earthing check saved.')
+            : back()->with('error', 'No diagnosis has been started for this device yet, so the earthing check cannot be saved.');
     }
 }

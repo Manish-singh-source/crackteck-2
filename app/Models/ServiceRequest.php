@@ -16,7 +16,14 @@ class ServiceRequest extends Model
 
     protected $casts = [
         // 'request_date' => 'date',
+        'job_sheet_at' => 'datetime',
     ];
+
+    /** One job sheet per case, so its number follows the case ID. */
+    public function jobSheetNumber(): string
+    {
+        return 'JS-'.$this->request_id;
+    }
 
     protected $fillable = [
         'request_id',

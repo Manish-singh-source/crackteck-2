@@ -323,6 +323,8 @@
                         </div>
                     </div>
 
+                    @include('crm.service-request.partials.recommendation')
+
                     {{-- Engineer Diagnosis Details Card --}}
                     @foreach ($request->products as $index => $product)
                         @if ($product->diagnosisDetails && $product->diagnosisDetails->count() > 0)

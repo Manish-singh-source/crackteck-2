@@ -733,6 +733,8 @@ class FieldEngineerController extends Controller
                     'status' => $serviceRequestProduct->status,
                     'status_label' => $this->getStatusLabel($serviceRequestProduct->status),
                     'work_performed' => $serviceRequestProduct->work_performed,
+                    'recommendation_type' => $serviceRequestProduct->recommendation_type,
+                    'recommendation' => $serviceRequestProduct->recommendation,
                 ],
                 'diagnosis' => $diagnoses,
             ], 200);
@@ -773,6 +775,8 @@ class FieldEngineerController extends Controller
             'role_id' => 'required|integer|exists:roles,id',
             'diagnosis_notes' => 'nullable|string|max:10000',
             'work_performed' => 'nullable|string|max:5000',
+            'recommendation_type' => 'nullable|required_with:recommendation|in:'.implode(',', array_keys(ServiceRequestProduct::RECOMMENDATIONS)),
+            'recommendation' => 'nullable|string|max:2000',
             'estimated_cost' => 'nullable|numeric|min:0',
             'diagnosis_status' => 'nullable|in:completed,pending_approval',
             'before_photos' => 'nullable|array',
@@ -782,7 +786,7 @@ class FieldEngineerController extends Controller
             // Row 61: diagnosis videos (max 3 clips, 35 MB each)
             'diagnosis_videos' => 'nullable|array|max:3',
             'diagnosis_videos.*' => 'file|mimetypes:video/mp4,video/quicktime,video/webm,video/3gpp,video/x-matroska|max:35840',
-            'diagnosis_list' => 'required|array|min:1|max:10',
+            'diagnosis_list' => 'required|array|min:1|max:11', // 10 checks + the earthing check added from the CRM
             'diagnosis_list.*.name' => 'required|string|max:255',
             'diagnosis_list.*.report' => 'nullable|string|max:5000',
             'diagnosis_list.*.status' => 'nullable|in:working,not_working,picking,stock_in_hand,request_part,used',
@@ -960,7 +964,7 @@ class FieldEngineerController extends Controller
             ])->first();
 
             $payload = [
-                'diagnosis_list' => json_encode($diagnosisList),
+                'diagnosis_list' => json_encode($existingDiagnosis ? $existingDiagnosis->keepEarthing($diagnosisList) : $diagnosisList),
                 'before_photos' => $beforePhotos ? json_encode($beforePhotos) : null,
                 'after_photos' => $afterPhotos ? json_encode($afterPhotos) : null,
                 'diagnosis_notes' => $request->diagnosis_notes,
@@ -1006,6 +1010,15 @@ class FieldEngineerController extends Controller
 
             // Update the service request product status
             $serviceRequestProduct->update(['status' => $productStatus]);
+
+            if ($request->filled('recommendation_type')) {
+                $serviceRequestProduct->update([
+                    'recommendation_type' => $request->recommendation_type,
+                    'recommendation' => $request->recommendation,
+                    'recommendation_by' => $assignedEngineer->engineer_id,
+                    'recommendation_at' => now(),
+                ]);
+            }
 
             if ($request->filled('work_performed')) {
                 $serviceRequestProduct->update([

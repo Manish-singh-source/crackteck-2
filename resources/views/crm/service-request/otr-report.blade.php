@@ -74,6 +74,7 @@
     @empty
         <p>No diagnosis recorded.</p>
     @endforelse
+    @if ($product->recommendation_type)<p class="text"><strong>Engineer recommendation:</strong> {{ $product->recommendationLabel() }}{{ $product->recommendation ? ': '.$product->recommendation : '' }}</p>@endif
     <p><strong>Work performed:</strong>
         @foreach ($remoteFixes->get($product->id, []) as $fix)<span class="text">{{ $fix->fix_description }} (remote)</span> @endforeach
         {{ $product->work_performed ?: ($remoteFixes->has($product->id) ? '' : 'Not recorded') }}

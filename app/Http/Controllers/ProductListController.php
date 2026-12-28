@@ -122,7 +122,7 @@ class ProductListController extends Controller
                 foreach ($request->file('additional_product_images') as $file) {
                     $images[] = FileUpload::fileUpload($file, 'uploads/products/images/');
                 }
-                $data['additional_product_images'] = json_encode($images);
+                $data['additional_product_images'] = $images;
             }
 
             // Datasheet

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Helpers\FileUpload;
 use App\Models\ParentCategory;
+use App\Models\Product;
 use App\Models\SubCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -135,6 +136,10 @@ class CategorieController extends Controller
     public function delete($id)
     {
         $parentCategorie = ParentCategory::findOrFail($id);
+        $products = Product::where('parent_category_id', $id)->count();
+        if ($products) {
+            return redirect()->route('category.index')->with('error', "{$products} product(s) use this category. Move them to another category first, or set this one to inactive.");
+        }
         $parentCategorie->delete();
 
         return redirect()->route('category.index')->with('success', 'Parent Category deleted successfully.');
@@ -159,7 +164,7 @@ class CategorieController extends Controller
     public function update(Request $request, $id)
     {
         $validator = Validator::make($request->all(), [
-            'name' => 'required|string|max:255|unique:sub_categories,name,' . $id . ',id,deleted_at,NULL',
+            'name' => 'required|string|max:255|unique:parent_categories,name,' . $id . ',id,deleted_at,NULL',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'status' => 'required|in:inactive,active',
             'status_ecommerce' => 'required|in:inactive,active',
@@ -221,6 +226,10 @@ class CategorieController extends Controller
     public function destroyChild($id)
     {
         $subCategorie = SubCategory::findOrFail($id);
+        $products = Product::where('sub_category_id', $id)->count();
+        if ($products) {
+            return redirect()->back()->with('error', "{$products} product(s) use this sub category. Move them to another one first, or set this one to inactive.");
+        }
         $subCategorie->delete();
 
         return redirect()->back()->with('success', 'Sub Category deleted successfully.');

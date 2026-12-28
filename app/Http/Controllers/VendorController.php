@@ -32,8 +32,11 @@ class VendorController extends Controller
     {
         $data = $request->validated();
 
-        // Generate vendor code: VD-25-0001
-        $data['vendor_code'] = 'VD-'.date('y').'-'.str_pad(Vendor::count() + 1, 4, '0', STR_PAD_LEFT);
+        // Next free vendor code: VD-25-0001 (a count alone repeats a code after a vendor is deleted)
+        $n = Vendor::count();
+        do {
+            $data['vendor_code'] = 'VD-'.date('y').'-'.str_pad((string) ++$n, 4, '0', STR_PAD_LEFT);
+        } while (Vendor::where('vendor_code', $data['vendor_code'])->exists());
 
         $vendor = Vendor::create($data);
 

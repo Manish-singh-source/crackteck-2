@@ -132,11 +132,17 @@ class LeadController extends Controller
             $addressId  = $request->shipping_address_id;
         }
 
+        // Next free lead number (a count alone repeats a number after a lead is deleted)
+        $n = Lead::count();
+        do {
+            $leadNumber = 'LEAD' . str_pad((string) ++$n, 3, '0', STR_PAD_LEFT);
+        } while (Lead::where('lead_number', $leadNumber)->exists());
+
         $lead = new Lead;
         $lead->customer_id         = $customerId;
         $lead->staff_id            = $request->sales_person_id;
         $lead->customer_address_id = $addressId;
-        $lead->lead_number         = 'LEAD' . str_pad(Lead::count() + 1, 3, '0', STR_PAD_LEFT);
+        $lead->lead_number         = $leadNumber;
         $lead->requirement_type    = $request->requirement_type;
         $lead->budget_range        = $request->budget_range;
         $lead->urgency             = $request->urgency;

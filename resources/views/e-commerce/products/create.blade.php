@@ -897,7 +897,8 @@
                 if (product.additional_product_images) {
                     let additionalHtml = '';
                     // console.log(product.additional_product_images);
-                    additionalImages = JSON.parse(product.additional_product_images);
+                    // Older products have the list saved as text
+                    const additionalImages = Array.isArray(product.additional_product_images) ? product.additional_product_images : JSON.parse(product.additional_product_images);
                     additionalImages.forEach(function(image) {
                         additionalHtml +=
                             `<img src="{{ asset('') }}${image}" class="img-fluid rounded" style="max-height: 100px;">`;

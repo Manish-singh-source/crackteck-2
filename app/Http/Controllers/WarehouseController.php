@@ -36,9 +36,11 @@ class WarehouseController extends Controller
             DB::beginTransaction();
             $data = $request->validated();
 
-            // Generate warehouse code
-            $data['warehouse_code'] = 'WH-'.date('y').'-'.
-                str_pad(Warehouse::count() + 1, 4, '0', STR_PAD_LEFT);
+            // Next free warehouse code (a count alone repeats a code after a warehouse is deleted)
+            $n = Warehouse::count();
+            do {
+                $data['warehouse_code'] = 'WH-'.date('y').'-'.str_pad((string) ++$n, 4, '0', STR_PAD_LEFT);
+            } while (Warehouse::where('warehouse_code', $data['warehouse_code'])->exists());
 
             // Handle file upload
             if ($request->hasFile('licence_doc')) {

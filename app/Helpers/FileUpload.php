@@ -32,10 +32,10 @@ class FileUpload
         return $path.$filename;
     }
 
-    public static function updateFileUpload(?UploadedFile $file, string $oldFilePath = '', string $path = ''): string
+    public static function updateFileUpload(?UploadedFile $file, ?string $oldFilePath = '', string $path = ''): string
     {
         if (! $file instanceof UploadedFile) {
-            return $oldFilePath;
+            return (string) $oldFilePath;
         }
 
         self::deleteFile($oldFilePath);

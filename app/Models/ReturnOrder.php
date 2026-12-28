@@ -109,6 +109,12 @@ class ReturnOrder extends Model
         return $prefix.'-'.$date.'-'.$random;
     }
 
+    /** The goods of this return in the warehouse: waiting for inspection, back in stock, repair or scrap. */
+    public function stockReturns()
+    {
+        return $this->hasMany(StockReturn::class);
+    }
+
     public function getStatusDisplayNameAttribute(): string
     {
         return match ($this->status) {

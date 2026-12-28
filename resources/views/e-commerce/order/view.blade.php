@@ -621,6 +621,19 @@
                                     <small>Received at: {{ $returnOrder->return_delivered_at ? $returnOrder->return_delivered_at->format('d M Y h:i A') : 'N/A' }}</small>
                                 </div>
                                 
+                                @foreach ($returnOrder->stockReturns as $stockReturn)
+                                    <p class="mb-2">
+                                        <strong>Stock:</strong> {{ $stockReturn->return_number }}
+                                        <span class="badge bg-{{ \App\Models\StockReturn::STATUSES[$stockReturn->status][1] ?? 'secondary' }}">{{ \App\Models\StockReturn::STATUSES[$stockReturn->status][0] ?? $stockReturn->status }}</span>
+                                        @if ($stockReturn->status === 'pending')
+                                            <small class="text-muted">It is added to stock after the warehouse inspects it.</small>
+                                        @endif
+                                        @canroute('stock-returns.show')
+                                            <a href="{{ route('stock-returns.show', $stockReturn->id) }}">Open</a>
+                                        @endcanroute
+                                    </p>
+                                @endforeach
+
                                 <!-- Returned Product Details -->
                                 <h6 class="fw-semibold mb-3">Returned Product Details:</h6>
                                 @if ($order->orderItems && $order->orderItems->count() > 0)

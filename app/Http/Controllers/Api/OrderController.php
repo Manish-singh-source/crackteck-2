@@ -223,7 +223,7 @@ class OrderController extends Controller
             $warehouseProduct = $product->warehouseProduct;
             $oldQuantity = (int) $warehouseProduct->stock_quantity;
             $newQuantity = max(0, $oldQuantity - $quantity);
-            $warehouseProduct->update(['stock_quantity' => $newQuantity, 'stock_status' => \App\Models\Product::stockStatusFor($newQuantity)]);
+            \App\Services\BranchStockService::forDocument($order, 'order', fn () => $warehouseProduct->update(['stock_quantity' => $newQuantity, 'stock_status' => \App\Models\Product::stockStatusFor($newQuantity)]));
             \App\Models\InventoryUpdateLog::create([
                 'product_id' => $warehouseProduct->id,
                 'ecommerce_order_id' => $order->id,

@@ -47,34 +47,44 @@ class CashReceivedController extends Controller
             $staffId = $request->input('staff_id');
             $amount = $request->input('amount');
 
-            // If order_id is provided, derive customer, staff, amount from order table
+            // Order: the assigned person hands in exactly the cash on delivery that is still due.
+            $saved = null;
             if ($orderId) {
-                $order = Order::find($orderId);
-                
-                if (!$order) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Order not found.',
-                    ], 404);
-                }
+                $order = Order::whereKey($orderId)->lockForUpdate()->first();
+                $caller = auth('staff_api')->id();
+                $refuse = function (string $message, int $code = 422) {
+                    DB::rollBack();
 
-                // Derive customer_id from orders table
-                $customerId = $customerId ?? $order->customer_id;
-                
-                // Derive staff_id from orders.assigned_person_id (any assigned person)
-                if (!$staffId && $order->assigned_person_id) {
-                    $staffId = $order->assigned_person_id;
+                    return response()->json(['success' => false, 'message' => $message], $code);
+                };
+                if (!$order->assigned_person_id || ($caller && (int) $caller !== (int) $order->assigned_person_id)) {
+                    return $refuse('This order is not assigned to you.', 403);
                 }
-                
-                // Derive amount from order_payments table (pending payment)
-                if (!$amount) {
-                    $orderPayment = \App\Models\OrderPayment::where('order_id', $orderId)
-                        ->where('status', '!=', 'completed')
-                        ->first();
-                    $amount = $orderPayment ? $orderPayment->amount : $order->total_amount;
+                $cod = \App\Models\OrderPayment::where('order_id', $orderId)->where('payment_method', 'cod')->where(fn ($q) => $q->whereNull('payment_id')->orWhere('payment_id', 'not like', 'MAN-%'))->get();
+                if ($cod->isEmpty()) {
+                    return $refuse('This order is not cash on delivery.');
                 }
+                $collected = (float) CashReceived::where('order_id', $orderId)->sum('amount');
+                $due = round((float) $cod->sum('amount') - max($collected, (float) $cod->where('status', 'completed')->sum('amount')), 2);
+                if ($due <= 0) {
+                    // An offline app may send the same collection again: give back the saved entry.
+                    $saved = CashReceived::where('order_id', $orderId)->latest('id')->first();
+                    if (!$saved) {
+                        return $refuse('This order is already paid.');
+                    }
+                    $amount = (float) $saved->amount;
+                } else {
+                    if (!in_array($order->status, ['product_taken', 'delivered'], true)) {
+                        return $refuse('Cash can be recorded only when the order is out for delivery or delivered.');
+                    }
+                    if ($amount && round((float) $amount, 2) !== $due) {
+                        return $refuse('The amount must equal the cash on delivery due: '.number_format($due, 2).'.');
+                    }
+                    $amount = $due;
+                }
+                $customerId = $order->customer_id;
+                $staffId = (int) $order->assigned_person_id;
             }
-
             // If service_request_id is provided, derive customer, staff, amount from service_requests and assigned_engineers tables
             if ($serviceRequestId) {
                 $serviceRequest = ServiceRequest::find($serviceRequestId);
@@ -121,15 +131,13 @@ class CashReceivedController extends Controller
             }
 
             // An offline app may send the same collection again: give back the saved entry instead of a second one.
-            if ($orderId) {
-                Order::whereKey($orderId)->lockForUpdate()->first();
-            } elseif ($serviceRequestId) {
+            if ($serviceRequestId) {
                 ServiceRequest::whereKey($serviceRequestId)->lockForUpdate()->first();
             }
-            $cashReceived = null;
-            if ($amount > 0) {
+            $cashReceived = $saved;
+            if ($amount > 0 && !$orderId) {
                 $sameBill = CashReceived::where('order_id', $orderId)->where('service_request_id', $serviceRequestId)->where('quotation_invoice_id', $quotationInvoiceId);
-                $billTotal = $orderId ? (float) $order->total_amount : ($quotationInvoiceId ? (float) $invoice->grand_total : (float) (\App\Models\ServiceRequestQuotation::where('request_id', $serviceRequestId)->value('grand_total') ?? 0));
+                $billTotal = $quotationInvoiceId ? (float) $invoice->grand_total : (float) (\App\Models\ServiceRequestQuotation::where('request_id', $serviceRequestId)->value('grand_total') ?? 0);
                 if (round((clone $sameBill)->sum('amount') + $amount, 2) > $billTotal) {
                     $cashReceived = (clone $sameBill)->where('staff_id', $staffId)->where('amount', $amount)->latest('id')->first();
                 }
@@ -171,7 +179,7 @@ class CashReceivedController extends Controller
                 'quotation_invoice_id' => $quotationInvoiceId,
                 'amount' => $amount,
                 // The app only reports a collection; Accounts confirms the handover.
-                'status' => $quotationInvoiceId ? CashReceived::STATUS_CUSTOMER_PAID : $request->input('status', CashReceived::STATUS_CUSTOMER_PAID),
+                'status' => CashReceived::STATUS_CUSTOMER_PAID,
             ]);
 
             // Update payment status when staff receives cash

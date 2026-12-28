@@ -21,10 +21,10 @@
                             <!-- Invoice Header -->
                             <div class="row mb-4">
                                 <div class="col-md-6">
-                                    <h5 class="text-primary fw-bold">SRB Computers</h5>
-                                    <p class="mb-1">Tech Park, Mumbai - 400001</p>
-                                    <p class="mb-1">GSTIN: 27AABCC1234M1Z2</p>
-                                    <p class="mb-0">Phone: +91 98765 43210</p>
+                                    <h5 class="text-primary fw-bold">{{ config('company.name') }}</h5>
+                                    <p class="mb-1">{{ config('company.address') }}</p>
+                                    @if (config('company.gstin'))<p class="mb-1">GSTIN: {{ config('company.gstin') }}</p>@endif
+                                    <p class="mb-0">Phone: {{ config('company.phone') }}</p>
                                 </div>
                                 <div class="col-md-6 text-md-end">
                                     <h5 class="fw-bold">INVOICE</h5>

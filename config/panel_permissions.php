@@ -375,6 +375,7 @@ return [
         'amcs-request.add-device' => 'AMCs Edit',
         'delivery.order' => 'Ecommerce Orders List',
         'delivery.order-status' => 'Ecommerce Orders Update Status',
+        'delivery.goods-back' => 'Ecommerce Orders Update Status',
         'delivery.cod-collect' => 'Cash Received Edit',
         'delivery.cod-settle' => 'Cash Received Edit',
         'amcs-request.upgrade' => 'AMCs Edit',

@@ -145,6 +145,7 @@
                                 @if ($order->status === 'order_accepted')<div class="small text-muted mt-1">Next: warehouse pickup on the <a href="{{ route('order.view', $order->id) }}">order page</a>.</div>@endif
                             @else
                                 <span class="small text-muted">{{ $order->delivered_at ? 'Delivered '.$order->delivered_at->format('d M Y, h:i A') : 'Closed' }}</span>
+                                @include('e-commerce.order.partials.goods-back')
                             @endif
                         </td>
                     </tr>

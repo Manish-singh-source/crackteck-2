@@ -43,6 +43,7 @@
             @endcanroute
         @endif
 
+        @include('e-commerce.order.partials.goods-back')
         <h6 class="fw-semibold small text-uppercase text-muted">Tracking</h6>
         @if ($logs->isEmpty())
             <p class="small text-muted mb-0">No status changes logged yet.</p>

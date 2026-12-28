@@ -86,6 +86,29 @@ class BranchStockService
         return $product;
     }
 
+    /** Stock changes made by $callback belong to this document (e.g. an order being placed). */
+    public static function forDocument(Model $ref, string $type, callable $callback)
+    {
+        $previous = self::$meta;
+        self::$meta = ['type' => $type, 'ref_type' => $ref::class, 'ref_id' => $ref->getKey()];
+        try {
+            return $callback();
+        } finally {
+            self::$meta = $previous;
+        }
+    }
+
+    /** Units already deducted in warehouse $to really left warehouse $from. The company total does not change. */
+    public static function rebook(int $productId, int $from, int $to, int $units, Model $ref, string $note): void
+    {
+        $product = Product::whereKey($productId)->lockForUpdate()->firstOrFail();
+        if (($have = self::quantity($productId, $from)) < $units) {
+            throw new \RuntimeException("{$product->product_name}: only {$have} in stock in ".(Warehouse::whereKey($from)->value('name') ?? 'the warehouse').'.');
+        }
+        self::adjust($productId, $from, -$units, 'order_branch', $ref::class, $ref->getKey(), $note);
+        self::adjust($productId, $to, $units, 'order_branch', $ref::class, $ref->getKey(), $note);
+    }
+
     /** History line for units that changed state without changing the warehouse quantity. */
     public static function note(int $productId, ?int $warehouseId, int $quantity, string $type, ?Model $ref, string $note): void
     {

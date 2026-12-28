@@ -571,6 +571,7 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
     // Delivery board: assign, track, update status and settle COD for e-commerce orders
     Route::get('/crm/delivery-order', [\App\Http\Controllers\DeliveryBoardController::class, 'index'])->name('delivery.order');
     Route::post('/crm/delivery-order/{id}/status', [\App\Http\Controllers\DeliveryBoardController::class, 'updateStatus'])->name('delivery.order-status');
+    Route::post('/crm/delivery-order/{id}/goods-back', [\App\Http\Controllers\DeliveryBoardController::class, 'goodsBack'])->name('delivery.goods-back');
     Route::post('/crm/delivery-order/{id}/cash', [\App\Http\Controllers\DeliveryBoardController::class, 'recordCash'])->name('delivery.cod-collect');
     Route::post('/crm/delivery-order-settle', [\App\Http\Controllers\DeliveryBoardController::class, 'settle'])->name('delivery.cod-settle');
     // The old static detail / task pages now open the board

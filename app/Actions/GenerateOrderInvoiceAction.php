@@ -67,6 +67,36 @@ class GenerateOrderInvoiceAction
         });
     }
 
+    /** Invoice PDF of any order, made from its current data. Nothing is saved. */
+    public function download(Order $order): \Symfony\Component\HttpFoundation\Response
+    {
+        $order->loadMissing(['customer', 'orderItems', 'orderPayments', 'billingAddress']);
+        $saved = Invoice::where('order_id', $order->getKey())->latest('id')->first();
+
+        return Pdf::loadView('pdf.order-invoice', [
+            'order' => $order,
+            'invoice' => (object) [
+                'invoice_number' => $saved?->invoice_number ?? 'INV-'.$order->order_number,
+                'invoice_id' => $saved?->invoice_id ?? 'OID-'.$order->order_number,
+                'invoice_date' => $saved?->invoice_date ?? $order->created_at,
+                'due_date' => $saved?->due_date ?? $order->created_at,
+                'status' => $order->payment_status ?: 'pending',
+                'paid_at' => $saved?->paid_at,
+            ],
+            'totals' => [
+                'subtotal' => (float) $order->orderItems->sum('line_total'),
+                'tax_amount' => (float) $order->tax_amount,
+                'shipping_charges' => (float) $order->shipping_charges,
+                'discount_amount' => (float) $order->discount_amount,
+                'grand_total' => (float) $order->total_amount,
+            ],
+            'amount_in_words' => $this->convertNumberToWords((float) $order->total_amount),
+        ])
+            ->setPaper('A4', 'portrait')
+            ->setOptions(['isHtml5ParserEnabled' => true, 'isRemoteEnabled' => false, 'defaultFont' => 'DejaVu Sans'])
+            ->download('invoice-'.$order->order_number.'.pdf');
+    }
+
     protected function storeInvoicePdf(Order $order, Invoice $invoice): string
     {
         $pdf = Pdf::loadView('pdf.order-invoice', [

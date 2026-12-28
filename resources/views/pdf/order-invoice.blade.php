@@ -1,3 +1,7 @@
+@php
+    // Website and app orders keep the GST rate in tax_per_unit and it is not added to the total; panel orders keep an amount.
+    $taxIsRate = $order->source_platform !== 'admin_panel';
+@endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -70,11 +74,11 @@
     <table class="header">
         <tr>
             <td style="width: 60%;">
-                <div class="title">SRB Computers</div>
-                <div>Tech Park, Mumbai - 400001</div>
-                <div>GSTIN: 27AABCC1234M1Z2</div>
-                <div>Phone: +91 98765 43210</div>
-                <div>Email: info@srbcomputers.com</div>
+                <div class="title">{{ config('company.name') }}</div>
+                <div>{{ config('company.address') }}</div>
+                @if (config('company.gstin'))<div>GSTIN: {{ config('company.gstin') }}</div>@endif
+                <div>Phone: {{ config('company.phone') }}</div>
+                <div>Email: {{ config('company.email') }}</div>
             </td>
             <td style="width: 40%;" class="text-right">
                 <div class="title">INVOICE</div>
@@ -119,11 +123,11 @@
         <thead>
             <tr>
                 <th style="width: 6%;" class="text-center">#</th>
-                <th style="width: 36%;">Item</th>
+                <th style="width: 32%;">Item</th>
                 <th style="width: 10%;" class="text-center">HSN</th>
                 <th style="width: 8%;" class="text-center">Qty</th>
-                <th style="width: 14%;" class="text-right">Rate</th>
-                <th style="width: 10%;" class="text-right">Tax</th>
+                <th style="width: 18%;" class="text-right">Rate</th>
+                <th style="width: 10%;" class="text-right">{{ $taxIsRate ? 'GST %' : 'Tax' }}</th>
                 <th style="width: 16%;" class="text-right">Amount</th>
             </tr>
         </thead>
@@ -137,8 +141,8 @@
                     </td>
                     <td class="text-center">{{ $item->hsn_code ?? '-' }}</td>
                     <td class="text-center">{{ $item->quantity }}</td>
-                    <td class="text-right">Rs {{ number_format((float) $item->unit_price, 2) }}</td>
-                    <td class="text-right">Rs {{ number_format((float) $item->tax_per_unit, 2) }}</td>
+                    <td class="text-right" style="white-space: nowrap;">Rs {{ number_format((float) $item->unit_price, 2) }}</td>
+                    <td class="text-right">{{ $taxIsRate ? rtrim(rtrim(number_format((float) $item->tax_per_unit, 2), '0'), '.').'%' : 'Rs '.number_format((float) $item->tax_per_unit, 2) }}</td>
                     <td class="text-right">Rs {{ number_format((float) $item->line_total, 2) }}</td>
                 </tr>
             @endforeach
@@ -158,10 +162,12 @@
                         <td><strong>Discount</strong></td>
                         <td class="text-right">Rs {{ number_format((float) $totals['discount_amount'], 2) }}</td>
                     </tr>
+                    @unless ($taxIsRate)
                     <tr>
                         <td><strong>Tax</strong></td>
                         <td class="text-right">Rs {{ number_format((float) $totals['tax_amount'], 2) }}</td>
                     </tr>
+                    @endunless
                     <tr>
                         <td><strong>Shipping</strong></td>
                         <td class="text-right">Rs {{ number_format((float) $totals['shipping_charges'], 2) }}</td>

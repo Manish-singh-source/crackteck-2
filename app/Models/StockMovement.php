@@ -15,6 +15,7 @@ class StockMovement extends Model
         'in' => 'Stock in', 'out' => 'Stock out', 'grn' => 'Goods received', 'issue' => 'Issued to engineer', 'engineer_return' => 'Returned by engineer',
         'transfer_in' => 'Transfer in', 'transfer_out' => 'Transfer out', 'transfer_loss' => 'Missing in transfer', 'transfer_damage' => 'Damaged in transfer',
         'adjustment' => 'Stock adjustment', 'damage' => 'Moved to damaged', 'damage_restored' => 'Damaged unit back in stock',
+        'order' => 'Online order', 'order_cancelled' => 'Online order cancelled, back in stock', 'order_branch' => 'Branch corrected at order pickup',
         'sale' => 'Dispatched to customer', 'sales_return' => 'Customer return restocked', 'undelivered' => 'Not delivered, back in stock', 'warranty_replacement' => 'Given as warranty replacement', 'rack' => 'Moved to rack', 'scrap' => 'Scrapped', 'return_received' => 'Customer return received',
     ];
 
@@ -69,6 +70,7 @@ class StockMovement extends Model
             'issue' => [$here, $name($d?->engineer ?? null)],
             'engineer_return' => [$name($d?->engineer ?? null), $here],
             'transfer_in', 'transfer_out', 'transfer_loss', 'transfer_damage' => $d instanceof StockTransfer ? [$d->fromName(), $this->movement_type === 'transfer_loss' ? 'Missing' : $d->toName()] : [$here, $here],
+            'order' => [$here, 'Customer'], 'order_cancelled' => ['Customer', $here],
             'sale' => [$here, 'Customer'], 'sales_return', 'undelivered', 'return_received' => ['Customer', $here], 'warranty_replacement' => [$here, 'Customer'],
             'damage' => [$here, 'Damaged stock'], 'damage_restored' => ['Damaged stock', $here], 'scrap' => [$here, 'Scrap'], 'rack' => [$here, $here],
             default => $this->stock_after >= $this->stock_before ? [$this->movement_type === 'adjustment' ? 'Adjustment' : 'Outside', $here] : [$here, $this->movement_type === 'adjustment' ? 'Adjustment' : 'Outside'],

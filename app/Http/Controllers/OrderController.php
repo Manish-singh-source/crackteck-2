@@ -13,7 +13,9 @@ use App\Models\Product;
 use App\Models\ProductSerial;
 use App\Models\ReturnOrder;
 use App\Models\Staff;
+use App\Services\BranchStockService;
 use App\Services\OrderDeliveryService;
+use App\Services\OrderStock;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -157,7 +159,7 @@ class OrderController extends Controller
             ]);
 
             // Optional: Update product quantities after order confirmation
-            $this->updateProductQuantities($order);
+            BranchStockService::forDocument($order, 'order', fn () => $this->updateProductQuantities($order));
 
             DB::commit();
 
@@ -196,7 +198,7 @@ class OrderController extends Controller
             'notes' => 'nullable|string|max:1000',
         ]);
         if ($request->status !== $order->status) {
-            OrderDeliveryService::requirePerson($request->status, $order->assigned_person_id);
+            OrderDeliveryService::guardStatus($order, $request->status);
         }
 
         try {
@@ -600,7 +602,7 @@ class OrderController extends Controller
         try {
             $order = Order::findOrFail($id);
             if ($request->status && $request->status !== $order->status) {
-                OrderDeliveryService::requirePerson($request->status, $order->assigned_person_id);
+                OrderDeliveryService::guardStatus($order, $request->status);
             }
             $oldOrderStatus = $order->status;
             $oldStatus = $order->status;
@@ -728,6 +730,7 @@ class OrderController extends Controller
 
         try {
             DB::transaction(function () use ($order, $picks) {
+                $handedOver = collect();
                 foreach ($order->orderItems as $item) {
                     if (! isset($picks[$item->id])) {
                         continue;
@@ -746,7 +749,9 @@ class OrderController extends Controller
                         throw new \RuntimeException('A picked serial was taken by another order. Please pick again.');
                     }
                     $locked->each(fn ($s) => $s->update(['status' => 'dispatched']));
+                    $handedOver = $handedOver->concat($locked);
                 }
+                OrderStock::pickedFrom($order, $handedOver);
 
                 $order->status = 'product_taken';
                 $order->shipped_at = now();
@@ -807,47 +812,7 @@ class OrderController extends Controller
     {
         try {
 
-            $order = Order::with(['customer', 'orderItems', 'orderPayments', 'billingAddress', 'shippingAddress'])
-                ->findOrFail($id);
-
-            $totals = $this->calculateOrderTotals($order);
-
-            $invoiceData = [
-                'order' => $order,
-                'totals' => $totals,
-                'invoice_number' => 'INV-'.$order->order_number,
-                'invoice_date' => $order->created_at->format('d/m/Y'),
-                'amount_in_words' => $this->convertNumberToWords($totals['grand_total']),
-                'company' => [
-                    'name' => 'SRB Computers',
-                    'address' => 'Tech Park, Mumbai - 400001',
-                    'gstin' => '27AABCC1234M1Z2',
-                    'phone' => '+91 98765 43210',
-                    'email' => 'info@srbcomputers.com',
-                ],
-            ];
-
-            // Standalone template with no remote assets: the admin layout made the PDF
-            // renderer request its own server, which hangs on a single-process server.
-            $payment = $order->orderPayments->first();
-            $invoice = (object) [
-                'invoice_number' => $invoiceData['invoice_number'],
-                'invoice_id' => 'OID-'.$order->order_number,
-                'invoice_date' => $order->created_at,
-                'due_date' => $order->created_at,
-                'status' => $order->payment_status ?? $payment->status ?? 'pending',
-                'paid_at' => null,
-            ];
-
-            return Pdf::loadView('pdf.order-invoice', [
-                'order' => $order,
-                'invoice' => $invoice,
-                'totals' => $totals,
-                'amount_in_words' => $invoiceData['amount_in_words'],
-            ])
-                ->setPaper('A4', 'portrait')
-                ->setOptions(['isHtml5ParserEnabled' => true, 'isRemoteEnabled' => false, 'defaultFont' => 'DejaVu Sans'])
-                ->download('invoice-'.$order->order_number.'.pdf');
+            return app(\App\Actions\GenerateOrderInvoiceAction::class)->download(Order::findOrFail($id));
         } catch (\Exception $e) {
 
             Log::error('Invoice PDF Error: '.$e->getMessage(), [

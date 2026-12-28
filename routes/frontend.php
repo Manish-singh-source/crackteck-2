@@ -246,6 +246,7 @@ Route::prefix('/website')->group(function () {
 
         // Order details page (requires authentication)
         Route::get('/order-details/{orderNumber}', 'orderDetails')->name('order-details')->middleware('auth:customer_web');
+        Route::get('/order-details/{orderNumber}/invoice', 'downloadInvoice')->name('order-details.invoice')->middleware('auth:customer_web');
     });
 
     // Reward Routes

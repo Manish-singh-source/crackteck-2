@@ -92,7 +92,12 @@
                     </li>
                 </ul>
                 <div class="order-detail-wrap">
-                    <h5 class="fw-bold">Order details</h5>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <h5 class="fw-bold">Order details</h5>
+                        @if ($order->hasInvoice())
+                            <a href="{{ route('order-details.invoice', ['orderNumber' => $order->order_number]) }}" class="btn btn-outline-primary btn-sm">Download Invoice</a>
+                        @endif
+                    </div>
                     <div class="tf-order_history-table">
                         <table class="table_def">
                             <thead class="table-light text-start">

@@ -76,6 +76,17 @@ class DeliveryBoardController extends Controller
         return back()->with('success', 'Order '.$order->order_number.' is now '.OrderDeliveryService::STAGES[$order->status].'.');
     }
 
+    /** Goods of a cancelled order that were with the delivery person are in the warehouse again. */
+    public function goodsBack($id)
+    {
+        $order = Order::findOrFail($id);
+        if ($order->status !== Order::STATUS_CANCELLED || ! \App\Services\OrderStock::giveBack($order, 'cancelled order, goods received back')) {
+            return back()->withErrors(['status' => 'There are no goods to take back for this order.']);
+        }
+
+        return back()->with('success', $order->order_number.': the goods are back in stock.');
+    }
+
     public function recordCash(Request $request, $id)
     {
         $order = Order::with(['orderPayments', 'cashReceived'])->findOrFail($id);

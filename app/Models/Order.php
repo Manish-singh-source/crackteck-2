@@ -122,8 +122,13 @@ class Order extends Model
         static::updated(function ($order) {
             if ($order->wasChanged('status')) {
                 \App\Services\OrderDeliveryService::logChange($order, $order->getOriginal('status'));
+                if ($order->status === self::STATUS_CANCELLED) {
+                    \App\Services\OrderStock::cancelled($order, $order->getOriginal('status'));
+                }
             }
         });
+
+        static::deleting(fn ($order) => \App\Services\OrderStock::deleting($order));
 
         // Warranty Master: register warranties for the delivered units.
         static::saved(function ($order) {
@@ -202,6 +207,13 @@ class Order extends Model
     public function payments()
     {
         return $this->hasMany(Payment::class);
+    }
+
+    /** Cash on delivery orders have an invoice from the start, online orders once they are paid; cancelled ones never. */
+    public function hasInvoice(): bool
+    {
+        return $this->status !== self::STATUS_CANCELLED
+            && (in_array($this->payment_status, ['completed', 'refunded'], true) || $this->orderPayments()->where('payment_method', 'cod')->exists());
     }
 
     public function invoices()

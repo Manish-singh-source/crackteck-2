@@ -121,6 +121,23 @@ class OrderDeliveryService
         }
     }
 
+    /** For forms that change the status of an existing order. */
+    public static function guardStatus(Order $order, string $status): void
+    {
+        if ($order->status === 'cancelled') {
+            self::refuse('A cancelled order cannot be opened again: its goods went back to stock. Create a new order.');
+        }
+        self::requirePerson($status, $order->assigned_person_id);
+    }
+
+    public function tellCancelledOnTheWay(Order $order): void
+    {
+        if ($person = Staff::find($order->assigned_person_id)) {
+            $this->tell($person, 'Order cancelled', "Order {$order->order_number} was cancelled. Do not deliver it; bring the goods back to the warehouse.", $order);
+        }
+        StaffAlert::send('Order cancelled while out for delivery', "{$order->order_number}: confirm on the delivery board when the goods are back.", 'delivery', 'delivery.order', ['stage' => 'cancelled']);
+    }
+
     private function deliveryPerson(?int $staffId): Staff
     {
         $person = $staffId ? Staff::find($staffId) : null;

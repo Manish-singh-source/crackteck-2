@@ -1182,10 +1182,14 @@ $isProcessed = in_array($currentStatus, [
 
                     {{-- Assign Engineer Card --}}
                     <!-- Assign Engineer Card -->
-                    @if ($request->status === 'escalated')
+                    @php
+                        $canReassign = $request->service_type !== 'amc' && $request->activeAssignment
+                            && in_array($request->status, \App\Models\ServiceRequest::REASSIGNABLE_STATUSES, true);
+                    @endphp
+                    @if ($request->status === 'escalated' || $canReassign)
                         <div class="card">
                             <div class="card-header border-bottom-dashed">
-                                <h5 class="card-title mb-0">Assign Engineer</h5>
+                                <h5 class="card-title mb-0">{{ $canReassign ? 'Reassign Engineer' : 'Assign Engineer' }}</h5>
                             </div>
                             <div class="card-body">
                                 <form id="assignEngineerForm">
@@ -1259,7 +1263,7 @@ $isProcessed = in_array($currentStatus, [
                                     </div>
 
                                     <button type="submit" class="btn btn-primary">
-                                        <i class="mdi mdi-account-plus"></i> Assign Engineer
+                                        <i class="mdi mdi-account-plus"></i> {{ $canReassign ? 'Reassign Engineer' : 'Assign Engineer' }}
                                     </button>
                                 </form>
                             </div>

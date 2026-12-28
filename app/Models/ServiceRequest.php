@@ -8,6 +8,9 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 class ServiceRequest extends Model
 {
+    /** An engineer is assigned but work has not started, so the case can still be given to someone else. */
+    public const REASSIGNABLE_STATUSES = ['assigned_engineer', 'engineer_approved'];
+
     //
     use LogsActivity;
 

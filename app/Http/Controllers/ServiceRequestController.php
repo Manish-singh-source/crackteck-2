@@ -2244,7 +2244,13 @@ class ServiceRequestController extends Controller
             'productReturns', // Load return diagnosis data
             'remoteSupportJob',
             'remoteSupportJob.engineer',
-        ])->findOrFail($id);
+        ])->find($id);
+
+        // Deleted case or an old link: go back to the list with a message instead of a bare 404 page.
+        if (! $request) {
+            return redirect()->route('service-request.index')
+                ->with('error', 'Service request #' . $id . ' was not found. It may have been deleted. Please open it from this list.');
+        }
 
         // dd($request);
 
@@ -2956,7 +2962,8 @@ class ServiceRequestController extends Controller
                 }
             } else {
                 // 'pending': a field engineer can be sent directly, without a remote support job first.
-                if (! in_array($serviceRequest->status, ['pending', 'active', 'admin_approved', 'engineer_not_approved', 'in_transfer', 'escalated'])) {
+                // 'assigned_engineer' / 'engineer_approved': reassign before the work has started.
+                if (! in_array($serviceRequest->status, ['pending', 'active', 'admin_approved', 'engineer_not_approved', 'in_transfer', 'escalated', ...ServiceRequest::REASSIGNABLE_STATUSES])) {
                     return response()->json([
                         'success' => false,
                         'message' => 'Engineer can only be assigned to approved requests.',
@@ -2968,6 +2975,17 @@ class ServiceRequestController extends Controller
             $previousAssignment = AssignedEngineer::where('service_request_id', $serviceRequest->id)
                 ->where('status', 'active')
                 ->first();
+
+            if ($previousAssignment && in_array($serviceRequest->status, ServiceRequest::REASSIGNABLE_STATUSES, true)
+                && $request->assignment_type === 'individual' && $previousAssignment->assignment_type === 'individual'
+                && (int) $previousAssignment->engineer_id === (int) $request->engineer_id) {
+                DB::rollBack();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This engineer is already assigned. Please select a different engineer.',
+                ], 422);
+            }
 
             if ($previousAssignment) {
                 $previousAssignment->update([

@@ -15,28 +15,49 @@ class ServiceRequestProductReturn extends Model
         'pickups_id',
         'assigned_person_type',
         'assigned_person_id',
+        'reinstallation',
+        'instructions',
         'status',
         'otp',
         'otp_expiry',
-        'admin_approved_at',
         'assigned_at',
-        'approved_at',
+        'accepted_at',
         'picked_at',
-        'received_at',
+        'delivered_at',
+        'installation_notes',
+        'installed_at',
+        'installed_by',
         'cancelled_at',
-        'returned_at',
+        'cancel_reason',
+        'cancelled_by',
     ];
 
     protected $casts = [
-        'admin_approved_at' => 'datetime',
+        'reinstallation' => 'boolean',
         'assigned_at' => 'datetime',
-        'approved_at' => 'datetime',
+        'accepted_at' => 'datetime',
         'picked_at' => 'datetime',
-        'received_at' => 'datetime',
+        'delivered_at' => 'datetime',
+        'installed_at' => 'datetime',
         'cancelled_at' => 'datetime',
-        'returned_at' => 'datetime',
         'otp_expiry' => 'datetime',
     ];
+
+    /** The device has not left the service centre yet. */
+    public function canBeChanged(): bool
+    {
+        return in_array($this->status, ['pending', 'assigned', 'accepted'], true);
+    }
+
+    public function awaitingInstallation(): bool
+    {
+        return $this->reinstallation && $this->status === 'delivered' && ! $this->installed_at;
+    }
+
+    public function taskLabel(): string
+    {
+        return $this->reinstallation ? 'delivery and reinstallation' : 'delivery to the customer';
+    }
 
     /**
      * Get the service request that owns this return.

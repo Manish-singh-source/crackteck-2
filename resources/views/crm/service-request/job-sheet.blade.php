@@ -83,10 +83,16 @@
                 <tr><th>Repair</th><td>{{ $label($est->repair_status) }}{{ $est->repair_completed_at ? ' · done '.\Carbon\Carbon::parse($est->repair_completed_at)->format('d M Y').' by '.($staff[$est->repair_completed_by] ?? '—') : '' }}</td>
                     <th>Quality check</th><td>{{ $label($est->qc_status) }}{{ $est->qc_at ? ' · '.\Carbon\Carbon::parse($est->qc_at)->format('d M Y').' by '.($staff[$est->qc_by] ?? '—') : '' }}{{ $est->qc_failed_count ? ' (failed '.$est->qc_failed_count.'×)' : '' }}</td></tr>
                 @if ($est->repair_notes || $est->qc_notes)<tr><th>Repair / QC notes</th><td colspan="3" class="text">{{ trim($est->repair_notes."\n".$est->qc_notes) }}</td></tr>@endif
+                @foreach (json_decode((string) $est->qc_history, true) ?: [] as $check)
+                    @if ($check['result'] === 'failed')<tr><th>Failed quality check</th><td colspan="3" class="text">{{ \Carbon\Carbon::parse($check['at'])->format('d M Y') }}: {{ $check['notes'] }}</td></tr>@endif
+                @endforeach
                 @foreach (json_decode((string) $est->items, true) ?: [] as $it)
                     @if ($loop->first)<tr><th colspan="4">Estimate lines</th></tr>@endif
                     <tr><td colspan="2">{{ $it['description'] ?? ($it['name'] ?? 'Item') }}</td><td>{{ $it['quantity'] ?? ($it['qty'] ?? 1) }} × ₹{{ number_format((float) ($it['unit_price'] ?? ($it['price'] ?? 0)), 2) }}</td><td>{{ $label($it['type'] ?? null) }}</td></tr>
                 @endforeach
+            @endif
+            @if ($return = $returns->get($product->id)?->first())
+                <tr><th>{{ $return->reinstallation ? 'Delivery and reinstallation' : 'Delivery' }}</th><td colspan="3" class="text">{{ $name($return->assignedPerson) ?? '—' }} · {{ $return->delivered_at ? 'delivered '.$return->delivered_at->format('d M Y') : $label($return->status) }}{{ $return->reinstallation ? ' · '.($return->installed_at ? 'installed '.$return->installed_at->format('d M Y')."\n".$return->installation_notes : 'installation pending') : '' }}</td></tr>
             @endif
         </table>
     @endif

@@ -205,6 +205,16 @@ class RepairEstimateService
                 'qc_by' => $staffId,
                 'qc_at' => now(),
                 'qc_failed_count' => $estimate->qc_failed_count + ($passed ? 0 : 1),
+                'qc_history' => [...$estimate->qcAttempts(), [
+                    'result' => $passed ? 'passed' : 'failed',
+                    'checklist' => $checklist,
+                    'notes' => $notes,
+                    'by' => $staffId,
+                    'at' => now()->toDateTimeString(),
+                    'repair_notes' => $estimate->repair_notes,
+                    'repaired_by' => $estimate->repair_completed_by,
+                    'repaired_at' => $estimate->repair_completed_at?->toDateTimeString(),
+                ]],
             ] + ($passed ? [] : [
                 // Back to the bench.
                 'repair_status' => 'in_progress',

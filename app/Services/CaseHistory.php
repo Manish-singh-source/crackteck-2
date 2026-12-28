@@ -161,9 +161,11 @@ class CaseHistory
         foreach ($this->rows('service_request_product_returns', 'request_id', $caseId) as $row) {
             $detail = ($products[$row->product_id] ?? 'Product').($row->assigned_person_id ? ' - '.$this->name($row->assigned_person_id) : '');
             $this->stamps($row, [
-                'assigned_at' => 'Return assigned', 'accepted_at' => 'Return accepted', 'picked_at' => 'Return picked up',
-                'delivered_at' => 'Return delivered', 'cancelled_at' => 'Return cancelled',
+                'assigned_at' => $row->reinstallation ? 'Return and reinstallation assigned' : 'Return assigned',
+                'accepted_at' => 'Return accepted', 'picked_at' => 'Return picked up', 'delivered_at' => 'Return delivered',
             ], $detail);
+            $this->add($row->cancelled_at, 'Return cancelled', $detail.($row->cancel_reason ? " ({$row->cancel_reason})" : ''), $this->staff[$row->cancelled_by ?? 0] ?? null);
+            $this->add($row->installed_at, 'Device reinstalled', ($products[$row->product_id] ?? 'Product')." - {$row->installation_notes}", $this->staff[$row->installed_by ?? 0] ?? null);
         }
     }
 
@@ -217,13 +219,20 @@ class CaseHistory
         }
 
         if (\Illuminate\Support\Facades\Schema::hasTable('repair_estimates')) {
-            foreach ($this->rows('repair_estimates', 'service_request_id', $caseId) as $row) {
+            foreach (\App\Models\RepairEstimate::where('service_request_id', $caseId)->get() as $row) {
                 $detail = "{$row->estimate_number} - ₹".number_format((float) $row->grand_total, 2);
                 $this->add($row->created_at, 'Repair estimate created', $detail);
                 $this->add($row->sent_at, 'Repair estimate sent to customer', $detail);
                 $this->add($row->responded_at, 'Repair estimate '.(['approved' => 'approved', 'rejected' => 'rejected'][$row->status] ?? 'answered').' by customer', $detail.($row->response_note ? " ({$row->response_note})" : ''));
                 $this->add($row->parts_deducted_at, 'Repair parts taken from stock', $row->estimate_number);
-                $this->add($row->repair_completed_at, 'Repair completed', $detail.($row->repair_notes ? " - {$row->repair_notes}" : ''));
+                $this->add($row->repair_completed_at, 'Repair completed', $detail.($row->repair_notes ? " - {$row->repair_notes}" : ''), $this->staff[$row->repair_completed_by ?? 0] ?? null);
+                foreach ($row->qcAttempts() as $check) {
+                    $failed = $check['result'] === 'failed';
+                    if ($failed) { // the estimate itself only keeps the last completion
+                        $this->add($check['repaired_at'] ?? null, 'Repair completed', $row->estimate_number.' - '.($check['repair_notes'] ?? ''), $this->staff[$check['repaired_by'] ?? 0] ?? null);
+                    }
+                    $this->add($check['at'], $failed ? 'Quality check failed' : 'Quality check passed', "{$row->estimate_number} - {$check['notes']}", $this->staff[$check['by'] ?? 0] ?? null);
+                }
             }
         }
 

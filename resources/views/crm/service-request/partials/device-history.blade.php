@@ -36,7 +36,7 @@
                             </td>
                             <td>
                                 @forelse ($h->history_estimates as $est)
-                                    <div>{{ $est->estimate_number }} · ₹{{ number_format($est->grand_total, 2) }}@if ($est->qc_status) · QC {{ $est->qc_status }}@endif</div>
+                                    <div>{{ $est->estimate_number }} · ₹{{ number_format($est->grand_total, 2) }}@if ($est->qc_status) · QC {{ $est->qc_status }}@if ($est->qc_failed_count) (failed {{ $est->qc_failed_count }}×)@endif @endif</div>
                                 @empty
                                     —
                                 @endforelse

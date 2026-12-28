@@ -843,6 +843,11 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         Route::post('/crm/service-request/assign-return', 'assignReturn')->name('service-request.assign-return');
         Route::post('/crm/service-request/return-picked', 'returnPicked')->name('service-request.return-picked');
 
+        // Change / cancel a return, record the reinstallation
+        Route::post('/crm/service-request/returns/{return}/change', [\App\Http\Controllers\DeviceReturnController::class, 'change'])->name('service-request.return-change');
+        Route::post('/crm/service-request/returns/{return}/cancel', [\App\Http\Controllers\DeviceReturnController::class, 'cancel'])->name('service-request.return-cancel');
+        Route::post('/crm/service-request/returns/{return}/installation', [\App\Http\Controllers\DeviceReturnController::class, 'installation'])->name('service-request.return-installation');
+
         // Mark part as picked from warehouse
         Route::post('/crm/service-request/part-picked', 'partPicked')->name('service-request.part-picked');
         Route::post('/crm/service-request/{request_id}/products/{product_id}/record-part-usage', 'recordPartUsage')->name('service-request.record-part-usage');

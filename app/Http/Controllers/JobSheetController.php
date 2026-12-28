@@ -61,7 +61,10 @@ class JobSheetController extends Controller
             ->merge($estimates->flatten()->pluck('repair_completed_by'))->merge($estimates->flatten()->pluck('qc_by'))->filter()->unique();
         $staff = DB::table('staff')->whereIn('id', $staffIds)->get()->mapWithKeys(fn ($s) => [$s->id => trim("{$s->first_name} {$s->last_name}")]);
 
-        return view('crm.service-request.job-sheet', compact('case', 'remoteFixes', 'parts', 'staff', 'pickups', 'estimates'));
+        $returns = \App\Models\ServiceRequestProductReturn::with('assignedPerson')->where('request_id', $case->id)
+            ->where('status', '!=', 'cancelled')->latest('id')->get()->groupBy('product_id');
+
+        return view('crm.service-request.job-sheet', compact('case', 'remoteFixes', 'parts', 'staff', 'pickups', 'estimates', 'returns'));
     }
 
     public function saveWorkPerformed(Request $request, $id, $productId)

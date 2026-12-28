@@ -72,7 +72,7 @@ class ReturnRequestController extends Controller
             ->where('assigned_person_id', $request->user_id)
             ->when($request->filled('status'), function ($query) use ($request) {
                 return $query->where('status', $request->status);
-            })
+            }, fn ($query) => $query->where('status', '!=', 'cancelled'))
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -196,6 +196,13 @@ class ReturnRequestController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Return request is already accepted.',
+            ], 400);
+        }
+
+        if (! in_array($returnRequest->status, ['pending', 'assigned'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This return can no longer be accepted. Current status: '.$returnRequest->status,
             ], 400);
         }
 
@@ -340,6 +347,8 @@ class ReturnRequestController extends Controller
             'role_id' => 'required|in:1,2',
             'user_id' => 'required',
             'otp' => 'required|digits:4',
+            // Optional: only for returns with reinstallation, when it is done during the same visit
+            'installation_notes' => 'nullable|string|max:2000',
         ]);
 
         if ($validator->fails()) {
@@ -395,6 +404,11 @@ class ReturnRequestController extends Controller
             $returnRequest->otp_expiry = null;
             $returnRequest->status = 'delivered';
             $returnRequest->delivered_at = now();
+            if ($returnRequest->reinstallation && $request->filled('installation_notes')) {
+                $returnRequest->installation_notes = $request->installation_notes;
+                $returnRequest->installed_at = now();
+                $returnRequest->installed_by = $returnRequest->assigned_person_id;
+            }
             $returnRequest->save();
 
             // Update the associated pickup status to 'completed' when return is delivered
@@ -414,6 +428,7 @@ class ReturnRequestController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'OTP verified successfully. Return status updated to delivered.',
+                'installation_pending' => $returnRequest->awaitingInstallation(),
             ], 200);
 
         } catch (\Exception $e) {
@@ -430,5 +445,40 @@ class ReturnRequestController extends Controller
                 'message' => 'An error occurred while verifying OTP: '.$e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * (6) Record the reinstallation after the device has been delivered
+     */
+    public function recordInstallation(Request $request, $id, \App\Services\DeviceReturnService $returns)
+    {
+        $validator = Validator::make($request->all(), [
+            'role_id' => 'required|in:1,2',
+            'user_id' => 'required',
+            'installation_notes' => 'required|string|max:2000',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validator->errors()], 422);
+        }
+
+        $returnRequest = ServiceRequestProductReturn::find($id);
+
+        if (! $returnRequest) {
+            return response()->json(['success' => false, 'message' => 'Return request not found.'], 404);
+        }
+
+        if ($returnRequest->assigned_person_type !== $this->getRoleId($request->role_id) ||
+            $returnRequest->assigned_person_id != $request->user_id) {
+            return response()->json(['success' => false, 'message' => 'You do not have access to this return request.'], 403);
+        }
+
+        try {
+            $returnRequest = $returns->recordInstallation($returnRequest, $request->installation_notes, (int) $returnRequest->assigned_person_id);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first()], 400);
+        }
+
+        return response()->json(['success' => true, 'message' => 'Reinstallation recorded.', 'return_request' => $returnRequest]);
     }
 }

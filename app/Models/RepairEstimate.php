@@ -44,6 +44,7 @@ class RepairEstimate extends Model
         'qc_by',
         'qc_at',
         'qc_failed_count',
+        'qc_history',
         'created_by',
     ];
 
@@ -66,6 +67,7 @@ class RepairEstimate extends Model
         'repair_completed_at' => 'datetime',
         'parts_deducted_at' => 'datetime',
         'qc_checklist' => 'array',
+        'qc_history' => 'array',
         'qc_at' => 'datetime',
         'parts_total' => 'decimal:2',
         'labour_total' => 'decimal:2',
@@ -131,6 +133,26 @@ class RepairEstimate extends Model
     public function qcBy()
     {
         return $this->belongsTo(Staff::class, 'qc_by');
+    }
+
+    /**
+     * Every quality check attempt, oldest first. Repairs checked before attempts were
+     * kept have only their latest result.
+     */
+    public function qcAttempts(): array
+    {
+        if ($this->qc_history) {
+            return $this->qc_history;
+        }
+
+        return $this->qc_at ? [[
+            // A rework keeps the failed attempt's notes until it is checked again.
+            'result' => $this->qc_status === 'pending' ? 'failed' : $this->qc_status,
+            'checklist' => $this->qc_checklist,
+            'notes' => $this->qc_notes,
+            'by' => $this->qc_by,
+            'at' => $this->qc_at->toDateTimeString(),
+        ]] : [];
     }
 
     public function partLines(): array

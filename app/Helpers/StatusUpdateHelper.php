@@ -79,6 +79,12 @@ class StatusUpdateHelper
                 return false;
             }
 
+            // A device that must be reinstalled is not finished until the installation is recorded
+            if (ServiceRequestProductReturn::where('request_id', $serviceRequestId)->where('status', 'delivered')
+                ->where('reinstallation', true)->whereNull('installed_at')->exists()) {
+                return false;
+            }
+
             // Check if service has any pickups with returned status
             $hasReturnedPickups = ServiceRequestProductPickup::where('request_id', $serviceRequestId)
                 ->where('status', 'completed')

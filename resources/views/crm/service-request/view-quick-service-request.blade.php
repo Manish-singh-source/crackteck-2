@@ -1516,89 +1516,7 @@ $isProcessed = in_array($currentStatus, [
                                                 </table>
                                             </div>
 
-                                            {{-- Return History Section - Show when pickup status is returned --}}
-                                            @if (isset($pickups) && $pickups->where('status', 'returned')->count() > 0)
-                                                @foreach ($pickups->where('status', 'returned') as $returnedPickup)
-                                                    @php
-                                                        $returnRecord = App\Models\ServiceRequestProductReturn::where(
-                                                            'pickups_id',
-                                                            $returnedPickup->id,
-                                                        )->first();
-                                                    @endphp
-                                                    @if ($returnRecord)
-                                                        <div class="mt-3 p-3 border rounded">
-                                                            <h6 class="fw-semibold mb-3">
-                                                                <i class="mdi mdi-truck-delivery text-info"></i>
-                                                                Return Delivery History -
-                                                                {{ $returnedPickup->serviceRequestProduct->name ?? 'N/A' }}
-                                                            </h6>
-                                                            <div class="row">
-                                                                <div class="col-md-12">
-                                                                    <ul class="list-group list-group-flush">
-                                                                        <li
-                                                                            class="list-group-item border-0 px-0 py-1 d-flex justify-content-between">
-                                                                            <span class="fw-semibold">Assigned Person
-                                                                                Type:</span>
-                                                                            <span>
-                                                                                @if ($returnRecord->assigned_person_type === 'delivery_man')
-                                                                                    <span class="badge bg-info">Delivery
-                                                                                        Man</span>
-                                                                                @else
-                                                                                    <span
-                                                                                        class="badge bg-primary">Engineer</span>
-                                                                                @endif
-                                                                            </span>
-                                                                        </li>
-                                                                        <li
-                                                                            class="list-group-item border-0 px-0 py-1 d-flex justify-content-between">
-                                                                            <span class="fw-semibold">Assigned To:</span>
-                                                                            <span>{{ $returnRecord->assignedPerson->first_name ?? 'N/A' }}
-                                                                                {{ $returnRecord->assignedPerson->last_name ?? '' }}</span>
-                                                                        </li>
-                                                                        <li
-                                                                            class="list-group-item border-0 px-0 py-1 d-flex justify-content-between">
-                                                                            <span class="fw-semibold">Return Status:</span>
-                                                                            <span
-                                                                                class="badge bg-success">{{ ucfirst($returnRecord->status) }}</span>
-                                                                        </li>
-                                                                    </ul>
-                                                                </div>
-                                                                <div class="col-md-12">
-                                                                    <ul class="list-group list-group-flush">
-                                                                        <li
-                                                                            class="list-group-item border-0 px-0 py-1 d-flex justify-content-between">
-                                                                            <span class="fw-semibold">Assigned At:</span>
-                                                                            <span>{{ $returnRecord->assigned_at ? $returnRecord->assigned_at->format('d M Y, h:i A') : 'N/A' }}</span>
-                                                                        </li>
-                                                                        <li
-                                                                            class="list-group-item border-0 px-0 py-1 d-flex justify-content-between">
-                                                                            <span class="fw-semibold">Accepted At:</span>
-                                                                            <span>{{ $returnRecord->accepted_at ? \Carbon\Carbon::parse($returnRecord->accepted_at)->format('d M Y, h:i A') : 'N/A' }}</span>
-                                                                        </li>
-                                                                        <li
-                                                                            class="list-group-item border-0 px-0 py-1 d-flex justify-content-between">
-                                                                            <span class="fw-semibold">Picked At:</span>
-                                                                            <span>{{ $returnRecord->picked_at ? \Carbon\Carbon::parse($returnRecord->picked_at)->format('d M Y, h:i A') : 'N/A' }}</span>
-                                                                        </li>
-                                                                        <li
-                                                                            class="list-group-item border-0 px-0 py-1 d-flex justify-content-between">
-                                                                            <span class="fw-semibold">Delivered At:</span>
-                                                                            <span>{{ $returnRecord->delivered_at ? \Carbon\Carbon::parse($returnRecord->delivered_at)->format('d M Y, h:i A') : 'N/A' }}</span>
-                                                                        </li>
-                                                                    </ul>
-                                                                </div>
-                                                            </div>
-                                                            <div class="mt-2">
-                                                                <span
-                                                                    class="badge bg-success-subtle text-success fw-semibold">
-                                                                    <i class="mdi mdi-check-circle"></i> Product assigned
-                                                                    for delivery to customer
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                    @endif
-                                                @endforeach
-                                            @endif
+                                            @include('crm.service-request.partials.device-returns')
 
                                             {{-- {{$returns}} --}}
                                             {{-- Return Status Update Form - Show when return status is accepted --}}
@@ -1779,10 +1697,7 @@ $isProcessed = in_array($currentStatus, [
                                         @php
                                             $product = $receivedPickup->serviceRequestProduct;
                                             $hasReturn = $product && $product->status === 'completed';
-                                            $existingReturn = App\Models\ServiceRequestProductReturn::where(
-                                                'pickups_id',
-                                                $receivedPickup->id,
-                                            )->first();
+                                            $existingReturn = $caseReturns->first(fn ($r) => $r->pickups_id === $receivedPickup->id && $r->status !== 'cancelled');
                                         @endphp
                                         @if ($hasReturn && !$existingReturn)
                                             <div class="mt-3 p-3 bg-warning-subtle border rounded"
@@ -1885,6 +1800,19 @@ $isProcessed = in_array($currentStatus, [
                                                                 @endforeach
                                                             </select>
                                                         </div>
+                                                    </div>
+
+                                                    <div class="mb-3">
+                                                        <label for="return_reinstallation_{{ $receivedPickup->id }}" class="form-label">Work</label>
+                                                        <select name="reinstallation" id="return_reinstallation_{{ $receivedPickup->id }}" class="form-select">
+                                                            <option value="0">Delivery only</option>
+                                                            <option value="1">Delivery + reinstallation</option>
+                                                        </select>
+                                                        <small class="text-muted">Reinstallation needs an engineer. The case stays open until the installation is recorded.</small>
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <label for="return_instructions_{{ $receivedPickup->id }}" class="form-label">Instructions</label>
+                                                        <textarea name="instructions" id="return_instructions_{{ $receivedPickup->id }}" class="form-control" rows="2" maxlength="1000" placeholder="Optional"></textarea>
                                                     </div>
 
                                                     <button type="submit" class="btn btn-warning">

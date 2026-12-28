@@ -499,6 +499,9 @@ Route::prefix('v1')->group(function () {
 
             // (5) Verify OTP and change status to delivered
             Route::post('/return-request/{id}/verify-otp', 'verifyReturnOtp');
+
+            // (6) Record the reinstallation after delivery
+            Route::post('/return-request/{id}/installation', 'recordInstallation');
         });
 
         // Part Request APIs for Delivery Man and Engineer

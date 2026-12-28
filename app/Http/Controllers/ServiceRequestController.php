@@ -2274,6 +2274,10 @@ class ServiceRequestController extends Controller
             ->where('request_id', $id)
             ->where('status', 'accepted')
             ->get();
+        $caseReturns = ServiceRequestProductReturn::with(['serviceRequestProduct', 'assignedPerson'])
+            ->where('request_id', $id)
+            ->latest('id')
+            ->get();
 
         // In-house repair estimates per device, and parts that can go on an estimate.
         $repairEstimates = \App\Models\RepairEstimate::with(['creator', 'respondedBy', 'completedBy'])
@@ -2290,7 +2294,7 @@ class ServiceRequestController extends Controller
             $query->where('stock_quantity', '>', 0);
         }])->where('status', 'active')->get();
 
-        return view('crm/service-request/view-quick-service-request', compact('request', 'engineers', 'remoteEngineers', 'deliveryMen', 'pickups', 'returns', 'warehouses', 'repairEstimates', 'repairParts') + ['caseHistory' => app(\App\Services\CaseHistory::class)->for($request)]);
+        return view('crm/service-request/view-quick-service-request', compact('request', 'engineers', 'remoteEngineers', 'deliveryMen', 'pickups', 'returns', 'caseReturns', 'warehouses', 'repairEstimates', 'repairParts') + ['caseHistory' => app(\App\Services\CaseHistory::class)->for($request)]);
     }
 
     /**
@@ -3500,126 +3504,43 @@ class ServiceRequestController extends Controller
      */
     public function assignReturn(Request $request)
     {
-        // Validate assigned_person_type first
-        $assignedPersonType = $request->assigned_person_type;
-        if (! in_array($assignedPersonType, ['delivery_man', 'engineer'])) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Please select an Assigned Person Type (Delivery Man or Engineer)',
-            ], 422);
-        }
-
-        // Validate assigned person ID based on type
-        if ($assignedPersonType === 'delivery_man') {
-            $validator = Validator::make($request->all(), [
-                'request_id' => 'required|exists:service_requests,id',
-                'product_id' => 'required|exists:service_request_products,id',
-                'pickups_id' => 'required|exists:service_request_product_pickups,id',
-                'assigned_person_type' => 'required|in:delivery_man,engineer',
-                'assigned_person_id' => 'required|exists:staff,id',
-            ]);
-        } else {
-            $validator = Validator::make($request->all(), [
-                'request_id' => 'required|exists:service_requests,id',
-                'product_id' => 'required|exists:service_request_products,id',
-                'pickups_id' => 'required|exists:service_request_product_pickups,id',
-                'assigned_person_type' => 'required|in:delivery_man,engineer',
-                'assigned_person_id' => 'required|exists:staff,id',
-            ]);
-        }
+        $validator = Validator::make($request->all(), [
+            'request_id' => 'required|integer',
+            'product_id' => 'required|integer',
+            'pickups_id' => 'required|integer',
+            'assigned_person_type' => 'required|in:delivery_man,engineer',
+            'assigned_person_id' => 'required|exists:staff,id',
+            'reinstallation' => 'nullable|boolean',
+            'instructions' => 'nullable|string|max:1000',
+        ], [
+            'assigned_person_type.*' => 'Please select an Assigned Person Type (Delivery Man or Engineer)',
+            'assigned_person_id.required' => 'Please select who will return the device.',
+        ]);
 
         if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => $validator->errors()->first(),
-            ], 422);
+            return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
         }
 
-        DB::beginTransaction();
+        $pickup = ServiceRequestProductPickup::where('request_id', $request->request_id)
+            ->where('product_id', $request->product_id)
+            ->find($request->pickups_id);
+
+        if (! $pickup) {
+            return response()->json(['success' => false, 'message' => 'This pickup does not belong to the selected case and device.'], 422);
+        }
 
         try {
-            $serviceRequest = ServiceRequest::findOrFail($request->request_id);
-            $product = ServiceRequestProduct::findOrFail($request->product_id);
-            $pickup = ServiceRequestProductPickup::findOrFail($request->pickups_id);
+            $return = app(\App\Services\DeviceReturnService::class)->assign($pickup, [
+                'reinstallation' => $request->boolean('reinstallation'),
+            ] + $validator->validated(), Auth::id());
 
-            // Get assigned person type and id
-            if ($assignedPersonType === 'delivery_man') {
-                $assignedPersonId = $request->assigned_person_id;
-            } else {
-                $assignedPersonId = $request->assigned_person_id;
-            }
-
-            if (empty($assignedPersonId)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Please select a ' . ($assignedPersonType === 'delivery_man' ? 'Delivery Man' : 'Engineer'),
-                ], 422);
-            }
-
-            // Validate that pickup status is received
-            if ($pickup->status !== 'received') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Return can only be assigned when pickup status is received.',
-                ], 422);
-            }
-
-            // Validate that product status is diagnosis_completed
-            if ($product->status !== 'completed') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Return can only be assigned when product status is diagnosis_completed.',
-                ], 422);
-            }
-
-            // Check if return record already exists for this pickup
-            $existingReturn = ServiceRequestProductReturn::where('pickups_id', $pickup->id)->first();
-
-            if ($existingReturn) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Return has already been assigned for this pickup.',
-                ], 422);
-            }
-
-            // Create new return record
-            $return = ServiceRequestProductReturn::create([
-                'request_id' => $serviceRequest->id,
-                'product_id' => $product->id,
-                'pickups_id' => $pickup->id,
-                'assigned_person_type' => $assignedPersonType,
-                'assigned_person_id' => $assignedPersonId,
-                'status' => 'assigned',
-                'assigned_at' => now(),
-            ]);
-
-            // Update pickup status to 'returned'
-            $pickup->update([
-                'status' => 'returned',
-                'returned_at' => now(),
-            ]);
-
-            // Check and update service request status based on return/pickup/product conditions
-            StatusUpdateHelper::checkAllStatusConditions($pickup->request_id);
-
-            DB::commit();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Return assigned successfully.',
-                'return' => $return,
-            ], 200);
+            return response()->json(['success' => true, 'message' => 'Return assigned successfully.', 'return' => $return]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first()], 422);
         } catch (\Exception $e) {
-            DB::rollBack();
+            Log::error('Return Assignment Failed', ['error' => $e->getMessage()]);
 
-            Log::error('Return Assignment Failed', [
-                'error' => $e->getMessage(),
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Error assigning return: ' . $e->getMessage(),
-            ], 500);
+            return response()->json(['success' => false, 'message' => 'Error assigning return. Please try again.'], 500);
         }
     }
 

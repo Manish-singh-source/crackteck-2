@@ -140,7 +140,13 @@
                     <strong>QC: {{ ucfirst($estimate->qc_status) }}</strong>
                     @if ($estimate->qc_at) {{ $estimate->qc_at->format('d M Y, h:i A') }} by {{ $estimate->qcBy?->first_name ?? 'staff' }} @endif
                     @if ($estimate->qc_failed_count) · QC failures: {{ $estimate->qc_failed_count }} @endif
-                    @if ($estimate->qc_notes)<div class="text-body">{{ $estimate->qc_notes }}</div>@endif
+                    @foreach (array_reverse($estimate->qcAttempts()) as $check)
+                        <div class="text-body text-break">
+                            <span class="fw-semibold {{ $check['result'] === 'failed' ? 'text-danger' : 'text-success' }}">{{ ucfirst($check['result']) }}</span>
+                            <span class="text-muted">{{ \Carbon\Carbon::parse($check['at'])->format('d M Y, h:i A') }}:</span> {{ $check['notes'] }}
+                            @if ($check['result'] === 'failed' && ! empty($check['repair_notes']))<span class="text-muted">(repair done before this check: {{ $check['repair_notes'] }})</span>@endif
+                        </div>
+                    @endforeach
                     @if ($estimate->qc_checklist)
                         <div>@foreach ($estimate->qc_checklist as $key => $ok)<span class="badge {{ $ok ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }} me-1">{{ $ok ? '✔' : '✘' }} {{ \App\Models\RepairEstimate::QC_CHECKS[$key] ?? $key }}</span>@endforeach</div>
                     @endif

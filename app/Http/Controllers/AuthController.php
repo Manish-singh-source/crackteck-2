@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Helpers\FileUpload;
 use App\Models\User;
 use App\Models\Staff;
+use App\Models\StaffAadharDetail;
+use App\Models\StaffPanCardDetail;
+use App\Models\StaffBankDetail;
 use App\Services\Fast2smsService;
 use App\Support\PanelPermission;
 use Illuminate\Http\Request;
@@ -252,15 +255,18 @@ class AuthController extends Controller
             'police_certificate' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
         ]);
 
+        // Typed details are saved with or without a file. A field left empty keeps what is already saved.
         $bank = $staff->bankDetails;
-        $bankData = [
-            'bank_acc_holder_name' => $request->input('bank_acc_holder_name') ?: $bank?->bank_acc_holder_name,
-            'bank_acc_number' => $request->input('bank_acc_number') ?: $bank?->bank_acc_number,
-            'bank_name' => $request->input('bank_name') ?: $bank?->bank_name,
-            'ifsc_code' => $request->input('ifsc_code') ?: $bank?->ifsc_code,
-        ];
-        if ($request->hasFile('passbook_pic') && (in_array(null, $bankData, true) || in_array('', $bankData, true))) {
-            return redirect()->route('profile')->withErrors(['passbook_pic' => 'Enter all bank details before uploading a passbook.'])->withInput();
+        $bankData = [];
+        foreach (['bank_acc_holder_name', 'bank_acc_number', 'bank_name', 'ifsc_code'] as $field) {
+            $bankData[$field] = $request->input($field) ?: $bank?->{$field};
+        }
+        $savingBank = $request->hasFile('passbook_pic') || $request->anyFilled(array_keys($bankData));
+        if ($savingBank && count(array_filter($bankData)) < count($bankData)) {
+            return redirect()->route('profile')->withErrors(['passbook_pic' => 'Enter all four bank details (holder name, account number, bank name, IFSC code).'])->withInput();
+        }
+        if ($savingBank && StaffBankDetail::where('bank_acc_number', $bankData['bank_acc_number'])->where('staff_id', '!=', $staff->id)->exists()) {
+            return redirect()->route('profile')->withErrors(['bank_acc_number' => 'This bank account number is already saved for another staff member.'])->withInput();
         }
 
         $aadharNumber = $request->input('aadhar_number') ?: $staff->aadharDetails?->aadhar_number;
@@ -273,16 +279,22 @@ class AuthController extends Controller
             return redirect()->route('profile')->withErrors(['pan_number' => 'Enter the PAN number before uploading PAN documents.'])->withInput();
         }
 
-        if ($request->hasFile('passbook_pic')) {
-            $bankData['passbook_pic'] = FileUpload::updateFileUpload(
-                $request->file('passbook_pic'),
-                (string) $bank?->passbook_pic,
-                'uploads/crm/staff/passbookPic/'
-            );
-            $staff->bankDetails()->updateOrCreate(
-                ['staff_id' => $staff->id],
-                $bankData
-            );
+        if ($request->filled('aadhar_number') && StaffAadharDetail::where('aadhar_number', $aadharNumber)->where('staff_id', '!=', $staff->id)->exists()) {
+            return redirect()->route('profile')->withErrors(['aadhar_number' => 'This Aadhaar number is already saved for another staff member.'])->withInput();
+        }
+        if ($request->filled('pan_number') && StaffPanCardDetail::where('pan_number', $panNumber)->where('staff_id', '!=', $staff->id)->exists()) {
+            return redirect()->route('profile')->withErrors(['pan_number' => 'This PAN number is already saved for another staff member.'])->withInput();
+        }
+
+        if ($savingBank) {
+            if ($request->hasFile('passbook_pic')) {
+                $bankData['passbook_pic'] = FileUpload::updateFileUpload(
+                    $request->file('passbook_pic'),
+                    (string) $bank?->passbook_pic,
+                    'uploads/crm/staff/passbookPic/'
+                );
+            }
+            $staff->bankDetails()->updateOrCreate(['staff_id' => $staff->id], $bankData);
         }
 
         $workSkillDocuments = [];
@@ -309,7 +321,7 @@ class AuthController extends Controller
                 );
             }
         }
-        if ($identityDocuments !== []) {
+        if ($identityDocuments !== [] || $request->filled('aadhar_number')) {
             $identityDocuments['aadhar_number'] = $aadharNumber;
             $staff->aadharDetails()->updateOrCreate(['staff_id' => $staff->id], $identityDocuments);
         }
@@ -324,7 +336,7 @@ class AuthController extends Controller
                 );
             }
         }
-        if ($panDocuments !== []) {
+        if ($panDocuments !== [] || $request->filled('pan_number')) {
             $panDocuments['pan_number'] = $panNumber;
             $staff->panDetails()->updateOrCreate(['staff_id' => $staff->id], $panDocuments);
         }
@@ -354,7 +366,7 @@ class AuthController extends Controller
             );
         }
 
-        return redirect()->route('profile')->with('success', 'Documents updated successfully!');
+        return redirect()->route('profile')->with('success', 'Details and documents saved successfully!');
     }
 
     public function updatePassword(Request $request)

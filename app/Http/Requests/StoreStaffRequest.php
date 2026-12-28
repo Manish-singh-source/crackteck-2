@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\StaffDocumentRules;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreStaffRequest extends FormRequest
@@ -24,7 +25,7 @@ class StoreStaffRequest extends FormRequest
      */
     public function rules()
     {
-        return [
+        return array_merge([
             // Role / staff table
             'role' => 'required',
             'first_name' => 'required|string|max:255',
@@ -87,7 +88,12 @@ class StoreStaffRequest extends FormRequest
             'police_verification' => 'nullable|in:no,yes',
             'police_verification_status' => 'nullable|in:pending,completed',
             'police_certificate' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
-        ];
+        ], StaffDocumentRules::for($this));
+    }
+
+    public function messages()
+    {
+        return StaffDocumentRules::messages();
     }
 
     /**

@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Rappasoft\LaravelAuthenticationLog\Models\AuthenticationLog;
 use App\Support\PanelPermission;
+use App\Support\StaffDocumentRules;
 use Spatie\Permission\Models\Role;
 
 class StaffController extends Controller
@@ -176,7 +177,7 @@ class StaffController extends Controller
                 }
 
                 // 7. Vehicle
-                if (($validated['vehicle_type'] ?? null) || ($validated['vehicle_number'] ?? null) || ($validated['driving_license_no'] ?? null)) {
+                if (($validated['vehicle_type'] ?? null) || ($validated['vehicle_number'] ?? null) || ($validated['driving_license_no'] ?? null) || $request->hasFile('driving_license_front_path') || $request->hasFile('driving_license_back_path')) {
                     $dlFront = null;
                     if ($request->hasFile('driving_license_front_path')) {
                         $dlFront = FileUpload::fileUpload($request->file('driving_license_front_path'), 'uploads/crm/staff/drivingLicense/');
@@ -188,7 +189,7 @@ class StaffController extends Controller
                     }
 
                     $staff->vehicleDetails()->create([
-                        'vehicle_type' => $validated['vehicle_type'] ?? null,
+                        'vehicle_type' => $validated['vehicle_type'] ?? 'other',
                         'vehicle_number' => $validated['vehicle_number'] ?? null,
                         'driving_license_no' => $validated['driving_license_no'] ?? null,
                         'driving_license_front_path' => $dlFront,
@@ -204,18 +205,19 @@ class StaffController extends Controller
                     }
 
                     $staff->policeVerification()->create([
-                        'police_verification' => $validated['police_verification'] ?? null,
-                        'police_verification_status' => $validated['police_verification_status'] ?? null,
+                        'police_verification' => $validated['police_verification'] ?? 'no',
+                        'police_verification_status' => $validated['police_verification_status'] ?? 'pending',
                         'police_certificate' => $policeCert,
                     ]);
                 }
                 // End
             });
         } catch (\Exception $e) {
+            report($e);
 
             return redirect()->back()
                 ->withInput()
-                ->with('error', 'Error creating staff: ' . $e->getMessage());
+                ->with('error', 'The staff member could not be saved. Please check the details and try again.');
         }
 
         if ($createdStaff && ($error = $this->syncPanelRole($createdStaff, $request))) {
@@ -384,7 +386,7 @@ class StaffController extends Controller
             // Staff main
             'staff_role' => 'required',
             'first_name' => 'required|string|max:255',
-            'last_name' => 'nullable|string|max:255',
+            'last_name' => 'required|string|max:255',
             'phone' => 'required|string|max:20',
             'email' => 'required|email|unique:staff,email,' . $id . ',id',
             'password' => 'nullable|string|min:8|confirmed',
@@ -444,7 +446,8 @@ class StaffController extends Controller
             'police_verification_status' => 'nullable|in:pending,completed',
             'police_certificate' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
         ]);
-
+        $validated->addRules(StaffDocumentRules::for($request, $staff));
+        $validated->setCustomMessages(StaffDocumentRules::messages());
 
         if ($validated->fails()) {
             return back()->withErrors($validated)->withInput();
@@ -457,16 +460,16 @@ class StaffController extends Controller
                 $staff->update([
                     'staff_role' => $request->staff_role,
                     'first_name' => $request->first_name,
-                    'last_name' => $request->last_name ?? null,
+                    'last_name' => $request->last_name,
                     'phone' => $request->phone,
                     'email' => $request->email,
                     'dob' => $request->dob ?? null,
                     'gender' => $request->gender ?? null,
-                    'marital_status' => $request->marital_status ?? null,
-                    'employment_type' => $request->employment_type ?? null,
+                    'marital_status' => $request->marital_status ?: $staff->marital_status,
+                    'employment_type' => $request->employment_type ?: $staff->employment_type,
                     'joining_date' => $request->joining_date ?? null,
                     'assigned_area' => $request->assigned_area ?? null,
-                    'status' => $request->status ?? 'pending',
+                    'status' => $request->status ?: $staff->status,
                 ]);
 
                 // Leave password unchanged unless an administrator enters a new one.
@@ -592,7 +595,7 @@ class StaffController extends Controller
                 // 7. Vehicle
                 if ($request->filled('vehicle_type') || $request->filled('vehicle_number') || $request->filled('driving_license_no') || $request->hasFile('driving_license_front_path') || $request->hasFile('driving_license_back_path')) {
                     $staff->vehicleDetails()->updateOrCreate([], [
-                        'vehicle_type' => $request->vehicle_type ?? optional($staff->vehicleDetails)->vehicle_type,
+                        'vehicle_type' => $request->vehicle_type ?? optional($staff->vehicleDetails)->vehicle_type ?? 'other',
                         'vehicle_number' => $request->vehicle_number ?? optional($staff->vehicleDetails)->vehicle_number,
                         'driving_license_no' => $request->driving_license_no ?? optional($staff->vehicleDetails)->driving_license_no,
                         'driving_license_front_path' => $dlFront ?? optional($staff->vehicleDetails)->driving_license_front_path,
@@ -603,14 +606,15 @@ class StaffController extends Controller
                 // 8. Police verification
                 if ($request->filled('police_verification') || $request->filled('police_verification_status') || $request->hasFile('police_certificate')) {
                     $staff->policeVerification()->updateOrCreate([], [
-                        'police_verification' => $request->police_verification ?? optional($staff->policeVerification)->police_verification,
-                        'police_verification_status' => $request->police_verification_status ?? optional($staff->policeVerification)->police_verification_status,
+                        'police_verification' => $request->police_verification ?? optional($staff->policeVerification)->police_verification ?? 'no',
+                        'police_verification_status' => $request->police_verification_status ?? optional($staff->policeVerification)->police_verification_status ?? 'pending',
                         'police_certificate' => $policeCert ?? optional($staff->policeVerification)->police_certificate,
                     ]);
                 }
             });
         } catch (\Exception $e) {
-            // dd($e->getMessage());
+            report($e);
+
             return redirect()->back()
                 ->withInput()
                 ->withErrors(['error' => 'An error occurred while updating the staff data. Please try again.']);

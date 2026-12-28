@@ -209,6 +209,48 @@
                                             </div>
                                         </div>
 
+                                        <div class="col-12 mt-4">
+                                            <div class="card border mb-0">
+                                                <div class="card-header">
+                                                    <h4 class="card-title mb-0">Staff Documents</h4>
+                                                    <small class="text-muted">Upload JPG, PNG, or PDF files up to 5 MB each.</small>
+                                                </div>
+                                                <div class="card-body">
+                                                    <form action="{{ route('staff.profile.documents.update') }}" method="POST" enctype="multipart/form-data">
+                                                        @csrf
+                                                        <div class="row">
+                                                            @php
+                                                                $documentFields = [
+                                                                    ['name' => 'passbook_pic', 'label' => 'Passbook', 'current' => $profileStaff->bankDetails?->passbook_pic],
+                                                                    ['name' => 'qualification_certifications', 'label' => 'Qualification Certificate', 'current' => $profileStaff->workSkills?->qualification_certifications],
+                                                                    ['name' => 'address_proof', 'label' => 'Address Proof', 'current' => $profileStaff->workSkills?->address_proof],
+                                                                    ['name' => 'aadhar_front_path', 'label' => 'Aadhaar Front', 'current' => $profileStaff->aadharDetails?->aadhar_front_path],
+                                                                    ['name' => 'aadhar_back_path', 'label' => 'Aadhaar Back', 'current' => $profileStaff->aadharDetails?->aadhar_back_path],
+                                                                    ['name' => 'pan_card_front_path', 'label' => 'PAN Card Front', 'current' => $profileStaff->panDetails?->pan_card_front_path],
+                                                                    ['name' => 'pan_card_back_path', 'label' => 'PAN Card Back', 'current' => $profileStaff->panDetails?->pan_card_back_path],
+                                                                    ['name' => 'driving_license_front_path', 'label' => 'Driving Licence Front', 'current' => $profileStaff->vehicleDetails?->driving_license_front_path],
+                                                                    ['name' => 'driving_license_back_path', 'label' => 'Driving Licence Back', 'current' => $profileStaff->vehicleDetails?->driving_license_back_path],
+                                                                    ['name' => 'police_certificate', 'label' => 'Police Verification Certificate', 'current' => $profileStaff->policeVerification?->police_certificate],
+                                                                ];
+                                                            @endphp
+                                                            @foreach($documentFields as $document)
+                                                                <div class="col-md-6 mb-3">
+                                                                    <label class="form-label" for="{{ $document['name'] }}">{{ $document['label'] }}</label>
+                                                                    <input class="form-control" type="file" id="{{ $document['name'] }}" name="{{ $document['name'] }}" accept=".jpg,.jpeg,.png,.pdf">
+                                                                    @if($document['current'])
+                                                                        <a href="{{ asset($document['current']) }}" target="_blank" class="small text-primary d-inline-block mt-1">View current document</a>
+                                                                    @else
+                                                                        <small class="text-muted d-block mt-1">No document uploaded</small>
+                                                                    @endif
+                                                                </div>
+                                                            @endforeach
+                                                        </div>
+                                                        <button type="submit" class="btn btn-primary">Upload Documents</button>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        </div>
+
                                     </div>
                                 </div>
                             </div> <!-- end education -->

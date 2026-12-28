@@ -229,6 +229,104 @@ class AuthController extends Controller
         return redirect()->route('profile')->with('success', 'Profile updated successfully!');
     }
 
+    public function updateProfileDocuments(Request $request)
+    {
+        $staff = Auth::guard('staff_web')->user();
+
+        $request->validate([
+            'passbook_pic' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'qualification_certifications' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'address_proof' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'aadhar_front_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'aadhar_back_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'pan_card_front_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'pan_card_back_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'driving_license_front_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'driving_license_back_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'police_certificate' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+        ]);
+
+        if ($request->hasFile('passbook_pic')) {
+            $staff->bankDetails()->updateOrCreate(
+                ['staff_id' => $staff->id],
+                ['passbook_pic' => FileUpload::updateFileUpload(
+                    $request->file('passbook_pic'),
+                    (string) $staff->bankDetails?->passbook_pic,
+                    'staff/passbook/'
+                )]
+            );
+        }
+
+        $workSkillDocuments = [];
+        foreach (['qualification_certifications' => 'staff/qualification_certifications/', 'address_proof' => 'staff/address_proof/'] as $field => $path) {
+            if ($request->hasFile($field)) {
+                $workSkillDocuments[$field] = FileUpload::updateFileUpload(
+                    $request->file($field),
+                    (string) $staff->workSkills?->{$field},
+                    $path
+                );
+            }
+        }
+        if ($workSkillDocuments !== []) {
+            $staff->workSkills()->updateOrCreate(['staff_id' => $staff->id], $workSkillDocuments);
+        }
+
+        $identityDocuments = [];
+        foreach (['aadhar_front_path' => 'staff/aadhar/', 'aadhar_back_path' => 'staff/aadhar/'] as $field => $path) {
+            if ($request->hasFile($field)) {
+                $identityDocuments[$field] = FileUpload::updateFileUpload(
+                    $request->file($field),
+                    (string) $staff->aadharDetails?->{$field},
+                    $path
+                );
+            }
+        }
+        if ($identityDocuments !== []) {
+            $staff->aadharDetails()->updateOrCreate(['staff_id' => $staff->id], $identityDocuments);
+        }
+
+        $panDocuments = [];
+        foreach (['pan_card_front_path' => 'staff/pan/', 'pan_card_back_path' => 'staff/pan/'] as $field => $path) {
+            if ($request->hasFile($field)) {
+                $panDocuments[$field] = FileUpload::updateFileUpload(
+                    $request->file($field),
+                    (string) $staff->panDetails?->{$field},
+                    $path
+                );
+            }
+        }
+        if ($panDocuments !== []) {
+            $staff->panDetails()->updateOrCreate(['staff_id' => $staff->id], $panDocuments);
+        }
+
+        $vehicleDocuments = [];
+        foreach (['driving_license_front_path' => 'staff/license/', 'driving_license_back_path' => 'staff/license/'] as $field => $path) {
+            if ($request->hasFile($field)) {
+                $vehicleDocuments[$field] = FileUpload::updateFileUpload(
+                    $request->file($field),
+                    (string) $staff->vehicleDetails?->{$field},
+                    $path
+                );
+            }
+        }
+        if ($vehicleDocuments !== []) {
+            $staff->vehicleDetails()->updateOrCreate(['staff_id' => $staff->id], $vehicleDocuments);
+        }
+
+        if ($request->hasFile('police_certificate')) {
+            $staff->policeVerification()->updateOrCreate(
+                ['staff_id' => $staff->id],
+                ['police_certificate' => FileUpload::updateFileUpload(
+                    $request->file('police_certificate'),
+                    (string) $staff->policeVerification?->police_certificate,
+                    'staff/police/'
+                )]
+            );
+        }
+
+        return redirect()->route('profile')->with('success', 'Documents updated successfully!');
+    }
+
     public function updatePassword(Request $request)
     {
         $staff = Auth::guard('staff_web')->user();

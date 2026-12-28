@@ -106,6 +106,7 @@ Route::controller(AuthController::class)->group(function () {
     Route::middleware('auth:staff_web')->group(function () {
         Route::get('/crm/profile', 'profile')->name('profile');
         Route::post('/crm/profile/update', 'updateProfile')->name('staff.profile.update');
+        Route::post('/crm/profile/documents', 'updateProfileDocuments')->name('staff.profile.documents.update');
         Route::post('/crm/profile/password-update', 'updatePassword')->name('staff.password.update');
         Route::post('/admin/logout', 'logout')->name('logout');
     });

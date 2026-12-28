@@ -25,13 +25,16 @@ class AmcLifecycleController extends Controller
             'mac_address' => 'nullable|string|max:255',
             'purchase_date' => 'nullable|date|before_or_equal:today',
             'description' => 'nullable|string|max:255',
-            'charge' => 'nullable|numeric|min:0',
+            'charge' => 'nullable|integer|min:0', // contracts are billed in whole rupees
         ]);
         $charge = (float) ($data['charge'] ?? 0);
         unset($data['charge']);
 
-        return $this->run($id, fn () => $this->amcs->addDevice($amc, $data + ['model_no' => null], $charge, auth('staff_web')->id()),
-            'Device added to the AMC'.($charge > 0 ? ' and ₹'.number_format($charge, 2).' billed.' : '.'));
+        return $this->run($id, function () use ($amc, $data, $charge) {
+            $invoice = $this->amcs->addDevice($amc, $data + ['model_no' => null], $charge, auth('staff_web')->id());
+
+            return 'Device added to the AMC'.($charge > 0 ? ' and ₹'.number_format($charge, 2).' billed'.($invoice ? " on invoice {$invoice}" : '') : '').'.';
+        });
     }
 
     public function upgrade(Request $request, $id)
@@ -40,9 +43,9 @@ class AmcLifecycleController extends Controller
         $data = $request->validate(['amc_plan_id' => 'required|exists:amc_plans,id']);
 
         return $this->run($id, function () use ($amc, $data) {
-            $diff = $this->amcs->upgrade($amc, AmcPlan::findOrFail($data['amc_plan_id']), auth('staff_web')->id());
+            [$diff, $invoice] = $this->amcs->upgrade($amc, AmcPlan::findOrFail($data['amc_plan_id']), auth('staff_web')->id());
 
-            return 'Plan upgraded. Difference billed: ₹'.number_format($diff, 2).'.';
+            return 'Plan upgraded. Difference billed: ₹'.number_format($diff, 2).($invoice ? " on invoice {$invoice}" : '').'.';
         });
     }
 
@@ -72,7 +75,7 @@ class AmcLifecycleController extends Controller
         return redirect()->route('amcs-request.view', $new->id)->with('success', "AMC renewed as {$new->request_id}.".$invoiceNote);
     }
 
-    private function run($id, callable $action, ?string $message = null)
+    private function run($id, callable $action)
     {
         try {
             $result = $action();
@@ -80,6 +83,6 @@ class AmcLifecycleController extends Controller
             return redirect()->route('amcs-request.view', $id)->withErrors($e->errors());
         }
 
-        return redirect()->route('amcs-request.view', $id)->with('success', is_string($result) ? $result : $message);
+        return redirect()->route('amcs-request.view', $id)->with('success', $result);
     }
 }

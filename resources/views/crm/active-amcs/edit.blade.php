@@ -20,7 +20,7 @@
                         @include('components.form.select', ['name' => 'amc_type', 'label' => 'AMC Type', 'required' => true, 'value' => $amc->amc_type, 'options' => ['remote' => 'Remote', 'onsite' => 'Onsite']])
                     </div>
                     <div class="col-md-4">
-                        @include('components.form.input', ['name' => 'request_date', 'label' => 'Request Date', 'type' => 'date', 'required' => true, 'value' => $amc->request_date ? \Carbon\Carbon::parse($amc->request_date)->format('Y-m-d') : ''])
+                        @include('components.form.input', ['name' => 'request_date', 'label' => 'Contract Start Date', 'type' => 'date', 'required' => true, 'value' => $amc->request_date ? \Carbon\Carbon::parse($amc->request_date)->format('Y-m-d') : ''])
                     </div>
                     <div class="col-md-4">
                         @include('components.form.select', ['name' => 'status', 'label' => 'Status', 'required' => true, 'value' => $amc->status, 'options' => ['pending' => 'Pending', 'active' => 'Active', 'completed' => 'Completed', 'expired' => 'Expired', 'cancelled' => 'Cancelled']])
@@ -32,7 +32,7 @@
                     <h5 class="mb-3">Product {{ $loop->iteration }}</h5>
                     <input type="hidden" name="products[{{ $index }}][id]" value="{{ $product->id }}">
                     <div class="row g-3">
-                        @foreach (['name' => 'Product Name', 'brand' => 'Brand', 'model_no' => 'Model Number', 'sku' => 'SKU', 'hsn' => 'HSN'] as $field => $label)
+                        @foreach (['name' => 'Product Name', 'brand' => 'Brand', 'model_no' => 'Model Number', 'sku' => 'Serial / SKU', 'mac_address' => 'MAC Address', 'hsn' => 'HSN'] as $field => $label)
                             <div class="col-md-4">
                                 <label for="product-{{ $index }}-{{ $field }}" class="form-label">{{ $label }} @if ($field === 'name')<span class="text-danger">*</span>@endif</label>
                                 <input id="product-{{ $index }}-{{ $field }}" name="products[{{ $index }}][{{ $field }}]" class="form-control" value="{{ old('products.'.$index.'.'.$field, $product->$field) }}" maxlength="255" @required($field === 'name')>

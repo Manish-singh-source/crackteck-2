@@ -531,23 +531,9 @@ class FrontendController extends Controller
                     'created_by' => Auth::id(),
                 ]);
 
-                $monthGapFloat = intval($amcPlan->duration) / max(1, intval($amcPlan->total_visits));
-                $monthGap = (int) round($monthGapFloat);
                 $startVisitDate = $request->preferred_start_date ? \Carbon\Carbon::parse($request->preferred_start_date) : \Carbon\Carbon::now();
-                $nextVisitDate = $startVisitDate->copy()->addMonths($monthGap);
-
-                foreach (range(1, $amcPlan->total_visits) as $visitNumber) {
-                    $amc->amcScheduleMeetings()->create([
-                        'amc_id' => $amc->id,
-                        'scheduled_at' => $nextVisitDate,
-                        'completed_at' => null,
-                        'remarks' => null,
-                        'report' => null,
-                        'visits_count' => $visitNumber,
-                        'status' => 'scheduled',
-                    ]);
-
-                    $nextVisitDate = $nextVisitDate->addMonths($monthGap);
+                foreach (\App\Services\AmcSchedule::datesAfter($startVisitDate, (int) $amcPlan->duration, (int) $amcPlan->total_visits, $amc->contractEnd()) as $i => $visitDate) {
+                    $amc->amcScheduleMeetings()->create(['amc_id' => $amc->id, 'scheduled_at' => $visitDate, 'visits_count' => $i + 1, 'status' => 'scheduled']);
                 }
 
                 foreach ($products as $productData) {

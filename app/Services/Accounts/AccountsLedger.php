@@ -324,12 +324,14 @@ class AccountsLedger
                 'state' => ($p->cancelled_at || str_contains($p->status, 'rejected')) && (float) $p->paid_amount <= 0 ? 'cancelled' : 'open',
             ]));
 
-        $amcInvoices = DB::table('invoices')->whereNotNull('amc_id')->whereNull('deleted_at')->orderBy('id')->get(['amc_id', 'invoice_number', 'due_date', 'tax_amount'])->keyBy('amc_id');
+        $amcInvoiceRows = DB::table('invoices')->whereNotNull('amc_id')->whereNull('deleted_at')->where('status', '!=', 'cancelled')->orderBy('id')->get(['amc_id', 'invoice_number', 'due_date', 'tax_amount']);
+        $amcInvoices = $amcInvoiceRows->keyBy('amc_id');
+        $amcTax = $amcInvoiceRows->groupBy('amc_id')->map->sum('tax_amount'); // a contract can have a further invoice for additions
         $amcs = DB::table('amcs as a')->leftJoin('customers as c', 'c.id', '=', 'a.customer_id')->whereNull('a.deleted_at')->where('a.payment_amount', '>', 0)
             ->get(['a.id', 'a.customer_id', 'a.request_id', 'a.status', 'a.payment_status', 'a.payment_amount', 'a.paid_at', DB::raw('COALESCE(a.request_date, a.created_at) as d'), ...$customer])
             ->map(fn ($a) => $this->saleRow('amc', $a, [
                 'number' => $amcInvoices->get($a->id)?->invoice_number ?? $a->request_id, 'date' => $a->d, 'due_date' => $amcInvoices->get($a->id)?->due_date, 'source' => 'amc', 'ref' => $a->request_id, 'ref_url' => route('amcs-request.view', $a->id),
-                'kind' => 'AMC', 'total' => $a->payment_amount, 'tax' => $amcInvoices->get($a->id)?->tax_amount ?? 0, 'state' => $state($a->status),
+                'kind' => 'AMC', 'total' => $a->payment_amount, 'tax' => $amcTax->get($a->id, 0), 'state' => $state($a->status),
                 'stored_paid' => $a->payment_status === 'paid' ? $a->payment_amount : 0, 'stored_date' => $a->paid_at,
             ]));
 

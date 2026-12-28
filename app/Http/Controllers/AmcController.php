@@ -563,7 +563,7 @@ class AmcController extends Controller
 
         if ($request->filled('customer_name')) {
             $query->whereHas('customer', function ($q) use ($request) {
-                $q->where('name', 'like', '%'.$request->customer_name.'%');
+                $q->whereRaw("CONCAT_WS(' ', first_name, last_name) LIKE ?", ['%'.$request->customer_name.'%']);
             });
         }
 
@@ -607,20 +607,29 @@ class AmcController extends Controller
             'products.*.model_no' => 'nullable|string|max:255',
             'products.*.brand' => 'nullable|string|max:255',
             'products.*.sku' => 'nullable|string|max:255',
+            'products.*.mac_address' => 'nullable|string|max:255',
             'products.*.hsn' => 'nullable|string|max:255',
             'products.*.purchase_date' => 'nullable|date',
             'products.*.description' => 'nullable|string',
         ]);
 
-        DB::transaction(function () use ($amc, $data) {
+        $moved = 0;
+        DB::transaction(function () use ($amc, $data, &$moved) {
+            $before = $amc->contractStart();
             $amc->update(collect($data)->only(['amc_type', 'request_date', 'status'])->all());
+            // Planned visits without an engineer move with the contract start.
+            $days = $before ? (int) $before->diffInDays($amc->contractStart(), false) : 0;
+            foreach ($days ? $amc->amcScheduleMeetings()->where('status', 'scheduled')->whereNull('service_request_id')->get() : [] as $visit) {
+                $visit->update(['scheduled_at' => \Carbon\Carbon::parse($visit->scheduled_at)->addDays($days)]);
+                $moved++;
+            }
             foreach ($data['products'] as $product) {
                 $record = $amc->amcProducts()->whereKey($product['id'])->firstOrFail();
                 $record->update(collect($product)->except('id')->all());
             }
         });
 
-        return redirect()->route('amcs-lists.index')->with('success', 'AMC updated successfully.');
+        return redirect()->route('amcs-lists.index')->with('success', 'AMC updated successfully.'.($moved ? " {$moved} planned visit(s) moved with the new start date." : ''));
     }
 
     public function deleteAmcsRequest($id)
@@ -635,7 +644,8 @@ class AmcController extends Controller
     public function viewAmcsRequest($id)
     {
         $amcRequest = Amc::with([
-            'customer',
+            'customer.companyDetails',
+            'customer.panCardDetails',
             'customerAddress',
             'amcPlan',
             'amcProducts.productType',
@@ -672,10 +682,22 @@ class AmcController extends Controller
         if ($request->input('request_type') === 'amc') {
             $request->validate(['amc_schedule_meeting_id' => 'required|exists:amc_schedule_meetings,id']);
 
-            $amcScheduleMeeting = AmcScheduleMeeting::with('serviceRequest')->findOrFail($request->amc_schedule_meeting_id);
+            $amcScheduleMeeting = AmcScheduleMeeting::with(['serviceRequest', 'amc.amcPlan'])->findOrFail($request->amc_schedule_meeting_id);
 
             if ($amcScheduleMeeting->status === 'completed') {
                 return redirect()->back()->with('error', 'A completed visit cannot be rescheduled.');
+            }
+
+            $newDate = \Carbon\Carbon::parse($request->new_date)->startOfDay();
+            $contractEnd = $amcScheduleMeeting->amc?->contractEnd();
+            if ($newDate->lt(today())) {
+                return redirect()->back()->with('error', 'Choose today or a later date.');
+            }
+            if ($contractEnd && $newDate->gt($contractEnd)) {
+                return redirect()->back()->with('error', 'The visit must be before the contract ends ('.$contractEnd->format('d M Y').').');
+            }
+            if ($amcScheduleMeeting->status === 'missed') {
+                $amcScheduleMeeting->status = 'scheduled';
             }
 
             $amcScheduleMeeting->rescheduled_at = $amcScheduleMeeting->scheduled_at;

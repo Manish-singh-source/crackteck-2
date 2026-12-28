@@ -736,7 +736,8 @@ class MyAccountController extends Controller
 
         $amc->loadMissing(['amcProducts', 'amcPlan']);
         $amcProduct = $amc->amcProducts->first(function (AmcProduct $p) use ($trimmed) {
-            return strcasecmp((string) $p->mac_address, $trimmed) === 0
+            return strcasecmp((string) $p->barcode, $trimmed) === 0
+                || strcasecmp((string) $p->mac_address, $trimmed) === 0
                 || strcasecmp((string) $p->sku, $trimmed) === 0
                 || stripos((string) $p->description, 'Barcode: ' . $trimmed) !== false;
         });
@@ -754,7 +755,7 @@ class MyAccountController extends Controller
             return null;
         }
 
-        $extractedBarcode = $barcodeData['barcode_value'] ?? null;
+        $extractedBarcode = $barcodeData['barcode_value'] ?? $amcProduct?->barcode;
         if (! $extractedBarcode && $amcProduct && preg_match('/Barcode:\s*([A-Za-z0-9\-_]+)/i', (string) $amcProduct->description, $m)) {
             $extractedBarcode = $m[1];
         }

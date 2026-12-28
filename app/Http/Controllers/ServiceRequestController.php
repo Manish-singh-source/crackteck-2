@@ -34,6 +34,7 @@ use App\Models\ServiceRequestProductRequestPart;
 use App\Models\ServiceRequestProductReturn;
 use App\Models\Staff;
 use App\Models\Warehouse;
+use App\Services\AmcSchedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -1076,7 +1077,21 @@ class ServiceRequestController extends Controller
             'amc_type' => 'nullable|in:remote,onsite',
             'products' => 'required|array',
             'products.*.product_name' => 'required|string',
+            'products.*.product_image' => 'nullable|image|max:5120',
+            'contract_start_date' => 'nullable|date',
+            'visit_date' => 'nullable|date',
         ]);
+
+        // An AMC contract runs from its start date; the first visit must be inside it.
+        $firstVisit = $request->visit_date ? \Carbon\Carbon::parse($request->visit_date)->startOfDay() : null;
+        $contractStart = $request->contract_start_date ? \Carbon\Carbon::parse($request->contract_start_date)->startOfDay()
+            : ($firstVisit?->isPast() ? $firstVisit->copy() : now()->startOfDay());
+        if ($request->input('context') === 'amc' && $firstVisit) {
+            $contractEnd = $contractStart->copy()->addMonths((int) AmcPlan::whereKey($request->amc_plan_id)->value('duration'))->subDay();
+            if ($firstVisit->lt($contractStart) || $firstVisit->gt($contractEnd)) {
+                return back()->withErrors(['visit_date' => 'The first visit must be between '.$contractStart->format('d M Y').' and '.$contractEnd->format('d M Y').' (the contract period).'])->withInput();
+            }
+        }
 
         // New CRM-created AMC customers need credentials for the customer portal.
         // Existing customers keep their current password and are never overwritten.
@@ -1085,6 +1100,14 @@ class ServiceRequestController extends Controller
             return back()->withErrors([
                 'customer_password' => 'Customer password is required for a new AMC customer.',
             ])->withInput();
+        }
+        $taken = $existingCustomer ? [] : array_filter([
+            'phone' => $request->filled('phone') && Customer::where('phone', $request->phone)->exists() ? 'Another customer already uses this phone number. Enter that customer\'s email to use the existing record.' : null,
+            'gst_no' => $request->filled('gst_no') && CustomerCompanyDetail::where('gst_no', $request->gst_no)->exists() ? 'Another customer already uses this GST number. Enter that customer\'s email to use the existing record.' : null,
+            'company_name' => $request->filled('company_name') && CustomerCompanyDetail::where('company_name', $request->company_name)->exists() ? 'Another customer already uses this company name. Enter that customer\'s email to use the existing record.' : null,
+        ]);
+        if ($taken) {
+            return back()->withErrors($taken)->withInput();
         }
         if ($request->filled('customer_password') && strlen($request->customer_password) < 6) {
             return back()->withErrors([
@@ -1156,7 +1179,8 @@ class ServiceRequestController extends Controller
                     'customer_id' => $customer->id,
                     'customer_address_id' => $customerAddress->id ?? null,
                     'amc_plan_id' => $request->amc_plan_id,
-                    'request_date' => now(),
+                    'payment_amount' => (int) round((float) $amcPlan->total_cost), // due in Accounts until paid
+                    'request_date' => $contractStart->toDateString(),
                     'request_source' => 'system',
                     'status' => 'active',
                     'created_by' => Auth::id(),
@@ -1179,36 +1203,26 @@ class ServiceRequestController extends Controller
                 ]);
             }
 
-            // Calculate the month gap between visits as an integer (avoid fractional months)
-            $monthGapFloat = intval($amcPlan->duration) / max(1, intval($amcPlan->total_visits));
-            $monthGap = (int) round($monthGapFloat);
-
-            // Ensure we have a Carbon instance for dates
-            $startVisitDate = $request->visit_date ? \Carbon\Carbon::parse($request->visit_date) : \Carbon\Carbon::now();
-
-            // An AMC contract's first visit is on its start (visit) date, so every visit
-            // falls inside the contract period. A service request already is the first
-            // visit, so its follow-up visits start one gap later.
-            $nextVisitDate = $createAmc ? $startVisitDate->copy() : $startVisitDate->copy()->addMonths($monthGap);
-
-            $scheduleOwner = $createAmc ? $amc : $serviceRequest;
-            for ($visitNumber = 1; $visitNumber <= (int) $amcPlan->total_visits; $visitNumber++) {
-                // Create a service request visit for each visit
-                $scheduleOwner->amcScheduleMeetings()->create([
-                    'scheduled_at' => $nextVisitDate,
+            // An AMC contract's first visit is on the chosen visit date (or its start). A service request
+            // already is the first visit, so its follow-up visits start one interval later.
+            $visits = $createAmc
+                ? AmcSchedule::dates($firstVisit ?? $contractStart, (int) $amcPlan->duration, (int) $amcPlan->total_visits, $amc->setRelation('amcPlan', $amcPlan)->contractEnd())
+                : AmcSchedule::datesAfter($firstVisit ?? now(), (int) $amcPlan->duration, (int) $amcPlan->total_visits);
+            foreach ($visits as $i => $visitDate) {
+                ($createAmc ? $amc : $serviceRequest)->amcScheduleMeetings()->create([
+                    'scheduled_at' => $visitDate,
                     'completed_at' => null,
                     'remarks' => null,
                     'report' => null,
-                    'visits_count' => $visitNumber,
+                    'visits_count' => $i + 1,
                     'status' => 'scheduled',
                 ]);
-
-                // Update the next visit date for the next iteration
-                $nextVisitDate = $nextVisitDate->addMonths($monthGap);
             }
 
             // 3. Store products
-            foreach ($request->products as $product) {
+            foreach ($request->products as $index => $product) {
+                $photo = $request->file("products.{$index}.product_image");
+                $images = $photo ? [\App\Helpers\FileUpload::fileUpload($photo, 'uploads/crm/amc/products/')] : null;
                 if ($createAmc) {
                     AmcProduct::create([
                         'amc_id' => $amc->id,
@@ -1223,6 +1237,7 @@ class ServiceRequestController extends Controller
                             ? (Brand::whereKey($product['product_brand'])->value('name') ?? $product['product_brand'])
                             : ($product['product_brand'] ?? 'N/A'),
                         'description' => $product['issue_description'] ?? 'N/A',
+                        'images' => $images,
                     ]);
                 } else {
                     $serviceRequest->products()->create([
@@ -1240,6 +1255,7 @@ class ServiceRequestController extends Controller
                         'brand' => $product['product_brand'] ?? 'N/A',
                         'description' => $product['issue_description'] ?? 'N/A',
                         'service_charge' => $product['price'] ?? '100',
+                        'images' => $images,
                     ]);
                 }
             }
@@ -1247,11 +1263,11 @@ class ServiceRequestController extends Controller
             DB::commit();
 
             return redirect()->route($createAmc ? 'amcs-lists.index' : 'service-request.index')
-                ->with('success', 'Service request created successfully!');
+                ->with('success', $createAmc ? "AMC contract {$uniqRequestId} created." : 'Service request created successfully!');
         } catch (\Exception $e) {
             DB::rollBack();
 
-            return redirect()->back()->with('error', 'Error creating service request: ' . $e->getMessage());
+            return redirect()->back()->withInput()->with('error', 'Error creating service request: ' . $e->getMessage());
         }
     }
 

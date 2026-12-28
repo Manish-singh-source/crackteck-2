@@ -26,7 +26,7 @@
                         <td>{{ trim(($a->customer->first_name ?? '').' '.($a->customer->last_name ?? '')) }}</td>
                         <td>{{ $a->amcPlan?->plan_name ?? '—' }}</td>
                         <td>{{ $a->contractStart()?->format('d M Y') }} – {{ $a->contractEnd()?->format('d M Y') ?? '—' }}</td>
-                        <td class="text-end">{{ $money(app(\App\Services\AmcLifecycleService::class)->billed($a)) }}</td>
+                        <td class="text-end">{{ $money($a->to_invoice) }}</td>
                         <td class="text-end">@canroute('amc-invoices.generate')<form method="POST" action="{{ route('amc-invoices.generate', $a->id) }}">@csrf<button class="btn btn-sm btn-primary">Raise invoice</button></form>@endcanroute</td></tr>
                 @endforeach</tbody></table></div></div>
     @endif

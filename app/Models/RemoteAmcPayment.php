@@ -30,6 +30,15 @@ class RemoteAmcPayment extends Model
         'failed_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (self $payment) {
+            if ($payment->amc_id && ($payment->wasRecentlyCreated || $payment->wasChanged(['status', 'amount']))) {
+                \App\Services\AmcInvoiceService::syncPaid((int) $payment->amc_id, $payment->status !== 'captured' && $payment->getOriginal('status') === 'captured' || $payment->status === 'refunded');
+            }
+        });
+    }
+
     public function amc()
     {
         return $this->belongsTo(Amc::class);

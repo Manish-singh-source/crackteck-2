@@ -148,11 +148,8 @@ class AppPayments
             'request_id' => uniqid(), 'service_type' => 'amc', 'customer_id' => $invoice->customer_id, 'customer_address_id' => $invoice->quoteDetails?->leadDetails?->customer_address_id,
             'amc_plan_id' => $plan->id, 'request_date' => now(), 'request_source' => 'lead_won', 'status' => 'active',
         ]);
-        $visits = max(1, (int) $plan->total_visits);
-        $visit = now()->addDays(5);
-        foreach (range(1, $visits) as $number) {
-            $visit = $visit->copy()->addMonths((int) ($plan->duration / $visits));
-            $amc->amcScheduleMeetings()->create(['amc_id' => $amc->id, 'scheduled_at' => $visit, 'visits_count' => $number, 'status' => 'scheduled']);
+        foreach (\App\Services\AmcSchedule::datesAfter(now()->addDays(5), (int) $plan->duration, max(1, (int) $plan->total_visits), $amc->contractEnd()) as $i => $visit) {
+            $amc->amcScheduleMeetings()->create(['amc_id' => $amc->id, 'scheduled_at' => $visit, 'visits_count' => $i + 1, 'status' => 'scheduled']);
         }
         foreach ($invoice->items as $item) {
             AmcProduct::create([

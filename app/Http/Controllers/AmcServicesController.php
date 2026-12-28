@@ -114,7 +114,13 @@ class AmcServicesController extends Controller
             return back()->with('error', 'Engineers can only be assigned to visits of an active AMC.');
         }
 
-        $engineer = Staff::findOrFail($data['engineer_id']);
+        $engineer = $this->engineers()->firstWhere('id', (int) $data['engineer_id']);
+        if (! $engineer) {
+            return back()->with('error', 'Choose an active engineer.');
+        }
+        if ((int) $visit->activeAssignment?->engineer_id === (int) $engineer->id) {
+            return back()->with('error', "Visit {$visit->visits_count} is already assigned to {$engineer->first_name}.");
+        }
 
         DB::transaction(function () use ($visit, $amc, $engineer) {
             $serviceRequest = $visit->service_request_id ? ServiceRequest::find($visit->service_request_id) : null;
@@ -183,6 +189,8 @@ class AmcServicesController extends Controller
             ]);
         });
 
+        $this->tellEngineer($engineer, $visit, $amc);
+
         return back()->with('success', "Visit {$visit->visits_count} assigned to {$engineer->first_name} {$engineer->last_name}.");
     }
 
@@ -195,10 +203,13 @@ class AmcServicesController extends Controller
             'completed_at' => 'nullable|date|before_or_equal:now',
         ]);
 
-        $visit = AmcScheduleMeeting::findOrFail($id);
+        $visit = AmcScheduleMeeting::with(['amc', 'remoteSupportJob'])->findOrFail($id);
 
         if ($visit->status === 'completed') {
             return back()->with('error', 'This visit is already completed.');
+        }
+        if ($visit->amc && $visit->amc->status !== 'active') {
+            return back()->with('error', 'Only visits of an active AMC can be completed.');
         }
 
         DB::transaction(function () use ($visit, $data) {
@@ -214,6 +225,9 @@ class AmcServicesController extends Controller
                 ServiceRequest::whereKey($visit->service_request_id)
                     ->where('status', '!=', 'completed')
                     ->update(['status' => 'completed']);
+            }
+            if ($visit->remoteSupportJob && ! in_array($visit->remoteSupportJob->status, ['resolved', 'unresolved'], true)) {
+                $visit->remoteSupportJob->update(['status' => 'resolved']);
             }
         });
 
@@ -232,8 +246,13 @@ class AmcServicesController extends Controller
             'priority' => 'required|in:low,medium,high',
         ]);
 
-        $product = $data['amc_product_id'] ? $amc->amcProducts->firstWhere('id', $data['amc_product_id']) : null;
-        if ($data['amc_product_id'] && ! $product) {
+        if ($amc->status !== 'active' || $amc->renewalState() === 'expired') {
+            return back()->with('error', 'This AMC is not running. Renew it before raising a breakdown request.');
+        }
+
+        $deviceId = $data['amc_product_id'] ?? null;
+        $product = $deviceId ? $amc->amcProducts->firstWhere('id', $deviceId) : null;
+        if ($deviceId && ! $product) {
             return back()->with('error', 'Select a device that is covered by this AMC.');
         }
 
@@ -254,6 +273,19 @@ class AmcServicesController extends Controller
         ]);
 
         return back()->with('success', "Breakdown request {$ticket->ticket_no} created.");
+    }
+
+    /** Bell and push message; it never undoes the assignment. */
+    private function tellEngineer(Staff $engineer, AmcScheduleMeeting $visit, Amc $amc): void
+    {
+        try {
+            $amc->loadMissing('customer');
+            $body = "Visit {$visit->visits_count} of AMC {$amc->request_id} for ".trim("{$amc->customer?->first_name} {$amc->customer?->last_name}").' on '.\Carbon\Carbon::parse($visit->scheduled_at)->format('d M Y').'.';
+            $engineer->notify(new \App\Notifications\CrmActivityNotification(['title' => 'AMC visit assigned', 'message' => $body, 'category' => 'amc_visit', 'route_name' => 'amc_visit_assigned', 'url' => null, 'created_at' => now()->toIso8601String()]));
+            \App\Jobs\SendFcmNotification::dispatch([$engineer->id], 'AMC visit assigned', $body, ['type' => 'amc_visit_assigned', 'service_request_id' => (string) $visit->service_request_id], []);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     private function engineers()

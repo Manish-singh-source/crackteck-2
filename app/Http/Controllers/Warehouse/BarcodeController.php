@@ -70,7 +70,9 @@ class BarcodeController extends Controller
             ];
         }
 
-        $device = AmcProduct::with('amc.customer')->where('barcode', $code)->first();
+        // The same label serves every term of a renewed AMC: show the term that runs now, else the latest one.
+        $devices = AmcProduct::with(['amc.customer', 'amc.amcPlan'])->where('barcode', $code)->orderByDesc('id')->get();
+        $device = $devices->first(fn ($d) => $d->amc && $d->amc->contractStart()?->lte(today()) && $d->amc->contractEnd()?->gte(today())) ?? $devices->first();
         if ($device) {
             $results[] = [
                 'type' => 'AMC device',

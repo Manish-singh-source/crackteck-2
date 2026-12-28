@@ -62,7 +62,7 @@
             <div class="row py-3">
                 <div class="py-3 d-flex align-items-sm-center flex-sm-row flex-column">
                     <div class="flex-grow-1">
-                        <h4 class="fs-18 fw-semibold m-0">View AMC Service Request</h4>
+                        <h4 class="fs-18 fw-semibold m-0">View AMC Contract</h4>
                     </div>
                 </div>
                 <div class="col-xl-12 mx-auto">
@@ -86,7 +86,11 @@
                                         <li class="list-group-item border-0 d-flex gap-3">
                                             <span class="fw-semibold">Customer Name:</span>
                                             <span>{{ $amcRequest->customer->first_name ?? '' }}
-                                                {{ $amcRequest->customer->last_name ?? '' }}</span>
+                                                {{ $amcRequest->customer->last_name ?? '' }}
+                                                @if ($amcRequest->customer)
+                                                    @canroute('customer.view')<a href="{{ route('customer.view', $amcRequest->customer->id) }}" class="small">Open customer</a>@endcanroute
+                                                @endif
+                                            </span>
                                         </li>
                                         <li class="list-group-item border-0 d-flex gap-3">
                                             <span class="fw-semibold">Contact No:</span>
@@ -98,17 +102,17 @@
                                         </li>
                                         <li class="list-group-item border-0 d-flex gap-3">
                                             <span class="fw-semibold">DOB:</span>
-                                            <span>{{ $amcRequest->customer->dob }}</span>
+                                            <span>{{ $amcRequest->customer?->dob }}</span>
                                         </li>
                                         <li class="list-group-item border-0 d-flex gap-3">
                                             <span class="fw-semibold">Customer Type:</span>
-                                            @if ($amcRequest->customer->customer_type == 'ecommerce')
+                                            @if ($amcRequest->customer?->customer_type == 'ecommerce')
                                                 <span>E-commerce</span>
-                                            @elseif ($amcRequest->customer->customer_type == 'amc')
+                                            @elseif ($amcRequest->customer?->customer_type == 'amc')
                                                 <span>AMC</span>
-                                            @elseif ($amcRequest->customer->customer_type == 'both')
+                                            @elseif ($amcRequest->customer?->customer_type == 'both')
                                                 <span>Both</span>
-                                            @elseif ($amcRequest->customer->customer_type == 'offline')
+                                            @elseif ($amcRequest->customer?->customer_type == 'offline')
                                                 <span>Offline</span>
                                             @endif
                                         </li>
@@ -118,15 +122,15 @@
                                     <ul class="list-group list-group-flush">
                                         <li class="list-group-item border-0 d-flex gap-3">
                                             <span class="fw-semibold">Company Name:</span>
-                                            <span>{{ $amcRequest->customerCompany->company_name ?? 'N/A' }}</span>
+                                            <span>{{ $amcRequest->customer?->companyDetails?->company_name ?? 'N/A' }}</span>
                                         </li>
                                         <li class="list-group-item border-0 d-flex gap-3">
                                             <span class="fw-semibold">GST No:</span>
-                                            <span>{{ $amcRequest->customerCompany->gst_no ?? 'N/A' }}</span>
+                                            <span>{{ $amcRequest->customer?->companyDetails?->gst_no ?? 'N/A' }}</span>
                                         </li>
                                         <li class="list-group-item border-0 d-flex gap-3">
                                             <span class="fw-semibold">PAN No:</span>
-                                            <span>{{ $amcRequest->customerPan->pan_number ?? 'N/A' }}</span>
+                                            <span>{{ $amcRequest->customer?->panCardDetails?->pan_number ?? 'N/A' }}</span>
                                         </li>
                                         <li class="list-group-item border-0 d-flex gap-3">
                                             <span class="fw-semibold">Status:</span>
@@ -278,7 +282,7 @@
                             <div class="card-header border-bottom-dashed">
                                 <div class="d-flex justify-content-between align-items-center">
                                     <h5 class="card-title mb-0">Breakdown Requests / Support Tickets ({{ $amcTickets->count() }})</h5>
-                                    @if ($amcRequest->status == 'active')
+                                    @if ($amcRequest->status == 'active' && $amcRequest->renewalState() !== 'expired')
                                         <button class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#breakdownModal">
                                             <i class="mdi mdi-alert-circle-outline"></i> Raise Breakdown Request
                                         </button>
@@ -549,7 +553,7 @@
                                                             'scheduled' => 'Scheduled',
                                                             'in_progress' => 'In Progress',
                                                             'completed' => 'Completed',
-                                                            'missed' => 'missed',
+                                                            'missed' => 'Missed',
                                                         ];
 
                                                         $statusColor = [
@@ -688,7 +692,7 @@
                                     <div class="modal-body p-2">
                                         <p>Please enter new schedule date:</p>
                                         <input type="date" id="newSchedule" class="form-control"
-                                            placeholder="Enter new date/time" name="new_date" required>
+                                            placeholder="Enter new date/time" name="new_date" min="{{ now()->toDateString() }}" @if ($amcRequest->contractEnd()) max="{{ $amcRequest->contractEnd()->toDateString() }}" @endif required>
                                     </div>
 
                                     <div class="modal-footer">
@@ -706,10 +710,10 @@
                         <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <h5 class="card-title mb-0">Product Information</h5>
                             <div class="d-flex gap-1">
-                                @php $amcInvoice = \Illuminate\Support\Facades\DB::table('invoices')->where('amc_id', $amcRequest->id)->whereNull('deleted_at')->where('status', '!=', 'cancelled')->first(); @endphp
-                                @if ($amcInvoice)
+                                @foreach (\App\Services\AmcInvoiceService::invoices($amcRequest->id)->get(['id', 'invoice_number']) as $amcInvoice)
                                     @canroute('amc-invoices.show')<a href="{{ route('amc-invoices.show', $amcInvoice->id) }}" target="_blank" class="btn btn-sm btn-outline-success"><i class="mdi mdi-file-document"></i> Invoice {{ $amcInvoice->invoice_number }}</a>@endcanroute
-                                @else
+                                @endforeach
+                                @if ($amcRequest->status !== 'cancelled' && \App\Services\AmcInvoiceService::toInvoice($amcRequest) > 0)
                                     @canroute('amc-invoices.generate')<form method="POST" action="{{ route('amc-invoices.generate', $amcRequest->id) }}">@csrf<button class="btn btn-sm btn-outline-success"><i class="mdi mdi-file-document-plus"></i> Raise invoice</button></form>@endcanroute
                                 @endif
                                 @canroute('amcs-request.device-barcode')<form method="POST" action="{{ route('amcs-request.device-barcode', $amcRequest->id) }}">@csrf<button class="btn btn-sm btn-outline-primary"><i class="mdi mdi-barcode"></i> Generate device barcodes</button></form>@endcanroute
@@ -724,6 +728,7 @@
                                             <th>Sr No</th>
                                             <th>Product Image</th>
                                             <th>Product Name</th>
+                                            <th>Serial / SKU</th>
                                             <th>MAC Address</th>
                                             <th>Type</th>
                                             <th>Model No</th>
@@ -748,6 +753,7 @@
                                                     @endif
                                                 </td>
                                                 <td>{{ $product->name ?? 'N/A' }}</td>
+                                                <td>{{ $product->sku ?: 'N/A' }}</td>
                                                 <td>{{ $product->mac_address ?? 'N/A' }}</td>
                                                 <td>{{ $product->productType?->device_type ?? ($product->type ?: '-') }}</td>
                                                 <td>{{ $product->model_no ?? '-' }}</td>

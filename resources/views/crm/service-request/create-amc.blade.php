@@ -1,13 +1,14 @@
 @extends('crm/layouts/master')
 
 @section('content')
+    @php $isContract = old('context', request('context', 'amc')) === 'amc'; @endphp
 
     <div class="content">
 
         <div class="container-fluid">
             <div class="py-3 d-flex align-items-sm-center flex-sm-row flex-column">
                 <div class="flex-grow-1">
-                    <h4 class="fs-18 fw-semibold m-0">Create Amc Service Request</h4>
+                    <h4 class="fs-18 fw-semibold m-0">{{ $isContract ? 'Create AMC Contract' : 'Create AMC Service Request' }}</h4>
                 </div>
             </div>
 
@@ -15,7 +16,7 @@
                 <div class="col-12">
                     <form action="{{ route('amc-service-requests.store') }}" method="POST" enctype="multipart/form-data">
                         @csrf
-                        <input type="hidden" name="context" value="{{ old('context', request('context') === 'amc' ? 'amc' : 'service_request') }}">
+                        <input type="hidden" name="context" value="{{ $isContract ? 'amc' : 'service_request' }}">
                         @method('POST')
 
                         {{-- Global validation error summary --}}
@@ -370,12 +371,20 @@
                                     <div class="col-xl-4 col-lg-6">
                                         <div>
                                             <div>
-                                                <label class="form-label">Visit Date</label>
+                                                <label class="form-label">{{ $isContract ? 'First Visit Date' : 'Visit Date' }}</label>
                                                 <input type="date" name="visit_date" class="form-control"
                                                     value="{{ old('visit_date') }}">
                                             </div>
                                         </div>
                                     </div>
+
+                                    @if ($isContract)
+                                        <div class="col-xl-4 col-lg-6">
+                                            <label class="form-label">Contract Start Date</label>
+                                            <input type="date" name="contract_start_date" class="form-control" value="{{ old('contract_start_date', now()->toDateString()) }}">
+                                            <small class="text-muted">The visits are spread evenly over the contract period.</small>
+                                        </div>
+                                    @endif
 
                                     {{-- Source Type --}}
                                     <div>

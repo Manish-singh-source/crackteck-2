@@ -44,6 +44,16 @@ class AmcScheduleMeeting extends Model
             ->setDescriptionForEvent(fn(string $eventName) => "AMC {$eventName}");
     }
 
+    protected static function booted(): void
+    {
+        // Visits closed in the engineer app or a remote session get their completion date too.
+        static::saving(function (self $visit) {
+            if ($visit->status === 'completed' && ! $visit->completed_at) {
+                $visit->completed_at = now();
+            }
+        });
+    }
+
     public function serviceRequest()
     {
         return $this->belongsTo(ServiceRequest::class, 'service_request_id');

@@ -29,10 +29,11 @@ class AmcBillingController extends Controller
             ->orderByDesc('i.invoice_date')->orderByDesc('i.id')
             ->get(['i.*', 'a.request_id as amc_ref', 'a.amc_type', 'c.first_name', 'c.last_name']);
 
-        // AMCs with a charge and no invoice yet
+        // AMCs with a charge that is not (fully) invoiced yet
+        $invoiced = DB::table('invoices')->whereNotNull('amc_id')->whereNull('deleted_at')->where('status', '!=', 'cancelled')->groupBy('amc_id')->selectRaw('amc_id, SUM(total_amount) total')->pluck('total', 'amc_id');
         $toBill = Amc::with(['customer', 'amcPlan'])->whereNull('deleted_at')->where('status', '!=', 'cancelled')
-            ->whereNotExists(fn ($q) => $q->from('invoices')->whereColumn('invoices.amc_id', 'amcs.id')->whereNull('invoices.deleted_at')->where('invoices.status', '!=', 'cancelled'))
-            ->orderByDesc('id')->get()->filter(fn ($a) => app(\App\Services\AmcLifecycleService::class)->billed($a) > 0);
+            ->orderByDesc('id')->get()
+            ->each(fn ($a) => $a->to_invoice = round(app(\App\Services\AmcLifecycleService::class)->billed($a) - (float) ($invoiced[$a->id] ?? 0), 2))->filter(fn ($a) => $a->to_invoice >= 1);
 
         $stats = [
             'count' => $invoices->count(),

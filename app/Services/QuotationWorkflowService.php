@@ -172,21 +172,8 @@ class QuotationWorkflowService
         // Schedule periodic AMC visits when plan defines visits and none were created yet
         if ($amcPlan && (int) $amcPlan->total_visits > 0 && $amc->amcScheduleMeetings()->count() === 0) {
             $duration    = max(1, (int) ($amcDetail?->plan_duration ?: $amcPlan->duration ?: 12));
-            $totalVisits = (int) $amcPlan->total_visits;
-            $monthGap    = max(1, (int) round($duration / $totalVisits));
-            $nextVisit   = Carbon::parse($requestDate)->addMonths($monthGap);
-
-            foreach (range(1, $totalVisits) as $visitNumber) {
-                $amc->amcScheduleMeetings()->create([
-                    'amc_id'       => $amc->id,
-                    'scheduled_at' => $nextVisit->copy(),
-                    'completed_at' => null,
-                    'remarks'      => null,
-                    'report'       => null,
-                    'visits_count' => $visitNumber,
-                    'status'       => 'scheduled',
-                ]);
-                $nextVisit->addMonths($monthGap);
+            foreach (AmcSchedule::datesAfter(Carbon::parse($requestDate), $duration, (int) $amcPlan->total_visits, Carbon::parse($requestDate)->addMonths($duration)->subDay()) as $i => $visitDate) {
+                $amc->amcScheduleMeetings()->create(['amc_id' => $amc->id, 'scheduled_at' => $visitDate, 'visits_count' => $i + 1, 'status' => 'scheduled']);
             }
         }
 

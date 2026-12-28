@@ -218,6 +218,32 @@
                                                 <div class="card-body">
                                                     <form action="{{ route('staff.profile.documents.update') }}" method="POST" enctype="multipart/form-data">
                                                         @csrf
+                                                        <div class="row mb-2">
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="aadhar_number">Aadhaar Number</label>
+                                                                <input class="form-control" type="text" id="aadhar_number" name="aadhar_number" maxlength="12" value="{{ old('aadhar_number', $profileStaff->aadharDetails?->aadhar_number) }}">
+                                                            </div>
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="pan_number">PAN Number</label>
+                                                                <input class="form-control" type="text" id="pan_number" name="pan_number" maxlength="10" value="{{ old('pan_number', $profileStaff->panDetails?->pan_number) }}">
+                                                            </div>
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="bank_acc_holder_name">Bank Account Holder</label>
+                                                                <input class="form-control" type="text" id="bank_acc_holder_name" name="bank_acc_holder_name" value="{{ old('bank_acc_holder_name', $profileStaff->bankDetails?->bank_acc_holder_name) }}">
+                                                            </div>
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="bank_acc_number">Bank Account Number</label>
+                                                                <input class="form-control" type="text" id="bank_acc_number" name="bank_acc_number" value="{{ old('bank_acc_number', $profileStaff->bankDetails?->bank_acc_number) }}">
+                                                            </div>
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="bank_name">Bank Name</label>
+                                                                <input class="form-control" type="text" id="bank_name" name="bank_name" value="{{ old('bank_name', $profileStaff->bankDetails?->bank_name) }}">
+                                                            </div>
+                                                            <div class="col-md-3 mb-3">
+                                                                <label class="form-label" for="ifsc_code">IFSC Code</label>
+                                                                <input class="form-control" type="text" id="ifsc_code" name="ifsc_code" value="{{ old('ifsc_code', $profileStaff->bankDetails?->ifsc_code) }}">
+                                                            </div>
+                                                        </div>
                                                         <div class="row">
                                                             @php
                                                                 $documentFields = [

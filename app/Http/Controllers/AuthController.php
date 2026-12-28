@@ -234,6 +234,12 @@ class AuthController extends Controller
         $staff = Auth::guard('staff_web')->user();
 
         $request->validate([
+            'bank_acc_holder_name' => 'nullable|string|max:255',
+            'bank_acc_number' => 'nullable|string|max:255',
+            'bank_name' => 'nullable|string|max:255',
+            'ifsc_code' => 'nullable|string|max:50',
+            'aadhar_number' => 'nullable|string|max:12',
+            'pan_number' => 'nullable|string|max:10',
             'passbook_pic' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'qualification_certifications' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'address_proof' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
@@ -246,14 +252,36 @@ class AuthController extends Controller
             'police_certificate' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
         ]);
 
+        $bank = $staff->bankDetails;
+        $bankData = [
+            'bank_acc_holder_name' => $request->input('bank_acc_holder_name') ?: $bank?->bank_acc_holder_name,
+            'bank_acc_number' => $request->input('bank_acc_number') ?: $bank?->bank_acc_number,
+            'bank_name' => $request->input('bank_name') ?: $bank?->bank_name,
+            'ifsc_code' => $request->input('ifsc_code') ?: $bank?->ifsc_code,
+        ];
+        if ($request->hasFile('passbook_pic') && (in_array(null, $bankData, true) || in_array('', $bankData, true))) {
+            return redirect()->route('profile')->withErrors(['passbook_pic' => 'Enter all bank details before uploading a passbook.'])->withInput();
+        }
+
+        $aadharNumber = $request->input('aadhar_number') ?: $staff->aadharDetails?->aadhar_number;
+        if (($request->hasFile('aadhar_front_path') || $request->hasFile('aadhar_back_path')) && ! $aadharNumber) {
+            return redirect()->route('profile')->withErrors(['aadhar_number' => 'Enter the Aadhaar number before uploading Aadhaar documents.'])->withInput();
+        }
+
+        $panNumber = $request->input('pan_number') ?: $staff->panDetails?->pan_number;
+        if (($request->hasFile('pan_card_front_path') || $request->hasFile('pan_card_back_path')) && ! $panNumber) {
+            return redirect()->route('profile')->withErrors(['pan_number' => 'Enter the PAN number before uploading PAN documents.'])->withInput();
+        }
+
         if ($request->hasFile('passbook_pic')) {
+            $bankData['passbook_pic'] = FileUpload::updateFileUpload(
+                $request->file('passbook_pic'),
+                (string) $bank?->passbook_pic,
+                'uploads/crm/staff/passbookPic/'
+            );
             $staff->bankDetails()->updateOrCreate(
                 ['staff_id' => $staff->id],
-                ['passbook_pic' => FileUpload::updateFileUpload(
-                    $request->file('passbook_pic'),
-                    (string) $staff->bankDetails?->passbook_pic,
-                    'uploads/crm/staff/passbookPic/'
-                )]
+                $bankData
             );
         }
 
@@ -282,6 +310,7 @@ class AuthController extends Controller
             }
         }
         if ($identityDocuments !== []) {
+            $identityDocuments['aadhar_number'] = $aadharNumber;
             $staff->aadharDetails()->updateOrCreate(['staff_id' => $staff->id], $identityDocuments);
         }
 
@@ -296,6 +325,7 @@ class AuthController extends Controller
             }
         }
         if ($panDocuments !== []) {
+            $panDocuments['pan_number'] = $panNumber;
             $staff->panDetails()->updateOrCreate(['staff_id' => $staff->id], $panDocuments);
         }
 

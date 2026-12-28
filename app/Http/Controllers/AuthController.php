@@ -252,13 +252,13 @@ class AuthController extends Controller
                 ['passbook_pic' => FileUpload::updateFileUpload(
                     $request->file('passbook_pic'),
                     (string) $staff->bankDetails?->passbook_pic,
-                    'staff/passbook/'
+                    'uploads/crm/staff/passbookPic/'
                 )]
             );
         }
 
         $workSkillDocuments = [];
-        foreach (['qualification_certifications' => 'staff/qualification_certifications/', 'address_proof' => 'staff/address_proof/'] as $field => $path) {
+        foreach (['qualification_certifications' => 'uploads/crm/staff/qualification_certifications/', 'address_proof' => 'uploads/crm/staff/address_proof/'] as $field => $path) {
             if ($request->hasFile($field)) {
                 $workSkillDocuments[$field] = FileUpload::updateFileUpload(
                     $request->file($field),
@@ -272,7 +272,7 @@ class AuthController extends Controller
         }
 
         $identityDocuments = [];
-        foreach (['aadhar_front_path' => 'staff/aadhar/', 'aadhar_back_path' => 'staff/aadhar/'] as $field => $path) {
+        foreach (['aadhar_front_path' => 'uploads/crm/staff/aadhar/', 'aadhar_back_path' => 'uploads/crm/staff/aadhar/'] as $field => $path) {
             if ($request->hasFile($field)) {
                 $identityDocuments[$field] = FileUpload::updateFileUpload(
                     $request->file($field),
@@ -286,7 +286,7 @@ class AuthController extends Controller
         }
 
         $panDocuments = [];
-        foreach (['pan_card_front_path' => 'staff/pan/', 'pan_card_back_path' => 'staff/pan/'] as $field => $path) {
+        foreach (['pan_card_front_path' => 'uploads/crm/staff/pan/', 'pan_card_back_path' => 'uploads/crm/staff/pan/'] as $field => $path) {
             if ($request->hasFile($field)) {
                 $panDocuments[$field] = FileUpload::updateFileUpload(
                     $request->file($field),
@@ -300,7 +300,7 @@ class AuthController extends Controller
         }
 
         $vehicleDocuments = [];
-        foreach (['driving_license_front_path' => 'staff/license/', 'driving_license_back_path' => 'staff/license/'] as $field => $path) {
+        foreach (['driving_license_front_path' => 'uploads/crm/staff/drivingLicense/', 'driving_license_back_path' => 'uploads/crm/staff/drivingLicense/'] as $field => $path) {
             if ($request->hasFile($field)) {
                 $vehicleDocuments[$field] = FileUpload::updateFileUpload(
                     $request->file($field),
@@ -319,7 +319,7 @@ class AuthController extends Controller
                 ['police_certificate' => FileUpload::updateFileUpload(
                     $request->file('police_certificate'),
                     (string) $staff->policeVerification?->police_certificate,
-                    'staff/police/'
+                    'uploads/crm/staff/policeCertificate/'
                 )]
             );
         }

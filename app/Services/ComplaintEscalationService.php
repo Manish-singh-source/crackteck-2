@@ -28,31 +28,23 @@ class ComplaintEscalationService
 
     /**
      * Default person for the next level: level 1 goes to an Admin, higher levels to a Super Admin.
-     * Falls back to any active office staff member who is not already handling it.
+     * Falls back to anyone else who may handle complaints. Never someone who cannot open the complaint.
      */
     public function defaultTarget(CustomerComplaint $complaint): ?Staff
     {
         $level = $complaint->escalation_level + 1;
         $roles = $level === 1 ? ['Admin', 'Super Admin'] : ['Super Admin', 'Admin'];
         // Escalate above the person handling it; the same manager may own several levels.
-        $skip = array_filter([$complaint->assigned_to]);
+        $handlers = CustomerComplaint::handlers()->where('id', '!=', $complaint->assigned_to)->sortBy('id');
 
         foreach ($roles as $role) {
-            $id = DB::table('model_has_roles as mr')
-                ->join('roles as r', 'r.id', '=', 'mr.role_id')
-                ->join('staff as s', 's.id', '=', 'mr.model_id')
-                ->where('mr.model_type', Staff::class)->where('r.name', $role)
-                ->whereNull('s.deleted_at')->where('s.status', 'active')
-                ->whereNotIn('s.id', $skip ?: [0])
-                ->orderBy('s.id')->value('s.id');
-            if ($id) {
-                return Staff::find($id);
+            $found = $handlers->first(fn (Staff $s) => $s->roles->contains('name', $role));
+            if ($found) {
+                return $found;
             }
         }
 
-        return Staff::where('status', 'active')
-            ->whereNotIn('staff_role', config('service_sla.alert_excluded_roles', []))
-            ->whereNotIn('id', $skip ?: [0])->orderBy('id')->first();
+        return $handlers->first(fn (Staff $s) => ! in_array($s->staff_role, config('service_sla.alert_excluded_roles', []), true));
     }
 
     public function escalate(CustomerComplaint $complaint, ?Staff $to, string $reason, ?int $actorId = null): CustomerComplaint

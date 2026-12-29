@@ -1216,7 +1216,7 @@ class AllServicesController extends Controller
             'service_type' => 'required|in:amc,repair,installation,quick_service',
             'service_id' => 'required|integer',
             'rating' => 'required|numeric|min:1|max:5',
-            'comments' => 'nullable|string',
+            'comments' => 'nullable|string|max:5000',
         ]);
 
         if ($validated->fails()) {
@@ -1266,7 +1266,7 @@ class AllServicesController extends Controller
             'customer_id' => $validated['user_id'],
             'service_type' => $validated['service_type'],
             'service_id' => $validated['service_id'],
-            'rating' => $validated['rating'],
+            'rating' => (int) round($validated['rating']),
             'comments' => $validated['comments'] ?? null,
             'source' => 'app',
             'review_status' => 'new',
@@ -1274,6 +1274,11 @@ class AllServicesController extends Controller
 
         if (! $feedback) {
             return response()->json(['success' => false, 'message' => 'Feedback not submitted.'], 500);
+        }
+
+        if ($feedback->rating <= 2) {
+            \App\Services\StaffAlert::send('Low customer rating', "{$feedback->rating}/5 for case {$service->request_id}".($feedback->comments ? ': '.\Illuminate\Support\Str::limit($feedback->comments, 120) : '.'), 'feedback', 'customer-feedback.index', ['review_status' => 'new']);
+            $request->attributes->set('crm_notified', true);
         }
 
         return response()->json(['success' => true, 'message' => 'Feedback submitted successfully.', 'data' => $feedback], 200);

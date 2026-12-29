@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Helpers\FileUpload;
 use App\Models\AmcScheduleMeeting;
+use App\Models\AssignedEngineer;
 use App\Models\AssignmentWorkflow;
 use App\Models\FieldIssue;
 use App\Models\JobAssignment;
@@ -11,7 +12,9 @@ use App\Models\RemoteSupportDiagnosis;
 use App\Models\RemoteSupportJob;
 use App\Models\ServiceRequest;
 use App\Models\ServiceRequestProduct;
+use App\Services\StaffAlert;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class AssignedJobController extends Controller
@@ -85,7 +88,8 @@ class AssignedJobController extends Controller
 
     public function view($id)
     {
-        $remoteSupportJob = RemoteSupportJob::with('serviceRequest.customer', 'serviceRequest.products', 'engineer')->find($id);
+        $remoteSupportJob = RemoteSupportJob::with('serviceRequest.customer', 'serviceRequest.products', 'engineer')->findOrFail($id);
+
         return view('/crm/assigned-jobs/view', compact('remoteSupportJob', 'id'));
     }
 
@@ -103,148 +107,154 @@ class AssignedJobController extends Controller
         return view('/crm/assigned-jobs/diagnose', compact('serviceRequestProduct', 'remote_support_id', 'remoteSupportJob'));
     }
 
+    /** Puts the job and its case in the state that all the diagnosed products together give. */
+    private function syncCase(RemoteSupportJob $job, ServiceRequest $case): void
+    {
+        $job->status = $this->jobStatus($job);
+        $job->save();
+
+        // A field engineer already took the case over: the remote job no longer decides its status.
+        if (AssignedEngineer::where('service_request_id', $case->id)->where('status', 'active')->exists()) {
+            return;
+        }
+
+        // The case is complete only when every product on it has been completed
+        $allDone = $case->products()->get()->every(fn ($product) => $product->status === 'diagnosis_completed');
+        $case->status = $job->status === 'escalated' ? 'escalated' : ($allDone ? 'completed' : 'in_progress');
+        $case->save();
+
+        if ($case->service_type === 'amc') {
+            $visit = AmcScheduleMeeting::find($job->amc_schedule_meeting_id);
+            if ($visit && $visit->status !== 'completed') {
+                $visit->status = $allDone ? 'completed' : 'in_progress';
+                $visit->save();
+            }
+        }
+    }
+
+    /** Work on one product of a remote job: 1 start, 2 diagnosis, 3 action taken, 4 complete, 5 send to a field engineer. */
     public function startDiagnose(Request $request, $id, $step, $remote_support_id)
     {
-        if ($step == '1') {
-            $remoteSupportDiagnose = RemoteSupportDiagnosis::updateOrCreate([
-                'remote_support_job_id' => $remote_support_id,
-                'service_request_product_id' => $id,
-            ], [
-                'client_connected_via' => $request->client_connected,
-                'client_confirmation' => $request->client_confirmation,
-                'remote_tool' => $request->remote_tool,
-                'status' => 'in_progress'
+        $job = RemoteSupportJob::findOrFail($remote_support_id);
+        $case = ServiceRequest::findOrFail($job->service_request_id);
+        $product = ServiceRequestProduct::where('service_requests_id', $case->id)->findOrFail($id);
+        $step = (string) $step;
+        abort_unless(in_array($step, ['1', '2', '3', '4', '5'], true), 404);
+
+        if (in_array($case->status, ['completed', 'cancelled', 'closed'], true)) {
+            return redirect()->back()->with('error', 'This case is already '.$case->status.'.');
+        }
+        $current = RemoteSupportDiagnosis::where('remote_support_job_id', $job->id)->where('service_request_product_id', $product->id)->value('status');
+        if ($current === 'resolved' || $current === 'escalated') {
+            return redirect()->back()->with('error', $current === 'resolved' ? 'This product is already resolved.' : 'This product was already sent for an on-site visit.');
+        }
+        // An unresolved product can still be sent to a field engineer.
+        if ($current === 'unresolved' && $step !== '5') {
+            return redirect()->back()->with('error', 'This product was closed as unresolved. Escalate it to an on-site visit.');
+        }
+
+        if ($step === '1') {
+            $data = $request->validate([
+                'client_connected' => 'required|string|max:255',
+                'client_confirmation' => 'required|string|max:5000',
+                'remote_tool' => 'required|string|max:255',
             ]);
 
-            if ($remoteSupportDiagnose) {
-                $remoteSupportJob = RemoteSupportJob::findOrFail($remote_support_id);
-                $remoteSupportJob->status = 'in_progress';
-                $remoteSupportJob->save();
+            DB::transaction(function () use ($data, $job, $case, $product) {
+                RemoteSupportDiagnosis::updateOrCreate([
+                    'remote_support_job_id' => $job->id,
+                    'service_request_product_id' => $product->id,
+                ], [
+                    'client_connected_via' => $data['client_connected'],
+                    'client_confirmation' => $data['client_confirmation'],
+                    'remote_tool' => $data['remote_tool'],
+                    'status' => 'in_progress',
+                ]);
+                $product->status = 'in_progress';
+                $product->save();
+                $this->syncCase($job, $case);
+            });
 
-                $serviceRequestProduct = ServiceRequestProduct::with('serviceRequest')->findOrFail($id);
-                $serviceRequestProduct->status = 'in_progress';
-                $serviceRequestProduct->save();
+            return redirect()->back()->with('success', 'Job started: remote session details saved.');
+        }
 
-                $serviceRequest = ServiceRequest::findOrFail($serviceRequestProduct->service_requests_id);
-                $serviceRequest->status = 'in_progress';
-                $serviceRequest->save();
-
-
-                if ($serviceRequest->service_type == 'amc') {
-                    $amcScheduleMeeting = AmcScheduleMeeting::where('id', $remoteSupportJob->amc_schedule_meeting_id)->first();
-                    $amcScheduleMeeting->status = 'in_progress';
-                    $amcScheduleMeeting->save();
-                }
-
-                return redirect()->back()->with('success', 'Job started: remote session details saved.');
-            }
-            return redirect()->back()->with('error', 'Failed to start diagnosis.');
-        } else if ($step == '2') {
+        if ($step === '2') {
             $request->validate([
                 'diagnosis_list' => 'required|array|min:1',
                 'diagnosis_list.*' => 'string|max:255',
                 'diagnosis_notes' => 'required|string|max:5000',
             ], ['diagnosis_list.required' => 'Tick at least one diagnosis type.']);
 
-            $remoteSupportDiagnose = $this->diagnosisFor($remote_support_id, $id);
-            $remoteSupportDiagnose->diagnosis_list = json_encode($request->input('diagnosis_list', []));
-            $remoteSupportDiagnose->diagnosis_notes = $request->diagnosis_notes;
-            $remoteSupportDiagnose->save();
+            $diagnosis = $this->diagnosisFor($job->id, $product->id);
+            $diagnosis->diagnosis_list = json_encode($request->input('diagnosis_list', []));
+            $diagnosis->diagnosis_notes = $request->diagnosis_notes;
+            $diagnosis->save();
 
-            if ($remoteSupportDiagnose) {
-                return redirect()->back()->with('success', 'Diagnosis saved.');
-            }
-            return redirect()->back()->with('error', 'Failed to start diagnosis.');
-        } else if ($step == '3') {
+            return redirect()->back()->with('success', 'Diagnosis saved.');
+        }
+
+        if ($step === '3') {
             // Screenshots and logs are optional; the fix description is what marks this step done.
             $request->validate(['fix_description' => 'required|string|max:5000']);
 
-            $remoteSupportDiagnose = $this->diagnosisFor($remote_support_id, $id);
-            $remoteSupportDiagnose->fix_description = $request->fix_description;
-            $remoteSupportDiagnose->before_screenshots = FileUpload::fileUpload($request->before_screenshot, 'assignment-workflows/screenshots');
-            $remoteSupportDiagnose->after_screenshots = FileUpload::fileUpload($request->after_screenshot, 'assignment-workflows/screenshots');
-            $remoteSupportDiagnose->logs = FileUpload::fileUpload($request->logs, 'assignment-workflows/logs');
-            $remoteSupportDiagnose->save();
+            $diagnosis = $this->diagnosisFor($job->id, $product->id);
+            $diagnosis->fix_description = $request->fix_description;
+            $diagnosis->before_screenshots = FileUpload::fileUpload($request->before_screenshot, 'assignment-workflows/screenshots');
+            $diagnosis->after_screenshots = FileUpload::fileUpload($request->after_screenshot, 'assignment-workflows/screenshots');
+            $diagnosis->logs = FileUpload::fileUpload($request->logs, 'assignment-workflows/logs');
+            $diagnosis->save();
 
-            if ($remoteSupportDiagnose) {
-                return redirect()->back()->with('success', 'Action taken saved.');
-            }
-            return redirect()->back()->with('error', 'Failed to start diagnosis.');
-        } else if ($step == '4') {
+            return redirect()->back()->with('success', 'Action taken saved.');
+        }
+
+        if ($step === '4') {
             $data = $request->validate([
                 'time_spent' => 'required|string|max:20',
                 'result' => 'required|in:resolved,unresolved',
                 'client_feedback' => 'required|string|max:255',
             ]);
 
-            $result = $data['result'];
-            $remoteSupportDiagnose = $this->diagnosisFor($remote_support_id, $id);
-            $remoteSupportDiagnose->time_spent = $data['time_spent'];
-            $remoteSupportDiagnose->client_feedback = $data['client_feedback'];
-            $remoteSupportDiagnose->status = $result;
-            $remoteSupportDiagnose->save();
+            DB::transaction(function () use ($data, $job, $case, $product) {
+                $diagnosis = $this->diagnosisFor($job->id, $product->id);
+                $diagnosis->time_spent = $data['time_spent'];
+                $diagnosis->client_feedback = $data['client_feedback'];
+                $diagnosis->status = $data['result'];
+                $diagnosis->save();
 
-            $remoteSupportJob = RemoteSupportJob::findOrFail($remote_support_id);
-            $remoteSupportJob->time_spent = $data['time_spent'];
-            $remoteSupportJob->client_feedback = $data['client_feedback'];
-            $serviceRequestProduct = ServiceRequestProduct::findOrFail($id);
-            $serviceRequestProduct->status = $result === 'resolved' ? 'diagnosis_completed' : 'on_hold';
-            $serviceRequestProduct->save();
+                $job->time_spent = $data['time_spent'];
+                $job->client_feedback = $data['client_feedback'];
+                $product->status = $data['result'] === 'resolved' ? 'diagnosis_completed' : 'on_hold';
+                $product->save();
+                $this->syncCase($job, $case);
+            });
 
-            $remoteSupportJob->status = $this->jobStatus($remoteSupportJob);
-            $remoteSupportJob->save();
-
-            // The case is complete only when every product on it has been completed
-            $serviceRequest = ServiceRequest::findOrFail($serviceRequestProduct->service_requests_id);
-            $allDone = $serviceRequest->products()->get()->every(fn ($product) => $product->status === 'diagnosis_completed');
-            $serviceRequest->status = $allDone ? 'completed' : 'in_progress';
-            $serviceRequest->save();
-
-            if ($allDone && $serviceRequest->service_type == 'amc') {
-                $amcScheduleMeeting = AmcScheduleMeeting::where('id', $remoteSupportJob->amc_schedule_meeting_id)->first();
-                if ($amcScheduleMeeting) {
-                    $amcScheduleMeeting->status = 'completed';
-                    $amcScheduleMeeting->save();
-                }
-            }
-
-            if ($remoteSupportDiagnose) {
-                return redirect()->back()->with('success', 'Diagnosis completed successfully.');
-            }
-            return redirect()->back()->with('error', 'Failed to start diagnosis.');
-        } else if ($step == '5') {
-            $request->validate([
-                'reason_for_escalation' => 'required|string|max:255',
-                'escalation_notes' => 'required|string|max:5000',
-            ]);
-
-            $remoteSupportDiagnose = $this->diagnosisFor($remote_support_id, $id);
-            $remoteSupportDiagnose->reason_for_escalation = $request->reason_for_escalation;
-            $remoteSupportDiagnose->escalation_notes = $request->escalation_notes;
-            $remoteSupportDiagnose->status = 'escalated';
-            $remoteSupportDiagnose->save();
-
-            $remoteSupportJob = RemoteSupportJob::findOrFail($remote_support_id);
-            $remoteSupportJob->status = 'escalated';
-            $remoteSupportJob->escalate_at = now();
-            $remoteSupportJob->save();
-
-            if ($remoteSupportDiagnose) {
-
-                $serviceRequestProduct = ServiceRequestProduct::with('serviceRequest')->findOrFail($id);
-                // $serviceRequestProduct->status = 'escalated';
-                $serviceRequestProduct->status = 'pending';
-                $serviceRequestProduct->save();
-
-                $serviceRequest = ServiceRequest::findOrFail($serviceRequestProduct->service_requests_id);
-                $serviceRequest->status = 'escalated';
-                $serviceRequest->save();
-
-                return redirect()->back()->with('success', 'Case escalated to an on-site visit.');
-            }
-
-            return redirect()->back()->with('error', 'Failed to start diagnosis.');
+            return redirect()->back()->with('success', $data['result'] === 'resolved'
+                ? 'Diagnosis completed successfully.'
+                : 'Saved as unresolved. If the device needs a visit, escalate it to an on-site visit.');
         }
+
+        // Step 5. Also possible before the session started, e.g. when the customer has no internet access.
+        $data = $request->validate([
+            'reason_for_escalation' => 'required|string|max:255',
+            'escalation_notes' => 'required|string|max:5000',
+        ]);
+
+        DB::transaction(function () use ($data, $job, $case, $product) {
+            RemoteSupportDiagnosis::updateOrCreate([
+                'remote_support_job_id' => $job->id,
+                'service_request_product_id' => $product->id,
+            ], $data + ['status' => 'escalated']);
+            $job->escalate_at = now();
+            $product->status = 'pending';
+            $product->save();
+            $this->syncCase($job, $case);
+        });
+
+        $page = $case->service_type === 'amc' ? 'service-request.view-amc-service-request' : 'service-request.view-quick-service-request';
+        StaffAlert::send('On-site visit needed', "Remote support could not solve case {$case->request_id} ({$product->name}): {$data['reason_for_escalation']}. Please assign a field engineer.", 'service', $page, [$case->id]);
+        $request->attributes->set('crm_notified', true);
+
+        return redirect()->back()->with('success', 'Case escalated to an on-site visit. Assign a field engineer on the service request page.');
     }
 
     public function edit($id)

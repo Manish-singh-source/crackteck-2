@@ -71,15 +71,22 @@
         [...body.rows].forEach(tr => { const l = (+tr.querySelector('.rq-q').value || 0) * (+tr.querySelector('.rq-u').value || 0); t += l * (1 + (+tr.querySelector('.rq-t').value || 0) / 100); });
         document.getElementById('rqTotal').textContent = '₹' + t.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     };
-    const add = () => {
+    const add = (old) => {
         const tr = tpl.content.firstElementChild.cloneNode(true);
         tr.querySelector('.rq-p').addEventListener('change', e => { const o = e.target.selectedOptions[0]; if (o && o.value) { tr.querySelector('.rq-u').value = o.dataset.price; if (+o.dataset.tax) tr.querySelector('.rq-t').value = o.dataset.tax; } total(); });
         tr.querySelectorAll('input').forEach(i => i.addEventListener('input', total));
         tr.querySelector('.rq-x').addEventListener('click', () => { if (body.rows.length > 1) { tr.remove(); renumber(); total(); } });
+        if (old) {
+            tr.querySelector('.rq-p').value = old.product_id ?? ''; tr.querySelector('.rq-q').value = old.quantity ?? 1; tr.querySelector('.rq-u').value = old.unit_price ?? '';
+            tr.querySelector('.rq-t').value = old.tax_rate ?? ''; tr.querySelector('.rq-r').value = old.reason ?? '';
+        }
         body.appendChild(tr); renumber();
     };
-    document.getElementById('rqAdd').addEventListener('click', add);
-    add();
+    document.getElementById('rqAdd').addEventListener('click', () => add());
+    // Keep the lines that were typed when the form comes back with an error.
+    const typed = @json(array_values((array) old('items', [])));
+    typed.length ? typed.forEach(add) : add();
+    total();
 })();
 </script>
 @endsection

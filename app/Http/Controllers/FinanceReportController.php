@@ -142,7 +142,7 @@ class FinanceReportController extends Controller
             'order', 'ecommerce' => 'E-commerce sales',
             'amc' => 'AMC contracts',
             'quotation_invoice', 'sales_invoice', 'invoice' => 'Sales invoices',
-            'cash' => 'Cash on delivery',
+            'cash' => 'Other income',
             'spare_part' => 'Spare part sales',
             default => ucwords(str_replace('_', ' ', (string) $source)) ?: 'Other income',
         };

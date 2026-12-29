@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Row 172: a remote-support engineer finds the customer needs new hardware (or a replacement)
  * and raises a product quotation from the job. The quotation is a normal sales quotation
- * (draft, linked to the case and to the customer's lead), so it goes through the usual
+ * (draft, linked to the case and to a product lead of its own), so it goes through the usual
  * send / accept / invoice workflow.
  */
 class RemoteQuotationController extends Controller
@@ -45,21 +45,28 @@ class RemoteQuotationController extends Controller
             'notes' => 'nullable|string|max:2000',
         ]);
 
+        $addressId = $case->customer_address_id
+            ?: DB::table('customer_address_details')->where('customer_id', $case->customer_id)->whereNull('deleted_at')->orderByRaw("is_primary = 'yes' DESC")->orderBy('id')->value('id');
+        if (! $addressId) {
+            return back()->withInput()->withErrors(['items' => 'This customer has no address. Add one on the customer page, then create the quotation.']);
+        }
+
         $staffId = (int) auth('staff_web')->id();
-        $quotation = DB::transaction(function () use ($data, $case, $job, $staffId) {
+        $quotation = DB::transaction(function () use ($data, $case, $job, $staffId, $addressId) {
+            // The customer's other leads (e.g. an AMC deal) must not be won by this product sale.
+            $leadPrefix = 'LEAD-RS-'.str_pad((string) $case->id, 4, '0', STR_PAD_LEFT).'-';
             $leadId = DB::table('leads')->where('customer_id', $case->customer_id)->whereNull('deleted_at')
-                ->whereNotIn('status', ['lost'])->orderByDesc('id')->value('id');
+                ->where('lead_number', 'like', $leadPrefix.'%')->whereNotIn('status', ['lost', 'won'])->orderByDesc('id')->value('id');
             if (! $leadId) {
                 $leadId = DB::table('leads')->insertGetId([
                     'customer_id' => $case->customer_id,
-                    'customer_address_id' => $case->customer_address_id
-                        ?: DB::table('customer_address_details')->where('customer_id', $case->customer_id)->orderByDesc('is_primary')->value('id'),
+                    'customer_address_id' => $addressId,
                     'staff_id' => $staffId,
-                    'lead_number' => 'LEAD-RS-'.now()->format('ymd').'-'.str_pad((string) $case->id, 4, '0', STR_PAD_LEFT),
+                    'lead_number' => $leadPrefix.(DB::table('leads')->where('lead_number', 'like', $leadPrefix.'%')->count() + 1),
                     'requirement_type' => 'Products (from remote support)',
                     'urgency' => 'medium',
                     'status' => 'proposal',
-                    'notes' => "Raised from remote support job #{$job->id} on case {$case->request_id}.",
+                    'notes' => json_encode(['lead_category' => 'product', 'additional_notes' => "Raised from remote support job #{$job->id} on case {$case->request_id}."]),
                     'created_by' => $staffId,
                     'created_at' => now(),
                     'updated_at' => now(),
@@ -121,6 +128,8 @@ class RemoteQuotationController extends Controller
         });
 
         \App\Services\StaffAlert::send('Quotation from remote support', "{$quotation->quote_number} (₹".number_format($quotation->total_amount, 2).") for case {$case->request_id} is ready to review and send.", 'sales', 'quotation.view', [$quotation->id]);
+
+        $request->attributes->set('crm_notified', true);
 
         return redirect()->route('assigned-jobs.quotation-create', $job->id)->with('success', "Quotation {$quotation->quote_number} created as a draft for ₹".number_format($quotation->total_amount, 2).'. Sales can review and send it to the customer.');
     }

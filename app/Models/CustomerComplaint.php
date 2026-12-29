@@ -114,15 +114,42 @@ class CustomerComplaint extends Model
         return (int) (config('service_sla.complaint_resolution_hours')[$this->priority] ?? 48);
     }
 
-    /** When the complaint is due (or next due, once escalated) before it escalates. */
+    /** When the complaint is due before it escalates: counted from the last escalation or reopening, if any. */
     public function escalationDueAt(): \Illuminate\Support\Carbon
     {
-        return ($this->escalated_at ?? $this->created_at)->copy()->addHours($this->resolutionHours());
+        $reopened = $this->updates->where('to_status', 'reopened')->max('created_at');
+
+        return collect([$this->created_at, $this->escalated_at, $reopened])->filter()->max()->copy()->addHours($this->resolutionHours());
+    }
+
+    public function isOverdue(): bool
+    {
+        return $this->isOpen() && $this->escalationDueAt()->isPast();
+    }
+
+    /** Statuses that can be chosen now: finished complaints are reopened, unfinished ones are not. */
+    public function nextStatuses(): array
+    {
+        $allowed = match ($this->status) {
+            'resolved' => ['resolved', 'closed', 'reopened'],
+            'closed' => ['closed', 'reopened'],
+            'reopened' => ['reopened', 'in_progress', 'on_hold', 'resolved', 'closed'],
+            default => ['open', 'in_progress', 'on_hold', 'resolved', 'closed'],
+        };
+
+        return array_intersect_key(self::STATUSES, array_flip($allowed));
+    }
+
+    /** Active staff who may open complaints, so can handle one. */
+    public static function handlers(): \Illuminate\Support\Collection
+    {
+        return Staff::with(['roles.permissions', 'permissions'])->where('status', 'active')->orderBy('first_name')->get()
+            ->filter(fn (Staff $s) => \App\Support\PanelPermission::allows($s, 'Complaints View'))->values();
     }
 
     public function updates(): HasMany
     {
-        return $this->hasMany(CustomerComplaintUpdate::class)->latest();
+        return $this->hasMany(CustomerComplaintUpdate::class)->latest()->latest('id');
     }
 
     public function isOpen(): bool

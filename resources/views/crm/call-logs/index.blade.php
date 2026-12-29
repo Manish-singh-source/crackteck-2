@@ -5,7 +5,7 @@
     <div class="container-fluid">
         <div class="py-3">
             <h4 class="fs-18 fw-semibold m-0">Customer Call Logs</h4>
-            <p class="text-muted mb-0">Follow-ups due today or overdue: {{ $dueFollowUps }}</p>
+            <p class="text-muted mb-0"><a href="{{ route('call-logs.index', ['due' => 1]) }}">Follow-ups due today or overdue: {{ $dueFollowUps }}</a></p>
         </div>
 
         @if (session('success'))

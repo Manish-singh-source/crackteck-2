@@ -112,7 +112,7 @@
                                     <td style="max-width: 260px;">{{ \Illuminate\Support\Str::limit($c->subject, 60) }}</td>
                                     <td>{{ C::CATEGORIES[$c->category] ?? $c->category }}</td>
                                     <td><span class="badge bg-{{ C::PRIORITY_COLORS[$c->priority] ?? 'secondary' }}">{{ C::PRIORITIES[$c->priority] ?? $c->priority }}</span>@if ($c->escalation_level) <span class="badge bg-danger" title="Escalated">L{{ $c->escalation_level }}</span>@endif</td>
-                                    <td><span class="badge bg-{{ C::STATUS_COLORS[$c->status] ?? 'secondary' }}">{{ C::STATUSES[$c->status] ?? $c->status }}</span></td>
+                                    <td><span class="badge bg-{{ C::STATUS_COLORS[$c->status] ?? 'secondary' }}">{{ C::STATUSES[$c->status] ?? $c->status }}</span>@if ($c->isOverdue()) <span class="badge bg-danger-subtle text-danger" title="Past the time allowed for its priority">Overdue</span>@endif</td>
                                     <td>{{ $c->assignee ? trim($c->assignee->first_name.' '.$c->assignee->last_name) : '—' }}</td>
                                     <td class="small">{{ $c->created_at->format('d M Y') }}<div class="text-muted">{{ $c->created_at->diffForHumans() }}</div></td>
                                     <td class="text-center text-nowrap">

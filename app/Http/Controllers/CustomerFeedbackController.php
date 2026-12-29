@@ -61,7 +61,7 @@ class CustomerFeedbackController extends Controller
             'comments' => ['nullable', 'string', 'max:5000'],
         ], ['service_id.exists' => 'The selected service request does not belong to this customer.']);
 
-        $serviceType = $data['service_id'] ? DB::table('service_requests')->where('id', $data['service_id'])->value('service_type') : null;
+        $serviceType = ! empty($data['service_id']) ? DB::table('service_requests')->where('id', $data['service_id'])->value('service_type') : null;
 
         $feedback = Feedback::create($data + [
             'service_type' => $serviceType,

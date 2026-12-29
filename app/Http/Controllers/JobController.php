@@ -136,7 +136,9 @@ class JobController extends Controller
     public function view($id)
     {
         // The old page only showed sample data; remote jobs are service cases now.
-        return redirect()->route('service-request.view-quick-service-request', $id);
+        $type = \App\Models\ServiceRequest::whereKey($id)->value('service_type');
+
+        return redirect()->route($type === 'amc' ? 'service-request.view-amc-service-request' : 'service-request.view-quick-service-request', $id);
     }
 
     public function edit($id)

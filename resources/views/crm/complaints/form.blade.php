@@ -95,7 +95,7 @@
                                         <option value="{{ $s->id }}" @selected(old('assigned_to', $complaint->assigned_to) == $s->id)>{{ trim($s->first_name.' '.$s->last_name) }} ({{ ucwords(str_replace('_', ' ', (string) $s->staff_role)) }})</option>
                                     @endforeach
                                 </select>
-                                <div class="form-text">The assigned staff member gets a bell notification.</div>
+                                <div class="form-text">The assigned staff member gets a bell notification. Only active staff with the "Complaints View" permission are listed.</div>
                             </div>
                         </div>
                     </div>

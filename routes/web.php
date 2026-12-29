@@ -231,6 +231,9 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
             Route::post('/case-closure/{closure}/reopen', 'reopen')->name('case-closure.reopen');
         });
 
+        Route::post('/customers/{customer}/interactions', [\App\Http\Controllers\CustomerInteractionController::class, 'store'])->whereNumber('customer')->name('customer.interactions.store');
+        Route::delete('/customer-interactions/{interaction}', [\App\Http\Controllers\CustomerInteractionController::class, 'destroy'])->whereNumber('interaction')->name('customer.interactions.destroy');
+
         Route::controller(\App\Http\Controllers\CustomerFeedbackController::class)->group(function () {
             Route::get('/customer-feedback', 'index')->name('customer-feedback.index');
             Route::post('/customer-feedback', 'store')->name('customer-feedback.store');

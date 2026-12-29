@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Models\CustomerComplaint;
+use App\Models\CustomerInteraction;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -11,25 +12,32 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * One timeline of every interaction with a customer: calls, complaints and their
- * updates, feedback, service requests, leads, follow-ups, quotations and the
- * messages (app / push notifications) sent to the customer.
+ * One timeline of every interaction with a customer: calls, contacts written down by staff
+ * (email, WhatsApp, meeting ...), complaints and their updates, feedback, service requests,
+ * AMC contracts and visits, orders, leads, meetings, follow-ups, quotations and their chat,
+ * support tickets and the messages (app / push notifications) sent to the customer.
  */
 class CustomerTimelineService
 {
     public const TYPES = [
         'call' => ['Calls', 'mdi-phone', 'primary'],
+        'interaction' => ['Interactions', 'mdi-account-voice', 'dark'],
         'complaint' => ['Complaints', 'mdi-alert-circle-outline', 'danger'],
         'feedback' => ['Feedback', 'mdi-star-outline', 'warning'],
         'service' => ['Service', 'mdi-tools', 'info'],
+        'order' => ['Orders', 'mdi-cart-outline', 'primary'],
         'sales' => ['Leads & Quotes', 'mdi-briefcase-outline', 'success'],
         'message' => ['Messages', 'mdi-message-text-outline', 'secondary'],
     ];
 
-    public function for(Customer $customer, int $limit = 150): Collection
+    public function for(Customer $customer, int $limit = 300): Collection
     {
         $events = collect()
             ->merge($this->calls($customer))
+            ->merge($this->interactions($customer))
+            ->merge($this->amcs($customer))
+            ->merge($this->orders($customer))
+            ->merge($this->tickets($customer))
             ->merge($this->complaints($customer))
             ->merge($this->feedback($customer))
             ->merge($this->services($customer))
@@ -67,6 +75,55 @@ class CustomerTimelineService
         ));
     }
 
+    /** Emails, WhatsApp messages, meetings and notes written down by staff. */
+    private function interactions(Customer $c): Collection
+    {
+        return CustomerInteraction::where('customer_id', $c->id)->get()->map(fn ($i) => $this->event(
+            'interaction', $i->happened_at,
+            (CustomerInteraction::CHANNELS[$i->channel] ?? $i->channel).($i->channel === 'note' ? '' : ' ('.strtolower(CustomerInteraction::DIRECTIONS[$i->direction] ?? '').')').': '.$i->subject,
+            $i->details, null, $this->staffNames()[$i->staff_id] ?? null,
+        ) + ['delete' => route('customer.interactions.destroy', $i->id)]);
+    }
+
+    private function amcs(Customer $c): Collection
+    {
+        $out = collect();
+        foreach (DB::table('amcs')->where('customer_id', $c->id)->whereNull('deleted_at')->get() as $amc) {
+            $url = $this->link('amcs-request.view', $amc->id);
+            $out->push($this->event('service', $amc->created_at, "AMC contract #{$amc->request_id} created", null, $url, $this->staffNames()[$amc->created_by] ?? null));
+            foreach (DB::table('amc_schedule_meetings')->where('amc_id', $amc->id)->where('status', 'completed')->get() as $v) {
+                $out->push($this->event('service', $v->completed_at ?? $v->updated_at, "AMC #{$amc->request_id} visit {$v->visits_count} completed", $v->remarks, $url));
+            }
+        }
+
+        return $out;
+    }
+
+    private function orders(Customer $c): Collection
+    {
+        return DB::table('orders')->where('customer_id', $c->id)->whereNull('deleted_at')->get()->map(fn ($o) => $this->event(
+            'order', $o->created_at, "Order #{$o->order_number} placed · ₹".number_format((float) $o->total_amount, 2),
+            'Status: '.ucwords(str_replace('_', ' ', (string) $o->status)), $this->link('order.view', $o->id),
+        ));
+    }
+
+    /** Support and AMC tickets raised by the customer, with the replies. */
+    private function tickets(Customer $c): Collection
+    {
+        $out = DB::table('amc_tickets')->where('customer_id', $c->id)->get()->map(fn ($t) => $this->event(
+            'service', $t->created_at, "Ticket {$t->ticket_no} raised: {$t->subject}", $t->description, $t->amc_id ? $this->link('amcs-request.view', $t->amc_id) : null,
+        ));
+        foreach (DB::table('tickets')->where('customer_id', $c->id)->whereNull('deleted_at')->get() as $t) {
+            $url = $this->link('support-ticket.view', $t->id);
+            $out->push($this->event('service', $t->created_at, "Ticket {$t->ticket_number} raised: {$t->title}", $t->description, $url));
+            foreach (DB::table('ticket_comments')->where('ticket_id', $t->id)->whereNull('deleted_at')->get() as $r) {
+                $out->push($this->event('message', $r->created_at, "Ticket {$t->ticket_number}: ".($r->is_internal ? 'internal note' : 'reply'), $r->comment, $url));
+            }
+        }
+
+        return $out;
+    }
+
     private function complaints(Customer $c): Collection
     {
         $complaints = CustomerComplaint::where('customer_id', $c->id)->with('updates')->get();
@@ -95,9 +152,11 @@ class CustomerTimelineService
 
     private function feedback(Customer $c): Collection
     {
+        $cases = DB::table('service_requests')->where('customer_id', $c->id)->pluck('request_id', 'id');
+
         return DB::table('feedback')->where('customer_id', $c->id)->get()->map(fn ($f) => $this->event(
             'feedback', $f->created_at,
-            str_repeat('★', (int) $f->rating).str_repeat('☆', 5 - (int) $f->rating).' feedback on '.ucwords(str_replace('_', ' ', $f->service_type)).' #'.$f->service_id
+            str_repeat('★', (int) $f->rating).str_repeat('☆', 5 - (int) $f->rating).' feedback'.($f->service_type ? ' on '.ucwords(str_replace('_', ' ', $f->service_type)) : '').(isset($cases[$f->service_id]) ? ' #'.$cases[$f->service_id] : '')
                 .' (via '.($f->source === 'app' ? 'app' : 'staff').')',
             $f->comments,
             $this->link('customer-feedback.index', ['search' => $c->phone]),
@@ -137,6 +196,10 @@ class CustomerTimelineService
                 $out->push($this->event('sales', $at, ucfirst($f->followup_type ?? 'Follow-up').' follow-up · '.ucfirst($f->status), $f->remarks, $this->link('follow-up.view-page', $f->id), $this->staffNames()[$f->staff_id] ?? null));
             }
 
+            foreach (DB::table('meets')->where('lead_id', $l->id)->whereNull('deleted_at')->get() as $m) {
+                $out->push($this->event('sales', trim($m->date.' '.($m->start_time ?? '')), 'Meeting: '.$m->meet_title.' · '.ucfirst((string) $m->status), $m->meeting_notes ?: $m->meet_agenda, $url, $this->staffNames()[$m->staff_id] ?? null));
+            }
+
             foreach (DB::table('quotations')->where('lead_id', $l->id)->whereNull('deleted_at')->get() as $q) {
                 $qUrl = $this->link('quotation.view', $q->id);
                 $no = $q->quote_number ?: $q->quote_id;
@@ -146,6 +209,9 @@ class CustomerTimelineService
                 }
                 if ($q->accepted_at) {
                     $out->push($this->event('sales', $q->accepted_at, "Quotation {$no} accepted", null, $qUrl));
+                }
+                foreach (DB::table('quotation_messages')->where('quotation_id', $q->id)->get() as $m) {
+                    $out->push($this->event('message', $m->created_at, "Quotation {$no}: message from ".($m->sender_type === 'customer' ? 'customer' : 'staff'), $m->message, $qUrl, $m->sender_name));
                 }
             }
         }

@@ -71,7 +71,7 @@
                                 <div class="col-md-6">
                                     <label class="form-label">Status</label>
                                     <select name="status" id="statusSelect" class="form-select">
-                                        @foreach (C::STATUSES as $k => $v)<option value="{{ $k }}" @selected(old('status', $complaint->status) === $k)>{{ $v }}</option>@endforeach
+                                        @foreach ($complaint->nextStatuses() as $k => $v)<option value="{{ $k }}" @selected(old('status', $complaint->status) === $k)>{{ $v }}</option>@endforeach
                                     </select>
                                 </div>
                                 <div class="col-md-6">

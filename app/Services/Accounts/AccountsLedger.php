@@ -78,6 +78,12 @@ class AccountsLedger
         return $this->memo['receipts'] ??= $this->visible($this->allReceipts());
     }
 
+    /** The same receipts for every branch: company totals such as revenue and profit. */
+    public function companyReceipts(): Collection
+    {
+        return $this->allReceipts();
+    }
+
     public function bills(): Collection
     {
         return $this->memo['bills'] ??= $this->visible($this->allBills());

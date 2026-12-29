@@ -6,23 +6,24 @@ use App\Models\CallLog;
 use App\Models\Customer;
 use App\Models\ServiceRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class CallLogController extends Controller
 {
     public function index(Request $request)
     {
-        $filters = $request->only(['search', 'status', 'direction', 'customer_id']);
+        $filters = $request->only(['search', 'status', 'direction', 'customer_id', 'due']);
 
         $callLogs = CallLog::with(['customer', 'staff'])
             ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
+            ->when($filters['due'] ?? null, fn ($q) => $q->where('status', 'follow_up')->where('follow_up_at', '<=', now()->endOfDay()))
             ->when($filters['direction'] ?? null, fn ($q, $v) => $q->where('direction', $v))
             ->when($filters['customer_id'] ?? null, fn ($q, $v) => $q->where('customer_id', $v))
             ->when($filters['search'] ?? null, function ($query, $search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('subject', 'like', "%{$search}%")
-                        ->orWhereHas('customer', fn ($q) => $q->where('first_name', 'like', "%{$search}%")
-                            ->orWhere('last_name', 'like', "%{$search}%")
+                        ->orWhereHas('customer', fn ($q) => $q->where(DB::raw("CONCAT_WS(' ', first_name, last_name)"), 'like', "%{$search}%")
                             ->orWhere('phone', 'like', "%{$search}%"));
                 });
             })
@@ -51,7 +52,7 @@ class CallLogController extends Controller
             'duration_minutes' => 'nullable|integer|min:0|max:1440',
         ] + $this->updatableRules());
 
-        CallLog::create($data + ['staff_id' => auth('staff_web')->id()]);
+        CallLog::create($this->withFollowUp($data) + ['staff_id' => auth('staff_web')->id()]);
 
         return redirect()->route('call-logs.index')->with('success', 'Call logged.');
     }
@@ -66,9 +67,15 @@ class CallLogController extends Controller
 
     public function update(Request $request, $id)
     {
-        CallLog::findOrFail($id)->update($request->validate($this->updatableRules()));
+        CallLog::findOrFail($id)->update($this->withFollowUp($request->validate($this->updatableRules())));
 
         return redirect()->route('call-logs.view', $id)->with('success', 'Call log updated.');
+    }
+
+    /** The follow-up date only counts while a follow-up is still needed. */
+    private function withFollowUp(array $data): array
+    {
+        return ['follow_up_at' => $data['status'] === 'follow_up' ? $data['follow_up_at'] : null] + $data;
     }
 
     private function updatableRules(): array

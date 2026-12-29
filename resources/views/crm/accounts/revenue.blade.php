@@ -21,12 +21,12 @@
         </div>
 
         <div class="row">
-            <div class="col-md-6"><div class="card"><div class="card-body"><p class="text-muted mb-1">Total Received</p><h3 class="mb-0">&#8377;{{ number_format($total, 2) }}</h3></div></div></div>
+            <div class="col-md-6"><div class="card"><div class="card-body"><p class="text-muted mb-1">Total Received</p><h3 class="mb-0">&#8377;{{ number_format($total, 2) }}</h3>@if ($refunds < 0)<small class="text-muted">After &#8377;{{ number_format(-$refunds, 2) }} refunded</small>@endif</div></div></div>
             <div class="col-md-6"><div class="card"><div class="card-body"><p class="text-muted mb-1">Payments</p><h3 class="mb-0">{{ $count }}</h3></div></div></div>
         </div>
 
         @php
-            $methodNames = \App\Services\CustomerPaymentService::METHODS;
+            $methodNames = \App\Services\Accounts\AccountsLedger::MODES;
             $tables = [
                 ['By Source', collect(\App\Services\RevenueService::SOURCES)->mapWithKeys(fn ($name, $key) => [$name => $bySource[$key] ?? 0])],
                 ['By Payment Mode', $byMethod->mapWithKeys(fn ($v, $k) => [$methodNames[$k] ?? ucwords(str_replace('_', ' ', $k)) => $v])],

@@ -123,6 +123,11 @@ class QuotationWorkflowService
 
         $amcDetail = $quotation->amcDetail->first();
 
+        // Products quoted from a service / remote support case: a product sale, never an AMC contract.
+        if ($quotation->service_request_id && ! $amcDetail?->amc_plan_id) {
+            return null;
+        }
+
         // Only AMC deals become an AMC. A product sale (e.g. 5 laptops) or a non-AMC service lead
         // that carries no AMC plan on the quotation is just a won lead, not an active contract.
         $category = $leadNotes['lead_category'] ?? null;

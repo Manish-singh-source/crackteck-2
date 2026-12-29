@@ -195,7 +195,7 @@
                             </div>
                         </div>
 
-                        @if (!$remoteSupportJob?->diagnosis?->client_connected_via)
+                        @if (!$remoteSupportJob?->diagnosis?->client_connected_via && $remoteSupportJob?->diagnosis?->status !== 'escalated')
                             <!-- Start Job Section -->
                             <div class="col-lg-12 start-job-section">
                                 <div class="card">
@@ -341,12 +341,6 @@
                                                     Diagnosis Details
                                                 </h5>
                                             </div>
-                                            @if ($remoteSupportJob?->diagnosis?->status != 'resolved' && $remoteSupportJob?->diagnosis?->status != 'escalated')
-                                                <div class="text-start mb-0">
-                                                    <a href="#"
-                                                        class="btn btn-success w-sm waves ripple-light escalate-section-btn">Escalate</a>
-                                                </div>
-                                            @endif
                                         </div>
                                     </div>
 
@@ -452,12 +446,6 @@
                                                     Action Taken
                                                 </h5>
                                             </div>
-                                            @if ($remoteSupportJob?->diagnosis?->status != 'resolved' && $remoteSupportJob?->diagnosis?->status != 'escalated')
-                                                <div class="text-start mb-0">
-                                                    <a href="#"
-                                                        class="btn btn-success w-sm waves ripple-light escalate-section-btn">Escalate</a>
-                                                </div>
-                                            @endif
                                         </div>
                                     </div>
 
@@ -572,27 +560,26 @@
                             </div>
                         @endif
 
-                        @if (
-                            $remoteSupportJob?->diagnosis?->fix_description &&
-                                !in_array($remoteSupportJob?->diagnosis?->status, ['resolved', 'unresolved']) &&
-                                $remoteSupportJob?->diagnosis?->status != 'escalated')
+                        @if (!in_array($remoteSupportJob?->diagnosis?->status, ['resolved', 'escalated']))
                             <div class="col-lg-12">
                                 <div class="d-flex gap-2">
 
                                     <div class="text-start mb-3">
                                         <a href="#"
-                                            class="btn btn-success w-sm waves ripple-light escalate-section-btn">Escalate</a>
+                                            class="btn btn-success w-sm waves ripple-light escalate-section-btn">Escalate to on-site visit</a>
                                     </div>
+                                    @if ($remoteSupportJob?->diagnosis?->fix_description && $remoteSupportJob?->diagnosis?->status !== 'unresolved')
                                     <div class="text-start mb-3">
                                         <a href="#"
                                             class="btn btn-success w-sm waves ripple-light job-complete-section-btn">Complete
                                             Job</a>
                                     </div>
+                                    @endif
                                 </div>
                             </div>
                         @endif
 
-                        @if ($remoteSupportJob?->diagnosis?->fix_description && !in_array($remoteSupportJob?->diagnosis?->status, ['resolved', 'unresolved']))
+                        @if ($remoteSupportJob?->diagnosis?->fix_description && !in_array($remoteSupportJob?->diagnosis?->status, ['resolved', 'unresolved', 'escalated']))
                             <!-- Complete Job Section -->
                             <div class="col-lg-12 job-complete-section">
                                 <div class="card">
@@ -726,7 +713,7 @@
                                                 <label for="escalation_notes" class="form-label">Additional Notes: <span
                                                         class="text-danger">*</span></label>
                                                 <textarea name="escalation_notes" id="escalation_notes" class="form-control" rows="4"
-                                                    placeholder="Enter escalation reason and notes..."></textarea>
+                                                    maxlength="5000" required placeholder="Enter escalation reason and notes..."></textarea>
                                             </div>
                                         </div>
 

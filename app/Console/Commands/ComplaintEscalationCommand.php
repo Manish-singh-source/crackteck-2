@@ -19,6 +19,7 @@ class ComplaintEscalationCommand extends Command
 
         CustomerComplaint::whereIn('status', CustomerComplaint::OPEN_STATUSES)
             ->where('escalation_level', '<', $service->maxLevel())
+            ->with('updates')
             ->orderBy('created_at')
             ->get()
             ->each(function (CustomerComplaint $complaint) use ($service, &$count) {

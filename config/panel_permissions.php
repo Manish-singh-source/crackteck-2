@@ -357,6 +357,8 @@ return [
         'financial-reports.expense-store' => 'Financial Reports Create',
         'financial-reports.expense-delete' => 'Financial Reports Delete',
         'complaints.escalate' => 'Complaints Edit',
+        // Whoever may open the customer page may write down a contact with that customer.
+        'customer.interactions.store' => 'Customer View',
 
         'attendance.report' => 'Attendance Report List',
         'attendance.store' => 'Attendance Mark',

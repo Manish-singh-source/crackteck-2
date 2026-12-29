@@ -3218,14 +3218,14 @@ class ServiceRequestController extends Controller
             $serviceRequest->status = 'assigned_engineer';
             $serviceRequest->save();
 
-            if (DB::transactionLevel() > 0) {
+            if (isset($amcScheduleMeet)) { // only the AMC part above opened a transaction
                 DB::commit();
             }
 
             return redirect()->back()->with('success', 'Remote engineer assigned successfully; a remote support case was created.');
         }
 
-        if (DB::transactionLevel() > 0) {
+        if (isset($amcScheduleMeet)) { // only the AMC part above opened a transaction
             DB::rollBack();
         }
 

@@ -10,17 +10,24 @@ use App\Models\Staff;
 use App\Notifications\CrmActivityNotification;
 use App\Services\ComplaintEscalationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class CustomerComplaintController extends Controller
 {
+    private const NO_ACCESS = 'This staff member cannot open complaints. Give their role the "Complaints View" permission first.';
+
     public function index(Request $request)
     {
         $filters = $request->only('status', 'priority', 'category', 'assigned_to', 'search', 'escalated');
 
-        $query = CustomerComplaint::with(['customer', 'assignee'])
-            ->when($filters['status'] ?? null, fn ($q, $v) => $v === 'active' ? $q->whereIn('status', CustomerComplaint::OPEN_STATUSES) : $q->where('status', $v))
+        $query = CustomerComplaint::with(['customer', 'assignee', 'updates'])
+            ->when($filters['status'] ?? null, fn ($q, $v) => match ($v) {
+                'active' => $q->whereIn('status', CustomerComplaint::OPEN_STATUSES),
+                'open' => $q->whereIn('status', ['open', 'reopened']), // same as the "Open" box
+                default => $q->where('status', $v),
+            })
             ->when($filters['priority'] ?? null, fn ($q, $v) => $q->where('priority', $v))
             ->when($filters['category'] ?? null, fn ($q, $v) => $q->where('category', $v))
             ->when($filters['escalated'] ?? null, fn ($q) => $q->where('escalation_level', '>', 0))
@@ -80,7 +87,8 @@ class CustomerComplaintController extends Controller
         $data['created_by'] = auth('staff_web')->id();
         $data['status'] = 'open';
 
-        $complaint = DB::transaction(function () use ($data) {
+        // Two people registering at the same moment must not get the same complaint number.
+        $complaint = Cache::lock('complaint-number', 10)->block(5, fn () => DB::transaction(function () use ($data) {
             $complaint = CustomerComplaint::create($data);
             $this->log($complaint, 'created', null, 'open', 'Complaint registered.');
             if ($complaint->assigned_to) {
@@ -91,7 +99,7 @@ class CustomerComplaintController extends Controller
             }
 
             return $complaint;
-        });
+        }));
 
         $this->notifyAssignee($complaint);
 
@@ -107,7 +115,7 @@ class CustomerComplaintController extends Controller
             'complaint' => $complaint,
             'canEscalate' => $escalation->canEscalate($complaint),
             'escalationTarget' => $escalation->canEscalate($complaint) ? $escalation->defaultTarget($complaint) : null,
-            'staff' => $this->staffOptions(),
+            'staff' => $this->staffOptions($complaint),
             'otherComplaints' => CustomerComplaint::where('customer_id', $complaint->customer_id)->whereKeyNot($complaint->id)->latest()->limit(5)->get(),
         ]);
     }
@@ -117,14 +125,14 @@ class CustomerComplaintController extends Controller
         return view('crm.complaints.form', [
             'complaint' => $complaint,
             'customers' => $this->customerOptions(),
-            'staff' => $this->staffOptions(),
+            'staff' => $this->staffOptions($complaint),
         ]);
     }
 
     /** Edit the complaint details (not the status; that is done from the view page). */
     public function update(Request $request, CustomerComplaint $complaint)
     {
-        $data = $this->validated($request);
+        $data = $this->validated($request, $complaint);
         $oldAssignee = $complaint->assigned_to;
 
         DB::transaction(function () use ($complaint, $data, $oldAssignee) {
@@ -146,18 +154,31 @@ class CustomerComplaintController extends Controller
     public function progress(Request $request, CustomerComplaint $complaint)
     {
         $data = $request->validate([
-            'status' => ['required', Rule::in(array_keys(CustomerComplaint::STATUSES))],
-            'assigned_to' => ['nullable', 'exists:staff,id'],
+            'status' => ['required', Rule::in(array_keys($complaint->nextStatuses()))],
+            'assigned_to' => ['nullable', Rule::in($this->staffOptions($complaint)->pluck('id'))],
             'resolution_details' => [Rule::requiredIf(fn () => in_array($request->input('status'), ['resolved', 'closed'], true) && ! $complaint->resolution_details), 'nullable', 'string', 'max:5000'],
             'note' => ['nullable', 'string', 'max:2000'],
-        ], ['resolution_details.required' => 'Please describe how the complaint was resolved.']);
+        ], [
+            'resolution_details.required' => 'Please describe how the complaint was resolved.',
+            'status.in' => $complaint->isOpen() ? 'Only a resolved or closed complaint can be reopened.' : 'This complaint is finished. Reopen it first.',
+            'assigned_to.in' => self::NO_ACCESS,
+        ]);
+
+        // A reopened complaint needs a new resolution; the old one stays in the timeline.
+        $reopening = $data['status'] === 'reopened' && ! $complaint->isOpen();
+        if ($reopening) {
+            unset($data['resolution_details']);
+        }
 
         $me = auth('staff_web')->id();
         $oldStatus = $complaint->status;
         $oldAssignee = $complaint->assigned_to;
         $assignmentChanged = (int) $oldAssignee !== (int) ($data['assigned_to'] ?? 0);
 
-        DB::transaction(function () use ($complaint, $data, $me, $oldStatus, $assignmentChanged) {
+        DB::transaction(function () use ($complaint, $data, $me, $oldStatus, $assignmentChanged, $reopening) {
+            if ($reopening) {
+                $complaint->resolution_details = null;
+            }
             $complaint->assigned_to = $data['assigned_to'] ?? null;
             $complaint->status = $data['status'];
 
@@ -207,9 +228,9 @@ class CustomerComplaintController extends Controller
         }
 
         $data = $request->validate([
-            'escalated_to' => ['nullable', 'exists:staff,id'],
+            'escalated_to' => ['nullable', Rule::in(CustomerComplaint::handlers()->pluck('id'))],
             'escalation_reason' => ['required', 'string', 'max:1000'],
-        ], ['escalation_reason.required' => 'Please give the reason for escalating.']);
+        ], ['escalation_reason.required' => 'Please give the reason for escalating.', 'escalated_to.in' => self::NO_ACCESS]);
 
         $service->escalate($complaint, isset($data['escalated_to']) ? Staff::find($data['escalated_to']) : null, $data['escalation_reason'], auth('staff_web')->id());
         $request->attributes->set('crm_notified', true);
@@ -237,19 +258,23 @@ class CustomerComplaintController extends Controller
         );
     }
 
-    private function validated(Request $request): array
+    private function validated(Request $request, ?CustomerComplaint $complaint = null): array
     {
         return $request->validate([
             'customer_id' => ['required', 'exists:customers,id'],
             'service_request_id' => ['nullable', Rule::exists('service_requests', 'id')->where('customer_id', $request->input('customer_id'))],
-            'feedback_id' => ['nullable', 'exists:feedback,id'],
+            'feedback_id' => ['nullable', Rule::exists('feedback', 'id')->where('customer_id', $request->input('customer_id'))],
             'subject' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:5000'],
             'category' => ['required', Rule::in(array_keys(CustomerComplaint::CATEGORIES))],
             'priority' => ['required', Rule::in(array_keys(CustomerComplaint::PRIORITIES))],
             'source' => ['required', Rule::in(array_keys(CustomerComplaint::SOURCES))],
-            'assigned_to' => ['nullable', 'exists:staff,id'],
-        ], ['service_request_id.exists' => 'The selected service request does not belong to this customer.']);
+            'assigned_to' => ['nullable', Rule::in($this->staffOptions($complaint)->pluck('id'))],
+        ], [
+            'service_request_id.exists' => 'The selected service request does not belong to this customer.',
+            'feedback_id.exists' => 'The feedback was given by another customer. Choose that customer, or start a new complaint without the feedback.',
+            'assigned_to.in' => self::NO_ACCESS,
+        ]);
     }
 
     private function log(CustomerComplaint $complaint, string $type, ?string $from, ?string $to, ?string $note): void
@@ -291,12 +316,15 @@ class CustomerComplaintController extends Controller
         return $s ? trim($s->first_name.' '.$s->last_name) : 'Unknown';
     }
 
-    private function staffOptions()
+    /** Staff who can handle complaints, plus whoever has this one now (so saving does not unassign them). */
+    private function staffOptions(?CustomerComplaint $complaint = null)
     {
-        return Staff::query()
-            ->where(fn ($q) => $q->whereNull('status')->orWhereNotIn('status', ['inactive', 'Inactive', 'blocked', 'suspended', 'terminated', 'resigned']))
-            ->orderBy('first_name')
-            ->get(['id', 'first_name', 'last_name', 'staff_role']);
+        $staff = CustomerComplaint::handlers();
+        if ($complaint?->assignee && ! $staff->contains('id', $complaint->assigned_to)) {
+            $staff->push($complaint->assignee);
+        }
+
+        return $staff;
     }
 
     private function customerOptions()

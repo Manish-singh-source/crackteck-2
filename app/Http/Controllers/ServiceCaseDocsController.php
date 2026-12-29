@@ -40,7 +40,7 @@ class ServiceCaseDocsController extends Controller
             'first_name' => 'required_without:customer_id|nullable|string|max:100',
             'last_name' => 'nullable|string|max:100',
             'phone' => 'required_without:customer_id|nullable|digits:10|unique:customers,phone',
-            'email' => 'required_without:customer_id|nullable|email|max:150|unique:customers,email', // customers.email cannot be empty
+            'email' => 'required_without:customer_id|nullable|email|max:150|unique:customers,email',
             'address1' => 'nullable|string|max:255',
             // The address table needs city, state and pincode, so ask for them whenever an address is given.
             'city' => 'nullable|required_with:address1|string|max:100',

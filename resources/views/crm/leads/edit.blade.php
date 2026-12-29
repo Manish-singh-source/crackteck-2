@@ -22,6 +22,7 @@
     @endphp
     <div class="content">
         <div class="container-fluid">
+            @include('crm.partials.flash')
             <div class="py-3 d-flex align-items-sm-center flex-sm-row flex-column">
                 <div class="flex-grow-1">
                     <nav style="--bs-breadcrumb-divider: '>';" aria-label="breadcrumb">

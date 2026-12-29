@@ -32,12 +32,12 @@ class FollowUpController extends Controller
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'lead_id' => 'required',
-            'followup_date' => 'required',
-            'followup_time' => 'required',
-            'staff_id' => 'required',
-            'status' => 'required',
-            'remarks' => 'nullable',
+            'lead_id' => 'required|exists:leads,id',
+            'followup_date' => 'required|date',
+            'followup_time' => 'required|date_format:H:i,H:i:s',
+            'staff_id' => 'required|exists:staff,id',
+            'status' => 'required|in:pending,completed,rescheduled,cancelled',
+            'remarks' => 'nullable|string|max:5000',
         ]);
 
         if ($validator->fails()) {
@@ -63,14 +63,14 @@ class FollowUpController extends Controller
 
     public function view($id)
     {
-        $followup = FollowUp::find($id);
+        $followup = FollowUp::findOrFail($id);
 
         return view('/crm/follow-up/view', compact('followup'));
     }
 
     public function edit($id)
     {
-        $followup = FollowUp::with('leadDetails.customer', 'staffDetails')->find($id);
+        $followup = FollowUp::with('leadDetails.customer', 'staffDetails')->findOrFail($id);
         $leads = Lead::all();
         // dd($followup);
 
@@ -80,11 +80,11 @@ class FollowUpController extends Controller
     public function update(Request $request, $id)
     {
         $validator = Validator::make($request->all(), [
-            'lead_id' => 'required',
-            'followup_date' => 'required',
-            'followup_time' => 'required',
-            'status' => 'required',
-            'remarks' => 'nullable',
+            'lead_id' => 'required|exists:leads,id',
+            'followup_date' => 'required|date',
+            'followup_time' => 'required|date_format:H:i,H:i:s',
+            'status' => 'required|in:pending,completed,rescheduled,cancelled',
+            'remarks' => 'nullable|string|max:5000',
         ]);
 
         // dd($request->all());

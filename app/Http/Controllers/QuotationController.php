@@ -22,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class QuotationController extends Controller
 {
@@ -291,7 +292,11 @@ class QuotationController extends Controller
             ]);
         }
 
-        $validator = $this->validateQuotation($request);
+        if ($reason = $this->lockedReason(Quotation::findOrFail($id))) {
+            return response()->json(['success' => false, 'message' => $reason], 422);
+        }
+
+        $validator = $this->validateQuotation($request, (int) $id);
 
         if ($validator->fails()) {
             return response()->json([
@@ -346,14 +351,15 @@ class QuotationController extends Controller
         }
     }
 
-    private function validateQuotation(Request $request)
+    private function validateQuotation(Request $request, ?int $quotationId = null)
     {
-        return Validator::make($request->all(), [
+        $validator = Validator::make($request->all(), [
             'lead_id' => 'required|exists:leads,id',
             'audit_assignment_id' => 'nullable|exists:audit_assignments,id',
-            'quote_id' => 'required|string',
+            'quote_id' => ['required', 'string', 'max:255',
+                Rule::unique('quotations', 'quote_id')->ignore($quotationId), Rule::unique('quotations', 'quote_number')->ignore($quotationId)],
             'quote_date' => 'required|date',
-            'expiry_date' => 'required|date',
+            'expiry_date' => 'required|date|after_or_equal:quote_date',
             'notes' => 'nullable|string',
             'terms_conditions' => 'nullable|string',
             'products' => 'required|array|min:1',
@@ -370,7 +376,7 @@ class QuotationController extends Controller
             'products.*.unit_price' => 'nullable|numeric|min:0',
             'products.*.quantity' => 'required|integer|min:1',
             'products.*.discount_per_unit' => 'nullable|numeric|min:0',
-            'products.*.tax_rate' => 'nullable|numeric|min:0',
+            'products.*.tax_rate' => 'nullable|numeric|min:0|max:100',
             'products.*.purchase_date' => 'nullable|date',
             'products.*.existing_issues' => 'nullable|string',
             'products.*.description' => 'nullable|string',
@@ -389,7 +395,24 @@ class QuotationController extends Controller
             'total_amount' => 'nullable|numeric|min:0',
             'priority_level' => 'nullable|string',
             'additional_notes' => 'nullable|string',
+        ], [
+            'quote_id.unique' => 'This quotation number is already used. Enter another one.',
+            'expiry_date.after_or_equal' => 'The expiry date cannot be before the quotation date.',
         ]);
+
+        return $validator->after(function ($validator) use ($request) {
+            foreach ((array) $request->input('products') as $product) {
+                if (is_array($product) && is_numeric($product['discount_per_unit'] ?? null) && (float) $product['discount_per_unit'] > (float) ($product['unit_price'] ?? 0)) {
+                    $validator->errors()->add('products', 'The discount on '.($product['name'] ?? 'a product').' is more than its price.');
+                }
+            }
+        });
+    }
+
+    /** Why this quotation can no longer be changed, or null when it can. */
+    private function lockedReason(Quotation $quotation): ?string
+    {
+        return QuotationInvoice::where('quote_id', $quotation->id)->exists() ? 'An invoice was already made from this quotation, so it cannot be changed or deleted.' : null;
     }
 
     private function syncQuotationProductsAndTotals(Quotation $quotation, array $products): void
@@ -521,6 +544,12 @@ class QuotationController extends Controller
     public function delete($id)
     {
         $quotation = Quotation::findOrFail($id);
+        if ($reason = $this->lockedReason($quotation)) {
+            return redirect()->route('quotation.index')->with('error', $reason);
+        }
+        if (in_array($quotation->status, ['accepted', 'converted'], true)) {
+            return redirect()->route('quotation.index')->with('error', 'The customer accepted this quotation, so it cannot be deleted.');
+        }
 
         // Delete related products and AMC details (cascade should handle this automatically via FK constraints)
         // But we'll do it explicitly to ensure data integrity
@@ -800,6 +829,16 @@ class QuotationController extends Controller
         try {
             $quotation = Quotation::findOrFail($id);
             $oldStatus = $quotation->status;
+
+            if (in_array($oldStatus, ['accepted', 'converted'], true) && in_array($request->status, ['draft', 'sent'], true)) {
+                return response()->json(['success' => false, 'message' => 'The customer already accepted this quotation, so it cannot go back to '.$request->status.'.'], 422);
+            }
+            if ($request->status === 'converted' && ! in_array($oldStatus, ['accepted', 'converted'], true)) {
+                return response()->json(['success' => false, 'message' => 'Only an accepted quotation can be converted.'], 422);
+            }
+            if ($oldStatus === $request->status && $oldStatus !== 'sent') {
+                return response()->json(['success' => true, 'message' => 'The quotation is already '.$oldStatus.'.', 'status' => $oldStatus]);
+            }
 
             if ($request->status === 'sent') {
                 $workflow->sendToCustomer($quotation);

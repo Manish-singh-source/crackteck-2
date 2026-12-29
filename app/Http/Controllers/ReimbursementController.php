@@ -64,8 +64,8 @@ class ReimbursementController extends Controller
     {
         $validated = $request->validate([
             'staff_type' => 'required|string|in:engineer,delivery_man',
-            'staff_id' => 'required|integer|exists:staff,id',
-            'amount' => 'required|numeric|min:0',
+            'staff_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('staff', 'id')->where('staff_role', $request->input('staff_type'))],
+            'amount' => 'required|numeric|min:0.01|max:99999999',
             'reason' => 'required|string',
             'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
         ]);
@@ -130,11 +130,13 @@ class ReimbursementController extends Controller
         $validated = $request->validate([
             // 'staff_type' => 'required|string|in:engineer,delivery_man',
             // 'staff_id' => 'required|integer|exists:staff,id',
-            'amount' => 'required|numeric|min:0',
+            'amount' => 'required|numeric|min:0.01|max:99999999',
             // 'reason' => 'required|string',
             'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
             'status' => 'required|string|in:pending,admin_approved,admin_rejected,paid',
         ]);
+
+        $expense->guardChange($validated['status']);
 
         // Handle receipt file upload
         if ($request->hasFile('receipt')) {
@@ -157,6 +159,7 @@ class ReimbursementController extends Controller
     public function delete($id)
     {
         $expense = StaffWallet::findOrFail($id);
+        $expense->guardChange();
         $expense->delete();
 
         return redirect()->route('reimbursement')->with('success', 'Reimbursement deleted successfully');
@@ -172,6 +175,7 @@ class ReimbursementController extends Controller
         ]);
 
         $expense = StaffWallet::findOrFail($id);
+        $expense->guardChange($validated['status']);
         $expense->update(['status' => $validated['status']]);
 
         if ($request->expectsJson()) {

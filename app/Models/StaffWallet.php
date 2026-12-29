@@ -56,6 +56,25 @@ class StaffWallet extends Model
         return $query->where('status', $status);
     }
 
+    /** Where a claim may go next: approve or reject, then pay. A paid claim never changes again. */
+    public const NEXT = [
+        'pending' => ['admin_approved', 'admin_rejected'],
+        'admin_approved' => ['admin_rejected', 'paid'],
+        'admin_rejected' => ['admin_approved'],
+        'paid' => [],
+    ];
+
+    /** Stops a change to a paid claim, or a jump over the approval. */
+    public function guardChange(?string $status = null): void
+    {
+        if ($this->status === 'paid') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['status' => 'This claim is already paid and cannot be changed.']);
+        }
+        if ($status !== null && $status !== $this->status && ! in_array($status, self::NEXT[$this->status] ?? [], true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['status' => $status === 'paid' ? 'Approve this claim before marking it paid.' : 'This claim cannot be moved to the selected status.']);
+        }
+    }
+
     /**
      * Check if the status is pending.
      */

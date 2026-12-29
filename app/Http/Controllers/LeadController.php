@@ -56,8 +56,8 @@ class LeadController extends Controller
             $validator = Validator::make($request->all(), [
                 'new_first_name'    => 'required|string|max:255',
                 'new_last_name'     => 'nullable|string|max:255',
-                'new_phone'         => 'required|string|max:30',
-                'new_email'         => 'nullable|email|max:255',
+                'new_phone'         => 'required|string|max:30|unique:customers,phone',
+                'new_email'         => 'nullable|email|max:255|unique:customers,email',
                 'shipping_address1' => 'required|string|max:255',
                 'shipping_city'     => 'required|string|max:100',
                 'shipping_state'    => 'required|string|max:100',
@@ -70,9 +70,12 @@ class LeadController extends Controller
                 'product_quantity' => 'nullable|integer|min:1',
                 'service_type'     => 'required_if:lead_category,service|nullable|string|max:50',
                 'service_name'     => 'required_if:lead_category,service|nullable|string|max:255',
-                'urgency'           => 'required',
-                'status'            => 'required',
+                'urgency'           => 'required|in:low,medium,high,critical',
+                'status'            => 'required|in:new,contacted,qualified,proposal,won,lost,nurture',
                 'estimated_value'   => 'nullable|numeric',
+            ], [
+                'new_phone.unique' => 'A customer with this phone number already exists. Choose "Existing customer" instead.',
+                'new_email.unique' => 'A customer with this email already exists. Choose "Existing customer" instead.',
             ]);
 
             if ($validator->fails()) {
@@ -119,8 +122,8 @@ class LeadController extends Controller
                 'product_quantity'  => 'nullable|integer|min:1',
                 'service_type'      => 'required_if:lead_category,service|nullable|string|max:50',
                 'service_name'      => 'required_if:lead_category,service|nullable|string|max:255',
-                'urgency'            => 'required',
-                'status'             => 'required',
+                'urgency'            => 'required|in:low,medium,high,critical',
+                'status'             => 'required|in:new,contacted,qualified,proposal,won,lost,nurture',
                 'estimated_value'    => 'nullable|numeric',
             ]);
 

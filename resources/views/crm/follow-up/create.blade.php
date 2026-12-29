@@ -5,6 +5,7 @@
 
 
         <div class="container-fluid">
+            @include('crm.partials.flash')
 
             <div class="bradcrumb pt-3 ps-2 bg-light">
                 <div class="row ">

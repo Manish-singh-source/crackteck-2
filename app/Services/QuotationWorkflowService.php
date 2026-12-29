@@ -26,7 +26,8 @@ class QuotationWorkflowService
         $quotation->loadMissing('leadDetails.customer');
 
         $quotation->update([
-            'status'  => 'sent',
+            // Sending an accepted quotation again must not undo the customer's acceptance.
+            'status'  => in_array($quotation->status, ['accepted', 'converted'], true) ? $quotation->status : 'sent',
             'sent_at' => $quotation->sent_at ?? now(),
         ]);
 

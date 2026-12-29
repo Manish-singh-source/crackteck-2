@@ -42,11 +42,15 @@ class MeetController extends Controller
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'lead_id' => 'required',
-            'meet_title' => 'required|min:3',
-            'meeting_type' => 'required',
-            'date' => 'required',
-            'time' => 'required',
+            'lead_id' => 'required|exists:leads,id',
+            'staff_id' => 'required|exists:staff,id',
+            'meet_title' => 'required|string|min:3|max:255',
+            'meeting_type' => 'required|in:onsite_demo,virtual_meeting,technical_visit,business_meeting,other',
+            'date' => 'required|date',
+            'time' => 'required|date_format:H:i,H:i:s',
+            'location' => 'nullable|string|max:255',
+            'status' => 'required|in:scheduled,confirmed,completed,cancelled,rescheduled',
+            'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,csv,txt|max:10240',
         ]);
         // dd($request->all());
 
@@ -110,11 +114,14 @@ class MeetController extends Controller
     {
 
         $validator = Validator::make($request->all(), [
-            'lead_id' => 'required',
-            'meeting_type' => 'required',
-            'date' => 'required',
-            'start_time' => 'required',
-            'end_time' => 'nullable',
+            'lead_id' => 'required|exists:leads,id',
+            'meeting_type' => 'required|in:onsite_demo,virtual_meeting,technical_visit,business_meeting,other',
+            'date' => 'required|date',
+            'start_time' => 'required|date_format:H:i,H:i:s',
+            'end_time' => 'nullable|date_format:H:i,H:i:s|after:start_time',
+            'location' => 'nullable|string|max:255',
+            'status' => 'required|in:scheduled,confirmed,completed,cancelled,rescheduled',
+            'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,csv,txt|max:10240',
         ]);
 
         if ($validator->fails()) {

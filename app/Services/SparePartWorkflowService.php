@@ -23,13 +23,16 @@ class SparePartWorkflowService
     public function __construct(private Warehouse\Handovers $handovers) {}
 
     /** Statuses in which the customer can still be quoted / can decide. */
-    private const QUOTABLE = ['pending', 'admin_approved', 'warehouse_approved'];
+    public const QUOTABLE = ['admin_approved', 'warehouse_approved'];
 
     /** Statuses in which the part can be issued from the warehouse. */
     private const ISSUABLE = ['customer_approved', 'warehouse_approved', 'assigned', 'ap_approved'];
 
     public function sendQuote(Part $part, float $unitPrice, float $taxPercent, bool $chargeable, ?string $note): Part
     {
+        if ($part->status === 'pending') {
+            throw ValidationException::withMessages(['quote' => 'Approve the request in the warehouse first, then send the quotation.']);
+        }
         if (! in_array($part->status, self::QUOTABLE, true)) {
             throw ValidationException::withMessages(['quote' => 'A quotation can only be sent before the customer has decided (status: '.$part->status.').']);
         }
@@ -59,6 +62,9 @@ class SparePartWorkflowService
     /** Customer decision taken by phone / in person and recorded by staff. */
     public function recordCustomerDecision(Part $part, bool $approved, string $note): Part
     {
+        if ($part->status === 'pending') {
+            throw ValidationException::withMessages(['decision' => 'Approve the request in the warehouse first.']);
+        }
         if (! in_array($part->status, self::QUOTABLE, true)) {
             throw ValidationException::withMessages(['decision' => 'The customer decision has already been recorded (status: '.$part->status.').']);
         }

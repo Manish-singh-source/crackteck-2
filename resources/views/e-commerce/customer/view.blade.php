@@ -23,8 +23,10 @@
                             <div class="row">
                                 <div class="col-12 mb-3 d-flex justify-content-between align-items-start">
                                     <h4 class="mb-0">{{ $customer->first_name }} {{ $customer->last_name }}</h4>
+                                    @canroute('ec.customer.edit')
                                     <a href="{{ route('ec.customer.edit', $customer->id) }}"
                                         class="btn btn-sm btn-primary">Edit</a>
+                                    @endcanroute
                                 </div>
 
                                 <div class="col-12">

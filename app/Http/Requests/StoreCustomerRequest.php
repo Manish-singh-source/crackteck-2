@@ -66,7 +66,7 @@ class StoreCustomerRequest extends FormRequest
             'comp_state' => 'nullable|string|max:255',
             'comp_country' => 'nullable|string|max:255',
             'comp_pincode' => 'nullable|string|max:20',
-            'gst_no' => 'nullable|string|max:50|unique:customer_company_details,gst_no',
+            'gst_no' => ['nullable', 'string', 'regex:/^[0-9]{2}[A-Z0-9]{13}$/i', 'unique:customer_company_details,gst_no'],
         ];
     }
 
@@ -83,6 +83,7 @@ class StoreCustomerRequest extends FormRequest
             'phone.required' => 'Phone number is required.',
             'aadhar_number.unique' => 'Aadhar number has already been taken.',
             'pan_number.unique' => 'PAN number has already been taken.',
+            'gst_no.regex' => 'Enter a valid 15-character GST number, e.g. 27ABCDE1234F1Z5.',
             'gst_no.unique' => 'GST number has already been taken.',
             'company_name.unique' => 'Company name has already been taken.',
             'phone.unique' => 'Phone number has already been taken.',

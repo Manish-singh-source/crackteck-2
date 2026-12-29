@@ -17,6 +17,7 @@ use App\Models\ServiceRequestQuotation;
 use App\Models\Staff;
 use App\Models\StockInHandProduct;
 use App\Services\Fast2smsService;
+use App\Services\StaffAttendanceService;
 use App\Support\ApiMediaUrl;
 use Barryvdh\DomPDF\Facade\PDF;
 use Illuminate\Http\Request;
@@ -55,6 +56,17 @@ class FieldEngineerController extends Controller
             3 => 'sales_person',
             4 => 'customers',
         ][$roleId] ?? null;
+    }
+
+    /** Only the engineer who has the job now may change it. */
+    private function refuseUnlessAssigned(Request $request, $id): ?\Illuminate\Http\JsonResponse
+    {
+        $mine = AssignedEngineer::where('service_request_id', $id)
+            ->where('engineer_id', $request->input('user_id'))
+            ->where('status', 'active')
+            ->exists();
+
+        return $mine ? null : response()->json(['success' => false, 'message' => 'You are not the engineer assigned to this service request.'], 403);
     }
 
     public function index(Request $request)
@@ -118,6 +130,13 @@ class FieldEngineerController extends Controller
         $authLog->login_successful = true;
         $authLog->save();
 
+        // Also record in the daily attendance register (CRM web panel). Never break the app response.
+        try {
+            app(StaffAttendanceService::class)->checkIn($user);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         return response()->json([
             'message' => 'Login successful',
             'auth_log' => $authLog,
@@ -148,6 +167,12 @@ class FieldEngineerController extends Controller
         // Update logout_at
         $authLog->logout_at = now();
         $authLog->save();
+
+        try {
+            app(StaffAttendanceService::class)->checkOut($user);
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         // Calculate working hours
         $loginTime = strtotime($authLog->login_at);
@@ -290,11 +315,15 @@ class FieldEngineerController extends Controller
 
         $serviceRequest = ServiceRequest::findOrFail($id);
 
+        if ($refused = $this->refuseUnlessAssigned($request, $id)) {
+            return $refused;
+        }
+
         // Update service request status to In Progress (status = 3)
         $serviceRequest->status = 'engineer_approved';
         $serviceRequest->save();
 
-        $assignEngineer = AssignedEngineer::where('service_request_id', $id)->first();
+        $assignEngineer = AssignedEngineer::where('service_request_id', $id)->where('engineer_id', $validated['user_id'])->where('status', 'active')->latest('id')->first();
         $assignEngineer->is_approved_by_engineer = '1';
         $assignEngineer->engineer_approved_at = now();
         $assignEngineer->save();
@@ -312,6 +341,10 @@ class FieldEngineerController extends Controller
                     'success' => false,
                     'message' => 'Service request not found.',
                 ], 404);
+            }
+
+            if ($refused = $this->refuseUnlessAssigned($request, $id)) {
+                return $refused;
             }
 
             if ($serviceRequest->status !== 'engineer_approved') {
@@ -412,6 +445,10 @@ class FieldEngineerController extends Controller
                 ], 404);
             }
 
+            if ($refused = $this->refuseUnlessAssigned($request, $id)) {
+                return $refused;
+            }
+
             if ($serviceRequest->status !== 'engineer_approved') {
                 return response()->json([
                     'success' => false,
@@ -509,6 +546,10 @@ class FieldEngineerController extends Controller
         // return response()->json(['message' => 'Case transfer API is working.', 'id' => $id, 'request' => $validated], 200);
 
         $serviceRequest = ServiceRequest::findOrFail($id);
+        if ($refused = $this->refuseUnlessAssigned($request, $id)) {
+            return $refused;
+        }
+
         $serviceRequest->is_engineer_assigned = 'not_assigned';
         $serviceRequest->status = 'in_transfer';
         $serviceRequest->save();
@@ -533,9 +574,9 @@ class FieldEngineerController extends Controller
         $validated = Validator::make($request->all(), [
             'role_id' => 'required|in:1',
             'user_id' => 'required|integer|exists:staff,id',
-            'reschedule_date' => 'required|date',
-            'engineer_reason' => 'required|string',
-        ]);
+            'reschedule_date' => 'required|date|after_or_equal:today',
+            'engineer_reason' => 'required|string|max:1000',
+        ], ['reschedule_date.after_or_equal' => 'Choose today or a later date.']);
 
         if ($validated->fails()) {
             return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validated->errors()], 422);
@@ -544,12 +585,17 @@ class FieldEngineerController extends Controller
         $validated = $validated->validated();
 
         $serviceRequest = ServiceRequest::findOrFail($id);
+        if ($refused = $this->refuseUnlessAssigned($request, $id)) {
+            return $refused;
+        }
+
         $serviceRequest->reschedule_date = $validated['reschedule_date'];
         $serviceRequest->save();
 
-        if (! $serviceRequest) {
-            return response()->json(['success' => false, 'message' => 'Failed to reschedule service request.'], 500);
-        }
+        // The reason is shown in the case history (App\Services\CaseHistory).
+        activity()->performedOn($serviceRequest)->causedBy(Staff::find($validated['user_id']))->event('rescheduled')
+            ->withProperties(['date' => $validated['reschedule_date'], 'reason' => $validated['engineer_reason']])
+            ->log('Visit rescheduled by the engineer');
 
         return response()->json(['message' => 'Service request rescheduled successfully.'], 200);
     }
@@ -806,6 +852,10 @@ class FieldEngineerController extends Controller
             ], 422);
         }
 
+        if ($refused = $this->refuseUnlessAssigned($request, $service_request_id)) {
+            return $refused;
+        }
+
         DB::beginTransaction();
 
         try {
@@ -819,6 +869,7 @@ class FieldEngineerController extends Controller
 
             $assignedEngineer = AssignedEngineer::where('service_request_id', $service_request_id)
                 ->where('engineer_id', $request->user_id)
+                ->where('status', 'active')
                 ->first();
 
             if (! $assignedEngineer) {

@@ -377,7 +377,7 @@ class FrontendController extends Controller
             'comp_state' => 'nullable|string|max:100',
             'comp_country' => 'nullable|string|max:100',
             'comp_pincode' => 'nullable|string|max:20',
-            'gst_no' => 'nullable|string|max:20',
+            'gst_no' => ['nullable', 'string', 'regex:/^[0-9]{2}[A-Z0-9]{13}$/i'],
 
             // Step 4: AMC Plan Selection
             'amc_plan_id' => 'required|integer|min:1',

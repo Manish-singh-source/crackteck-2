@@ -1,567 +1,226 @@
 @extends('crm/layouts/master')
 
 @section('content')
-
-<style>
-    #popupOverlay {
-        display: none;
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100vw;
-        height: 100vh;
-        background: rgba(0, 0, 0, 0.8);
-        justify-content: center;
-        align-items: center;
-        z-index: 9999;
-    }
-
-    #popupOverlay img {
-        max-width: 90%;
-        max-height: 90%;
-        box-shadow: 0 0 10px #fff;
-    }
-
-    #popupOverlay .closeBtn {
-        position: absolute;
-        top: 20px;
-        right: 30px;
-        font-size: 30px;
-        color: white;
-        cursor: pointer;
-    }
-
-    button {
-        padding: 10px 20px;
-        font-size: 16px;
-        cursor: pointer;
-    }
-</style>
-
 <div class="content">
-
-    <!-- Start Content-->
     <div class="container-fluid">
-        <div class="py-2 d-flex align-items-sm-center flex-sm-row flex-column">
-            <div class="flex-grow-1">
-                <h4 class="fs-18 fw-semibold m-0"></h4>
-            </div>
-        </div>
-
-
-        <div class="row">
+        <div class="row pt-3">
             <div class="col-12">
                 <div class="card">
                     <div class="card-header">
                         <h5 class="card-title mb-0">Track Request</h5>
                     </div>
                     <div class="card-body">
-                        <div>
-                            <form action="{{ route('track-request.track') }}" method="POST" id="service-form" enctype="multipart/form-data">
-                                @csrf
-                                <div class="row g-3 align-items-end">
-                                    <div class="col-6">
-                                        @include('components.form.input', [
+                        <form action="{{ route('track-request.track') }}" method="POST" id="service-form">
+                            @csrf
+                            <div class="row g-3 align-items-end">
+                                <div class="col-md-6">
+                                    @include('components.form.input', [
                                         'label' => 'Tracking (Service) Id',
                                         'name' => 'service_id',
                                         'type' => 'text',
-                                        'placeholder' => 'Enter Service Id'
-                                        ])
-                                    </div>
-                                    <div class="col-2">
-                                        <button type="submit" class="btn btn-md btn-primary btn-xl px-4 fs-6 text-light waves ripple-light">View</button>
-                                    </div>
+                                        'placeholder' => 'Enter Service Id',
+                                        'required' => true,
+                                        'value' => $serviceRequest->request_id ?? '',
+                                    ])
                                 </div>
-                            </form>
-                        </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-primary px-4">View</button>
+                                </div>
+                            </div>
+                        </form>
                     </div>
                 </div>
             </div>
         </div>
 
-        @if(isset($serviceRequest))
-        <div class="row service-info pt-3">
-            <div class="col-12 mb-3">
-                <a href="{{ url()->previous() }}" class="btn btn-secondary">Back</a>
-            </div>
-            <div class="col-xl-8 mx-auto">
+        @isset($serviceRequest)
+            @php
+                $label = fn ($v) => $v ? ucwords(str_replace('_', ' ', $v)) : 'N/A';
+                $date = fn ($v) => $v ? \Carbon\Carbon::parse($v)->format('d M Y') : 'N/A';
+                $customer = $serviceRequest->customer;
+                $company = $customer?->companyDetails;
+                $join = fn (array $parts) => implode(', ', array_filter($parts)) ?: 'N/A';
+                $address = $serviceRequest->addressDetail ?? $customer?->primaryAddress;
+                $visit = $serviceRequest->amcScheduleMeetings->first();
+                $amc = $visit?->amc;
+                $plan = $amc?->amcPlan ?? $serviceRequest->amcPlan;
+                $diagnoses = $serviceRequest->products->flatMap->diagnosisDetails;
+                $photos = fn (string $column) => $diagnoses->pluck($column)->map(fn ($p) => is_string($p) ? json_decode($p, true) : $p)->flatten()->filter()->values();
+                $caseUrl = $serviceRequest->service_type === 'amc'
+                    ? route('service-request.view-amc-service-request', $serviceRequest->id)
+                    : route('service-request.view-quick-service-request', $serviceRequest->id);
+                $statusColor = ['completed' => 'success', 'cancelled' => 'danger', 'closed' => 'secondary', 'pending' => 'warning'][$serviceRequest->status] ?? 'info';
+                $sections = [
+                    'Customer Details' => [
+                        'Customer Name' => trim(($customer?->first_name ?? '').' '.($customer?->last_name ?? '')) ?: 'N/A',
+                        'Contact no' => $customer?->phone ?: 'N/A',
+                        'Email' => $customer?->email ?: 'N/A',
+                        'Customer Type' => $label($customer?->customer_type),
+                        'Address' => $address ? $join([$address->address1, $address->address2, $address->city, $address->state, $address->pincode]) : 'N/A',
+                        'Company Name' => $company?->company_name ?: 'N/A',
+                        'Company Address' => $company ? $join([$company->comp_address1, $company->comp_address2, $company->comp_city, $company->comp_state, $company->comp_pincode]) : 'N/A',
+                        'GST No' => $company?->gst_no ?: 'N/A',
+                        'PAN No' => $customer?->panCardDetails?->pan_number ?: 'N/A',
+                        'Feedback' => $feedback ? $feedback->rating.' / 5'.($feedback->comments ? ' - '.$feedback->comments : '') : 'No feedback yet',
+                    ],
+                    'Service Details' => [
+                        'Service Id' => '#'.$serviceRequest->request_id,
+                        'Service Type' => $label($serviceRequest->service_type),
+                        'Request Date' => $date($serviceRequest->request_date),
+                        'Visit Date' => $date($serviceRequest->reschedule_date ?? $serviceRequest->visit_date),
+                        'Notes' => $serviceRequest->additional_notes ?: 'N/A',
+                    ],
+                ];
+                if ($plan) {
+                    $sections['AMC Details'] = [
+                        'Plan Name' => $plan->plan_name,
+                        'Plan Type' => $label($plan->support_type),
+                        'Duration (Months)' => $plan->duration ?: 'N/A',
+                        'Total Visits' => $plan->total_visits ?? 'N/A',
+                        'Contract Start' => $date($amc?->contractStart()),
+                        'Contract End' => $date($amc?->contractEnd()),
+                        'Description' => $plan->description ?: 'N/A',
+                    ];
+                }
+            @endphp
 
-                <div class="card">
-                    <div class="card-header border-bottom-dashed">
-                        <div class="d-flex">
-                            <h5 class="card-title flex-grow-1 mb-0">
-                                Customer Details
-                            </h5>
-                            <div class="fw-bold text-dark">
-                                #{{ $serviceRequest->request_id }}
+            <div class="row service-info">
+                <div class="col-xl-8">
+                    @foreach ($sections as $title => $fields)
+                        <div class="card">
+                            <div class="card-header border-bottom-dashed d-flex justify-content-between align-items-center">
+                                <h5 class="card-title mb-0">{{ $title }}</h5>
+                                @if ($title === 'Service Details')
+                                    <span class="badge bg-{{ $statusColor }}-subtle text-{{ $statusColor }} fw-semibold">{{ $label($serviceRequest->status) }}</span>
+                                @endif
                             </div>
-                        </div>
-                    </div>
-
-                    <div class="card-body">
-                        <div class="row">
-
-
-                            <div class="col-lg-6">
-                                <ul class="list-group list-group-flush ">
-
-                                    <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Customer Name :
-                                        </span>
-                                        <span>
-                                            {{ $serviceRequest->customer->first_name . ' ' . $serviceRequest->customer->last_name }}
-                                        </span>
-                                    </li>
-
-                                    <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Contact no :
-                                        </span>
-                                        <span>
-                                            {{ $serviceRequest->customer->phone }}
-                                        </span>
-                                    </li>
-
-                                    <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Feedback :
-                                        </span>
-                                        <span>
-                                            Need a AMC Service for my PC
-                                        </span>
-                                    </li>
-                                    <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Company Name :
-                                        </span>
-                                        <span>
-                                            {{ $serviceRequest->customer->companyDetails ? $serviceRequest->customer->companyDetails->company_name : 'N/A' }}
-                                        </span>
-                                    </li>
-                                    <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">GST No :
-                                        </span>
-                                        <span>
-                                            {{ $serviceRequest->customer->companyDetails ? $serviceRequest->customer->companyDetails->gst_no : 'N/A' }}
-                                        </span>
-                                    </li>
-
-                                </ul>
-                            </div>
-                            <div class="col-lg-6">
-                                <ul class="list-group list-group-flush ">
-
-                                    <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Email :
-                                        </span>
-                                        <span>
-                                            {{ $serviceRequest->customer->email }}
-                                        </span>
-                                    </li>
-
-                                    <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Address :
-                                        </span>
-                                        <span>
-                                            {{ $serviceRequest->customer->primaryAddress ? $serviceRequest->customer->primaryAddress->address : 'N/A' }}
-                                        </span>
-                                    </li>
-
-                                    <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Customer Type :
-                                        </span>
-                                        <span>
-                                            {{ ucfirst($serviceRequest->customer->customer_type) }}
-                                        </span>
-                                    </li>
-                                    <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Company Address :
-                                        </span>
-                                        <span>
-                                            {{ $serviceRequest->customer->companyDetails ? $serviceRequest->customer->companyDetails->company_address : 'N/A' }}
-                                        </span>
-                                    </li>
-                                    <li class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">PAN No :
-                                        </span>
-                                        <span>
-                                            {{ $serviceRequest->customer->companyDetails ? $serviceRequest->customer->companyDetails->pan_no : 'N/A' }}
-                                        </span>
-                                    </li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-header border-bottom-dashed">
-                        <div class="d-flex">
-                            <h5 class="card-title flex-grow-1 mb-0">
-                                Service Details
-                            </h5>
-                        </div>
-                    </div>
-
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-lg-6">
-                                <ul class="list-group list-group-flush">
-
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">
-                                            Service Id :
-                                        </span>
-                                        <span>
-                                            <span class="fw-bold text-dark">#{{ $serviceRequest->request_id }}</span><br>
-                                        </span>
-                                    </li>
-
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Date :
-                                        </span>
-                                        <span>
-                                            <div>{{ $serviceRequest->request_date }}</div>
-                                            <div>{{ $serviceRequest->request_date }}</div>
-                                        </span>
-                                    </li>
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Images :
-
-                                        </span>
-                                        <span>
-                                            <a class="btn btn-sm btn-primary" href="#">View</a>
-                                        </span>
-                                    </li>
-
-                                </ul>
-                            </div>
-                            <div class="col-lg-6">
-                                <ul class="list-group list-group-flush">
-
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">
-                                            Priority Level :
-                                        </span>
-                                        <span>
-                                            <span class="fw-bold text-dark">High</span><br>
-                                        </span>
-                                    </li>
-
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Issue Type :
-                                        </span>
-                                        <span>
-                                            <div>Server level</div>
-                                        </span>
-                                    </li>
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Issue Description :
-
-                                        </span>
-                                        <div>satuap all cctv carma in my office</div>
-                                    </li>
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Status :
-
-                                        </span>
-                                        <span class="badge bg-danger-subtle text-danger fw-semibold">{{ ucfirst($serviceRequest->status) }}</span>
-                                    </li>
-
-                                </ul>
-                            </div>
-                        </div>
-
-                    </div>
-                </div>
-                <div class="card">
-                    <div class="card-header border-bottom-dashed">
-                        <div class="d-flex">
-                            <h5 class="card-title flex-grow-1 mb-0">
-                                AMC Details
-                            </h5>
-                        </div>
-                    </div>
-
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-lg-6">
-                                <ul class="list-group list-group-flush">
-
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Plan Name:
-                                        </span>
-                                        <span>
-                                            Software Updates
-                                        </span>
-                                    </li>
-
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Duration (Months) :
-                                        </span>
-                                        <span>
-                                            12
-                                        </span>
-                                    </li>
-
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Start From :
-                                        </span>
-                                        <span>
-                                            2025-04-04 06:09 PM
-                                        </span>
-                                    </li>
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Total Vistor :
-                                        </span>
-                                        <span>
-                                            50
-                                        </span>
-                                    </li>
-                                </ul>
-                            </div>
-                            <div class="col-lg-6">
-                                <ul class="list-group list-group-flush">
-
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Plan Type :
-                                        </span>
-                                        <span>
-                                            Standard
-                                        </span>
-                                    </li>
-
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Description :
-                                        </span>
-                                        <span>
-                                            AMC Service for 1 year
-                                        </span>
-                                    </li>
-
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">End From :
-                                        </span>
-                                        <span>
-                                            2025-04-04 06:09 PM
-                                        </span>
-                                    </li>
-                                </ul>
-                            </div>
-                        </div>
-
-                    </div>
-
-
-                </div>
-
-
-                <div class="card">
-                    <div class="card-header border-bottom-dashed">
-                        <div class="d-flex">
-                            <h5 class="card-title flex-grow-1 mb-0">
-                                Product Details
-                            </h5>
-                        </div>
-                    </div>
-                    <div class="card-body">
-                        <div class="table-responsive">
-                        <table
-                            class="table table-striped table-borderless dt-responsive nowrap">
-                            <thead>
-                                <tr>
-                                    <th>Product Image</th>
-                                    <th>Name</th>
-                                    <th>Type</th>
-                                    <th>Brand</th>
-                                    <th>Modal Number</th>
-                                    <th>Serial Number</th>
-                                    <th>Purchase Date</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach($serviceRequest->products as $product)
-                                <tr class="align-middle">
-                                    <td>
-                                        <div class="d-flex align-items-center">
-                                            <div>
-                                                @php
-                                                    $productImage = is_array($product->images)
-                                                        ? ($product->images[0] ?? null)
-                                                        : $product->images;
-                                                @endphp
-                                                <img src="{{ $productImage ? \App\Support\ApiMediaUrl::make($productImage) : 'https://placehold.co/100x100' }}" alt="{{ $product->name }}" width="100px" class="img-fluid d-block">
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <div>
-                                            {{ $product->name }}
-                                        </div>
-                                    </td>
-                                    <td>
-                                        {{ $product->status }}
-                                    </td>
-                                    <td>
-                                        {{ $product->brand ?? 'N/A' }}
-                                    </td>
-                                    <td>
-                                        {{ $product->model_no ?? 'N/A' }}
-                                    </td>
-                                    <td>
-                                        {{ $product->sku ?? 'N/A' }}
-                                    </td>
-                                    <td>{{ $product->created_at->format('Y-m-d H:i A') }}</td>
-                                </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-
-
-            <div class="col-xl-4">
-
-                <!-- <div class="card">
-                    <div class="card-header border-bottom-dashed">
-                        <div class="d-flex">
-                            <h5 class="card-title flex-grow-1 mb-0">
-                                Engineer Location
-                            </h5>
-                            <div>
-                                Mumbai
-                            </div>
-                        </div>
-                    </div>
-
-                </div> -->
-
-                <div class="card hide-selected-engineers-section">
-                    <div class="card-header border-bottom-dashed">
-                        <div class="d-flex  ">
-                            <h5 class="card-title flex-grow-1 mb-0">Assigned Engineer List</h5>
-                        </div>
-                    </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-lg-12">
-                                <ul class="list-group list-group-flush">
-                                    @foreach($serviceRequest->assignedEngineers as $assigned)
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Engineer {{ $loop->iteration }}:
-                                        </span>
-                                        <span>
-                                            {{ $assigned->engineer ? ($assigned->engineer->first_name . ' ' . $assigned->engineer->last_name) : 'N/A' }}
-                                        </span>
-                                    </li>
+                            <div class="card-body">
+                                <dl class="row mb-0">
+                                    @foreach ($fields as $name => $value)
+                                        <dt class="col-sm-3 fw-semibold">{{ $name }}</dt>
+                                        <dd class="col-sm-9 text-break">{{ $value }}</dd>
                                     @endforeach
-                                    @if($serviceRequest->assignedEngineers->isEmpty())
-                                    <li class="list-group-item">No engineers assigned yet.</li>
-                                    @endif
-                                </ul>
+                                </dl>
+                            </div>
+                        </div>
+                    @endforeach
+
+                    <div class="card">
+                        <div class="card-header border-bottom-dashed">
+                            <h5 class="card-title mb-0">Product Details</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="table-responsive">
+                                <table class="table table-striped table-borderless align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Image</th>
+                                            <th>Name</th>
+                                            <th>Type</th>
+                                            <th>Brand</th>
+                                            <th>Model Number</th>
+                                            <th>Purchase Date</th>
+                                            <th>Issue</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @forelse ($serviceRequest->products as $product)
+                                            @php
+                                                $images = is_string($product->images) ? (json_decode($product->images, true) ?? [$product->images]) : (array) $product->images;
+                                                $image = array_values(array_filter($images))[0] ?? null;
+                                            @endphp
+                                            <tr>
+                                                <td>
+                                                    @if ($image)
+                                                        <a href="{{ \App\Support\ApiMediaUrl::make($image) }}" target="_blank"><img src="{{ \App\Support\ApiMediaUrl::make($image) }}" alt="{{ $product->name }}" width="80" class="img-fluid"></a>
+                                                    @else
+                                                        N/A
+                                                    @endif
+                                                </td>
+                                                <td>{{ $product->name }}</td>
+                                                <td>{{ $product->typeLabel() }}</td>
+                                                <td>{{ $product->brandLabel() }}</td>
+                                                <td>{{ $product->model_no ?: 'N/A' }}</td>
+                                                <td>{{ $date($product->purchase_date) }}</td>
+                                                <td class="text-break">{{ $product->description ?: 'N/A' }}</td>
+                                                <td>{{ $label($product->status) }}</td>
+                                            </tr>
+                                        @empty
+                                            <tr><td colspan="8" class="text-muted">No products on this request.</td></tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="card hide-report-section">
-
-                    <div class="card-header border-bottom-dashed">
-                        <div class="d-flex">
-                            <h5 class="card-title flex-grow-1 mb-0">
-                                Engineer Report Details
-                            </h5>
+                <div class="col-xl-4">
+                    <div class="card">
+                        <div class="card-header border-bottom-dashed">
+                            <h5 class="card-title mb-0">Assigned Engineer List</h5>
                         </div>
-                    </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-lg-12">
-                                <ul class="list-group list-group-flush">
-
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Before Service:
-                                        </span>
-                                        <span>
-                                            <button class="btn btn-sm btn-primary show-report">View</button>
-                                            <div id="popupOverlay">
-                                                <span class="closeBtn hide-report">&times;</span>
-                                                <img id="popupImage" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRevxmRXifnbO19nrfkzha4QLipReqGMcM33g&s" alt="Popup Image">
-                                            </div>
-                                        </span>
-                                    </li>
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">After Service:
-                                        </span>
-                                        <span>
-                                            <button class="btn btn-sm btn-primary show-report">View</button>
-                                            <div id="popupOverlay">
-                                                <span class="closeBtn hide-report">&times;</span>
-                                                <img id="popupImage" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRevxmRXifnbO19nrfkzha4QLipReqGMcM33g&s" alt="Popup Image">
-                                            </div>
-                                        </span>
-                                    </li>
-                                    <li class="list-group-item d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <span class="fw-semibold text-break">Service Report:
-                                        </span>
-                                        <span>
-                                            <button class="btn btn-sm btn-primary show-report">View</button>
-                                            <div id="popupOverlay">
-                                                <span class="closeBtn hide-report">&times;</span>
-                                                <img id="popupImage" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRevxmRXifnbO19nrfkzha4QLipReqGMcM33g&s" alt="Popup Image">
-                                            </div>
-                                        </span>
-                                    </li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-body p-4">
-                        <ul class="simple-timeline mb-0">
-                            <li class="timeline-item timeline-item-transparent">
-                                <span class="timeline-dot timeline-dot-purple"></span>
-                                <div class="timeline-time mt-3">
-                                    <div class="timeline-header-section mb-2">
-                                        <h5 class="mb-0">Status Changed</h5>
-                                        <small class="text-muted">25 min ago</small>
-                                    </div>
-                                    <p class="mb-2">
-                                        Status has been changed pending to active.
-                                    </p>
-                                </div>
-                            </li>
-
-                            <li class="timeline-item timeline-item-transparent">
-                                <span class="timeline-dot timeline-dot-info"></span>
-                                <div class="timeline-time mt-3">
-                                    <div class="timeline-header-section mb-2">
-                                        <h5 class="mb-0">Service Generated</h5>
-                                        <small class="text-muted">6 days ago</small>
-                                    </div>
-                                    <p class="mb-2">
-                                        A new service request has been generated by John Doe (engineer)
-                                    </p>
-                                </div>
-                            </li>
-
-                            <li>
-                                <div class="timeline-time mt-3">
-                                    <div class="timeline-header-section mb-2">
-                                        <a href="#" class="mb-0 btn btn-sm btn-primary">View All History</a>
-                                    </div>
-                                </div>
-                            </li>
-
+                        <ul class="list-group list-group-flush">
+                            @forelse ($serviceRequest->assignedEngineers as $assigned)
+                                <li class="list-group-item d-flex justify-content-between gap-3">
+                                    <span>{{ $assigned->engineer ? trim($assigned->engineer->first_name.' '.$assigned->engineer->last_name) : 'N/A' }}</span>
+                                    <span class="text-muted">{{ $assigned->status === 'active' ? 'Current' : 'Earlier' }}</span>
+                                </li>
+                            @empty
+                                <li class="list-group-item">No engineers assigned yet.</li>
+                            @endforelse
                         </ul>
                     </div>
+
+                    <div class="card">
+                        <div class="card-header border-bottom-dashed">
+                            <h5 class="card-title mb-0">Engineer Report Details</h5>
+                        </div>
+                        <ul class="list-group list-group-flush">
+                            @foreach (['Before Service' => 'before_photos', 'After Service' => 'after_photos'] as $title => $column)
+                                <li class="list-group-item">
+                                    <div class="fw-semibold mb-1">{{ $title }}</div>
+                                    @forelse ($photos($column) as $photo)
+                                        <a href="{{ \App\Support\ApiMediaUrl::make($photo) }}" target="_blank"><img src="{{ \App\Support\ApiMediaUrl::make($photo) }}" alt="{{ $title }}" height="60" class="rounded border me-1 mb-1"></a>
+                                    @empty
+                                        <span class="text-muted">No photos yet.</span>
+                                    @endforelse
+                                </li>
+                            @endforeach
+                            <li class="list-group-item">
+                                <div class="fw-semibold mb-1">Service Report</div>
+                                @forelse ($diagnoses->pluck('diagnosis_notes')->filter() as $note)
+                                    <div class="text-break">{{ $note }}</div>
+                                @empty
+                                    <span class="text-muted">No report yet.</span>
+                                @endforelse
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header border-bottom-dashed">
+                            <h5 class="card-title mb-0">Latest Updates</h5>
+                        </div>
+                        <div class="card-body">
+                            <ul class="list-unstyled mb-0">
+                                @foreach ($caseHistory as $event)
+                                    <li class="border-start border-2 ps-3 pb-3">
+                                        <div class="fw-semibold">{{ $event['title'] }}</div>
+                                        <small class="text-muted">{{ $event['at']->format('d M Y, h:i A') }}@if ($event['by']) · By {{ $event['by'] }}@endif</small>
+                                        @if ($event['detail'] !== '')
+                                            <div class="small text-break">{{ $event['detail'] }}</div>
+                                        @endif
+                                    </li>
+                                @endforeach
+                            </ul>
+                            <a href="{{ $caseUrl }}#case-history" class="btn btn-sm btn-primary">View All History</a>
+                        </div>
+                    </div>
                 </div>
             </div>
-        </div>
+        @endisset
     </div>
-</div> <!-- container-fluid -->
-</div> <!-- content -->
-@endif
-
+</div>
 @endsection

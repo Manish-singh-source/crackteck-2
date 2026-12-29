@@ -30,6 +30,7 @@ class CaseHistory
 
         $this->add($case->created_at, 'Case created', "{$case->request_id} ({$this->label($case->service_type)}), source: {$this->label($case->request_source)}");
         $this->changes($case);
+        $this->reschedules($case->id);
         $this->assignments($case->id);
         $this->workPerformed($case->id);
         $this->diagnoses($case->id, $products);
@@ -106,6 +107,17 @@ class CaseHistory
                 $by = $log->causer_type === \App\Models\Staff::class ? ($this->staff[$log->causer_id] ?? null) : null;
                 $this->add($log->created_at, 'Case updated', implode(', ', $changes), $by);
             }
+        }
+    }
+
+    /** Visits moved by the engineer, with the reason given in the app. */
+    private function reschedules(int $caseId): void
+    {
+        $logs = DB::table('activity_log')->where('subject_type', ServiceRequest::class)->where('subject_id', $caseId)->where('event', 'rescheduled')->get();
+
+        foreach ($logs as $log) {
+            $p = json_decode($log->properties, true) ?: [];
+            $this->add($log->created_at, 'Visit rescheduled', 'New date '.Carbon::parse($p['date'] ?? null)->format('d M Y').' - Reason: '.($p['reason'] ?? 'N/A'), $this->staff[$log->causer_id] ?? null);
         }
     }
 

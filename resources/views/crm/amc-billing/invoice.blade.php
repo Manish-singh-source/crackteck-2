@@ -18,7 +18,7 @@
 <body>
 @php
     $money = fn ($v) => '₹'.number_format((float) $v, 2);
-    $c = $amc->customer; $ad = $amc->customerAddress;
+    $c = $amc->customer; $ad = $amc->customerAddress; $co = $c?->companyDetails;
     $rate = (float) ($amc->amcPlan?->tax ?? 0);
     $balance = max(0, $invoice->total_amount - $invoice->paid_amount);
 @endphp
@@ -27,7 +27,7 @@
     <button class="btn" onclick="window.print()">Print / Save as PDF</button>
 </div>
 <div class="head">
-    <div><h1>Tax Invoice</h1><div>{{ $invoice->invoice_type === 'amc_renewal' ? 'AMC renewal' : 'Annual Maintenance Contract' }}</div></div>
+    <div><h1>Tax Invoice</h1><div>{{ $invoice->invoice_type === 'amc_renewal' ? 'AMC renewal' : 'Annual Maintenance Contract' }}</div>@if (config('company.gstin'))<div>Seller GSTIN: {{ config('company.gstin') }}</div>@endif</div>
     <div class="r">
         <div><strong>Invoice no:</strong> {{ $invoice->invoice_number }}</div>
         <div><strong>Date:</strong> {{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d M Y') }}</div>
@@ -38,7 +38,9 @@
 
 <table>
     <tr><th style="width:20%">Bill to</th><td>{{ trim(($c->first_name ?? '').' '.($c->last_name ?? '')) }}<br>{{ $c->phone ?? '' }} {{ $c->email ? '· '.$c->email : '' }}
-        @if ($ad)<br>{{ implode(', ', array_filter([$ad->address1, $ad->address2, $ad->city, $ad->state, $ad->pincode])) }}@endif</td></tr>
+        @if ($ad)<br>{{ implode(', ', array_filter([$ad->address1, $ad->address2, $ad->city, $ad->state, $ad->pincode])) }}@endif
+        @if ($co?->company_name)<br>{{ $co->company_name }}@endif
+        @if ($co?->gst_no)<br><strong>GSTIN:</strong> {{ strtoupper($co->gst_no) }}@endif</td></tr>
     <tr><th>Contract period</th><td>{{ $amc->contractStart()?->format('d M Y') }} to {{ $amc->contractEnd()?->format('d M Y') ?? '—' }} ({{ $amc->amcPlan?->duration }} months, {{ $amc->amcPlan?->total_visits ?? '—' }} visits, {{ ucfirst($amc->amc_type ?? '') }})</td></tr>
     @if ($amc->renewed_from_id)<tr><th>Renewal of</th><td>{{ optional($amc->renewedFrom)->request_id }}</td></tr>@endif
 </table>

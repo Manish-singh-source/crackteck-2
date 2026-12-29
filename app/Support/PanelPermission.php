@@ -238,6 +238,10 @@ class PanelPermission
             if (! in_array('GET', $route->methods(), true) || $route->parameterNames()) {
                 continue;
             }
+            // Website and app addresses can share a panel route prefix (customer.check-login) but are not panel pages.
+            if (! str_starts_with($route->uri(), 'demo/')) {
+                continue;
+            }
             $permission = self::forRoute($name, 'GET');
             if ($permission === null || self::isDashboardRoute($name) || ! self::allows($user, $permission)) {
                 continue;

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\CustomerCompanyDetail;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateCustomerRequest extends FormRequest
@@ -67,7 +68,15 @@ class UpdateCustomerRequest extends FormRequest
             'comp_state' => 'nullable|string|max:255',
             'comp_country' => 'nullable|string|max:255',
             'comp_pincode' => 'nullable|string|max:20',
-            'gst_no' => 'nullable|string|max:50|unique:customer_company_details,gst_no,'.($customerId ?? 'NULL').',customer_id',
+            'gst_no' => [
+                'nullable', 'string', 'max:50', 'unique:customer_company_details,gst_no,'.($customerId ?? 'NULL').',customer_id',
+                // An old number that is not changed must not block other edits.
+                function ($attribute, $value, $fail) use ($customerId) {
+                    if (! preg_match('/^[0-9]{2}[A-Z0-9]{13}$/i', $value) && CustomerCompanyDetail::where('customer_id', $customerId)->value('gst_no') !== $value) {
+                        $fail('Enter a valid 15-character GST number, e.g. 27ABCDE1234F1Z5.');
+                    }
+                },
+            ],
         ];
     }
 

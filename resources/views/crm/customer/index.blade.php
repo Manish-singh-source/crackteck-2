@@ -10,8 +10,9 @@
                     <h4 class="fs-18 fw-semibold m-0">Customers List</h4>
                 </div>
                 <div>
+                    @canroute('customer.create')
                     <a href="{{ route('customer.create') }}" class="btn btn-primary">Add New Customer</a>
-                    <!-- <button class="btn btn-primary">Add New Customer</button> -->
+                    @endcanroute
                 </div>
             </div>
 
@@ -140,6 +141,7 @@
                                                                             <i
                                                                                 class="mdi mdi-eye-outline fs-14 text-primary"></i>
                                                                         </a>
+                                                                        @canroute('customer.edit')
                                                                         <a aria-label="anchor"
                                                                             href="{{ route('customer.edit', $customer->id) }}"
                                                                             class="btn btn-icon btn-sm bg-warning-subtle me-1"
@@ -148,7 +150,9 @@
                                                                             <i
                                                                                 class="mdi mdi-pencil-outline fs-14 text-warning"></i>
                                                                         </a>
+                                                                        @endcanroute
 
+                                                                        @canroute('customer.delete')
                                                                         <form style="display: inline-block"
                                                                             action="{{ route('customer.delete', $customer->id) }}"
                                                                             method="POST"
@@ -162,6 +166,7 @@
                                                                                     class="mdi mdi-delete fs-14 text-danger"></i>
                                                                             </button>
                                                                         </form>
+                                                                        @endcanroute
                                                                     </td>
                                                                 </tr>
                                                             @endforeach

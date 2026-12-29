@@ -6,7 +6,7 @@
     $part = $stockRequests;
     $catalog = $part->product;
     $qty = max(1, (int) $part->requested_quantity);
-    $quotable = in_array($part->status, ['pending', 'admin_approved', 'warehouse_approved']) && ! $part->customer_approved_at && ! $part->customer_rejected_at;
+    $quotable = in_array($part->status, \App\Services\SparePartWorkflowService::QUOTABLE, true) && ! $part->customer_approved_at && ! $part->customer_rejected_at;
     $serialTracked = $catalog?->isSerialized() ?? false;
     $handover = \App\Models\EngineerHandover::where('request_part_id', $part->id)->whereIn('status', \App\Models\EngineerHandover::OPEN)->latest('id')->first();
     $availableSerials = $serialTracked ? \App\Models\ProductSerial::where('product_id', $catalog->id)->where('status', 'active')->limit(8)->get(['auto_generated_serial', 'manual_serial']) : collect();
@@ -63,6 +63,8 @@
                     <button class="btn btn-sm btn-primary w-100 mt-2"><i class="mdi mdi-send"></i> {{ $part->quote_sent_at ? 'Re-send quotation' : 'Send quotation to customer' }}</button>
                 </form>
             @endcanroute
+        @elseif ($part->status === 'pending')
+            <div class="small text-muted mb-3">Approve the request in the warehouse first. Then the quotation can be sent.</div>
         @elseif (! $part->quote_sent_at)
             <div class="small text-muted mb-3">No quotation was sent.</div>
         @endif
@@ -87,7 +89,7 @@
                 </form>
             @endcanroute
         @else
-            <div class="small text-muted mb-3">Send the quotation first.</div>
+            <div class="small text-muted mb-3">{{ $part->quote_sent_at ? 'Waiting for the warehouse approval.' : 'Send the quotation first.' }}</div>
         @endif
 
         {{-- 3. Payment --}}

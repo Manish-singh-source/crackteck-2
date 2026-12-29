@@ -323,7 +323,7 @@ class MyAccountController extends Controller
 
         $warranties = $this->getCustomerWarranties($customer);
 
-        return view('frontend.my-account-amc', compact('servicesRequest', 'warranties'));
+        return view('frontend.my-account-amc', compact('servicesRequest', 'warranties') + MyAccountServiceRequestController::overview((int) $customerId, MyAccountServiceRequestController::requestedType(request())));
     }
 
     /**
@@ -876,11 +876,13 @@ class MyAccountController extends Controller
     public function dashboard()
     {
         $quotations = collect();
+        $services = [];
         if (Auth::guard('customer_web')->check() && ($customerId = $this->currentCustomerId())) {
             $quotations = $this->customerQuotationsQuery($customerId)->get();
+            $services = MyAccountServiceRequestController::overview((int) Auth::guard('customer_web')->id(), MyAccountServiceRequestController::requestedType(request()));
         }
 
-        return view('frontend.my-account', compact('quotations'));
+        return view('frontend.my-account', compact('quotations') + $services);
     }
 
     public function quotations()

@@ -35,6 +35,7 @@
                             <!-- <li><a href="my-account-amc') }}" class="my-account-nav-item">AMC</a></li> -->
                             <li><a href="{{ route('my-account-password') }}" class="my-account-nav-item">Change Password</a>
                             </li>
+                            <li><a href="{{ route('my-account-services') }}" class="my-account-nav-item">My Services</a></li>
                             <li><span class="my-account-nav-item active">AMC</span></li>
                             <li><a href="{{ route('my-account-warranty') }}" class="my-account-nav-item">Warranty</a></li>
                             <li><a href="{{ route('my-account-quotations') }}" class="my-account-nav-item">Quotations</a></li>
@@ -57,9 +58,17 @@
                     </div>
                 </div>
                 <div class="col-lg-9">
+                    @include('frontend.partials.my-account-mobile-nav', ['activeTab' => 'amc'])
                     <div class="my-account-content account-dashboard">
+                        <h4 class="fw-semibold mb-3">My Service Requests</h4>
+                        @include('frontend.partials.my-account-service-tabs', ['tabRoute' => 'my-account-amc'])
+                        @include('frontend.partials.my-account-service-requests')
+
+                        {{-- AMC contracts belong to the AMC tab and to "All" --}}
+                        @if (in_array($type, [null, 'amc'], true))
+                        <div class="mt-4">
                         <div class="d-flex justify-content-between align-items-center mb-20">
-                            <h4 class="fw-semibold mb-0">AMC Service Requests</h4>
+                            <h4 class="fw-semibold mb-0">AMC Contracts</h4>
                             <a href="{{ route('onsite-amc') }}" class="tf-btn btn-small d-inline-flex">
                                 <span class="text-white">New Request</span>
                             </a>
@@ -133,6 +142,9 @@
                                     </tbody>
                                 </table>
                             </div>
+                        @endif
+
+                        </div>
                         @endif
 
                         @include('frontend.partials.my-account-warranties', ['warranties' => $warranties ?? collect()])

@@ -9,7 +9,7 @@
     $done = $estimates->first(fn ($e) => $e->status === 'approved' && $e->repair_status === 'completed' && $e->qc_status !== 'pending');
     $workshopEngineers = \App\Models\Staff::where('staff_role', 'engineer')->where('status', 'active')->orderBy('first_name')->get(['id', 'first_name', 'last_name']);
     $released = $done || in_array($product->status, ['completed', 'diagnosis_completed']);
-    $awaiting = $product->status === \App\Services\RepairEstimateService::PRODUCT_AWAITING;
+    $awaiting = in_array($product->status, \App\Services\RepairEstimateService::ESTIMATE_ELIGIBLE_STATUSES, true);
     $badge = ['draft' => 'secondary', 'sent' => 'warning', 'approved' => 'success', 'rejected' => 'danger', 'cancelled' => 'dark'];
     $uid = 'p' . $product->id;
 @endphp

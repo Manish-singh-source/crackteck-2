@@ -31,6 +31,13 @@ class Quotation extends Model
         'sent_at',
         'accepted_at',
         'quote_document_path',
+        'customer_po_number',
+        'customer_po_path',
+        'customer_po_uploaded_at',
+    ];
+
+    protected $casts = [
+        'customer_po_uploaded_at' => 'datetime',
     ];
 
     public function staff()

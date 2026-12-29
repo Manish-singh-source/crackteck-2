@@ -521,6 +521,8 @@
                     @endif
 
                     {{-- Engineer Diagnosis Details Card --}}
+                    @include('crm.service-request.partials.used-parts')
+
                     @foreach ($request->products as $index => $product)
                         @if ($product->diagnosisDetails && $product->diagnosisDetails->count() > 0)
                             <div class="card mt-3">
@@ -588,6 +590,7 @@
                                                                             <th>Component</th>
                                                                             <th>Report</th>
                                                                             <th>Status</th>
+                                                                            <th>Product &amp; Serial Number</th>
                                                                         </tr>
                                                                     </thead>
                                                                     <tbody>
@@ -622,6 +625,7 @@
                                                                                     <span
                                                                                         class="badge {{ $diagStatusClass }}">{{ $diagStatusLabel }}</span>
                                                                                 </td>
+                                                                                <td>@include('crm.service-request.partials.diagnosis-part')</td>
                                                                             </tr>
                                                                         @endforeach
                                                                     </tbody>

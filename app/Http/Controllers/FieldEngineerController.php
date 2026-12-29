@@ -734,6 +734,11 @@ class FieldEngineerController extends Controller
                                         ->where('part_id', $item['part_id'])
                                         ->first();
                                     $itemData['part_status'] = $partRequest ? $partRequest->status : 'pending';
+                                    // Serial numbers the engineer can still choose from, and those already used on this device
+                                    $itemData['serials_in_hand'] = $partRequest ? app(\App\Services\Warehouse\EngineerStockService::class)->heldSerials($partRequest)->map->final_serial->all() : [];
+                                    $itemData['serials_used'] = \App\Services\Warehouse\PartUsage::forDevice($serviceRequestProduct)
+                                        ->filter(fn ($row) => $row['serial'] && (int) $row['part']?->id === (int) $item['part_id'])
+                                        ->map(fn ($row) => $row['serial']->final_serial)->values()->all();
 
                                     // product data
                                     $productData = Product::where('id', $item['part_id'])->first();
@@ -840,6 +845,8 @@ class FieldEngineerController extends Controller
             'diagnosis_list.*.quantity' => 'required_if:diagnosis_list.*.status,stock_in_hand,request_part|required_if:diagnosis_list.*.part_status,used|integer|min:1',
             'diagnosis_list.*.part_status' => 'nullable|in:pending,admin_approved,admin_rejected,customer_approved,customer_rejected,used,picked,delivered',
             'diagnosis_list.*.justification' => 'nullable|string|max:2000',
+            // Serial numbers of the units fitted, sent with part_status=used (list, or comma separated)
+            'diagnosis_list.*.serials' => 'nullable',
             'diagnosis_list.*.images' => 'nullable|array',
             'diagnosis_list.*.images.*' => 'nullable|file|mimes:jpeg,jpg,png|max:10240',
         ]);
@@ -972,7 +979,16 @@ class FieldEngineerController extends Controller
                         ->where('part_id', $diagnosis['part_id'])
                         ->first();
 
+                    $serialCodes = $diagnosis['serials'] ?? [];
+                    $serialCodes = is_array($serialCodes)
+                        ? array_values(array_unique(array_filter(array_map(fn ($code) => trim((string) $code), $serialCodes))))
+                        : \App\Services\Warehouse\Serials::parse($serialCodes);
+                    if ($serialCodes && ! $requestPart) {
+                        \App\Services\Warehouse\Serials::fail('These serial numbers cannot be recorded: there is no part request for this part on this device.');
+                    }
+
                     if ($requestPart) {
+                        $requestPart->usedSerialCodes = $serialCodes;
                         $newUsedQuantity = (int) $requestPart->used_quantity + (int) $diagnosis['quantity'];
                         if ($newUsedQuantity > (int) $requestPart->requested_quantity) {
                             DB::rollBack();
@@ -1056,7 +1072,8 @@ class FieldEngineerController extends Controller
             } elseif ($allWorking) {
                 $productStatus = 'diagnosis_completed';
             } else {
-                $productStatus = 'diagnosis_submitted';
+                // The status column has no 'diagnosis_submitted'; lines with used parts leave the device in progress
+                $productStatus = 'in_progress';
             }
 
             // Update the service request product status
@@ -1196,6 +1213,10 @@ class FieldEngineerController extends Controller
                     'invoice_number' => ($newServiceStatus === 'completed' && isset($invoiceNumber)) ? $invoiceNumber : null,
                 ]
             ], 200);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first(), 'errors' => $e->errors()], 422);
         } catch (\Exception $e) {
             DB::rollBack();
 

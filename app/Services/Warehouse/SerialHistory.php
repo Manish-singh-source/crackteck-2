@@ -79,8 +79,8 @@ class SerialHistory
                 $add($d->updated_at, 'Not delivered, back in warehouse', [$d->delivery_number, $d->close_reason]);
             }
         }
-        foreach (EngineerStockLog::with(['stock.engineer', 'serviceRequest', 'warehouse', 'creator'])->whereJsonContains('serial_ids', $id)->get() as $l) {
-            $add($l->created_at, ['issue' => 'Issued to engineer', 'consume' => 'Used on service'][$l->type] ?? EngineerStockController::TYPES[$l->type].' by engineer', [self::name($l->stock?->engineer), $l->stock?->issue_number, $l->serviceRequest ? 'Service request '.$l->serviceRequest->request_id : null, $l->type === 'return' ? ['pending' => 'waiting for check', 'rejected' => 'refused', 'done' => 'accepted into '.$l->warehouse?->name][$l->status] : null], $l->creator);
+        foreach (EngineerStockLog::with(['stock.engineer', 'serviceRequest', 'warehouse', 'creator', 'device'])->whereJsonContains('serial_ids', $id)->get() as $l) {
+            $add($l->created_at, ['issue' => 'Issued to engineer', 'consume' => 'Used on service'][$l->type] ?? EngineerStockController::TYPES[$l->type].' by engineer', [self::name($l->stock?->engineer), $l->stock?->issue_number, $l->serviceRequest ? 'Service request '.$l->serviceRequest->request_id : null, $l->device ? 'Device: '.$l->device->name : null, $l->type === 'consume' && $l->remarks === PartUsage::AUTO ? $l->remarks : null, $l->type === 'return' ? ['pending' => 'waiting for check', 'rejected' => 'refused', 'done' => 'accepted into '.$l->warehouse?->name][$l->status] : null], $l->creator);
         }
         foreach (Installation::with(['engineer', 'invoice', 'order', 'serviceRequest', 'customer'])->where('product_serial_id', $id)->where('status', '!=', 'cancelled')->get() as $j) {
             $add($j->created_at, 'Installation assigned', [$j->installation_number, self::name($j->engineer), $j->saleReference()]);

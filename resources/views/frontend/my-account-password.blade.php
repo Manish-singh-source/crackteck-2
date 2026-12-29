@@ -33,6 +33,7 @@
                             <li><a href="{{ route('my-account-edit') }}" class="my-account-nav-item">Account Details</a>
                             </li>
                             <li><span class="my-account-nav-item active">Change Password</span></li>
+                            <li><a href="{{ route('my-account-services') }}" class="my-account-nav-item">My Services</a></li>
                             <li><a href="{{ route('my-account-amc') }}" class="my-account-nav-item">AMC</a></li>
                             <li><a href="{{ route('my-account-warranty') }}" class="my-account-nav-item">Warranty</a></li>
                             <li><a href="{{ route('my-account-quotations') }}" class="my-account-nav-item">Quotations</a></li>

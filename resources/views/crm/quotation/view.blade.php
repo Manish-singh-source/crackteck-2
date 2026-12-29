@@ -266,6 +266,37 @@
                                                     </button>
                                                 </form>
                                             @endif
+                                            <div class="w-100 mt-2 p-3 border rounded bg-light">
+                                                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                                    <strong>Customer Purchase Order</strong>
+                                                    @if ($quotation->customer_po_path)
+                                                        <a href="{{ asset($quotation->customer_po_path) }}" target="_blank" class="btn btn-outline-success btn-sm">
+                                                            <i class="mdi mdi-file-download-outline me-1"></i> View uploaded PO
+                                                        </a>
+                                                    @endif
+                                                </div>
+                                                @if ($quotation->customer_po_path)
+                                                    <div class="small text-muted mb-2">
+                                                        {{ $quotation->customer_po_number ? 'PO No. '.$quotation->customer_po_number.' · ' : '' }}
+                                                        Uploaded {{ optional($quotation->customer_po_uploaded_at)->format('d M Y, h:i A') }}
+                                                    </div>
+                                                @endif
+                                                @canroute('quotation.customer-po.upload')
+                                                    <form action="{{ route('quotation.customer-po.upload', $quotation->id) }}" method="POST" enctype="multipart/form-data" class="row g-2 align-items-end">
+                                                        @csrf
+                                                        <div class="col-md-4">
+                                                            <label class="form-label small mb-1">Customer PO number</label>
+                                                            <input type="text" name="customer_po_number" class="form-control form-control-sm" value="{{ $quotation->customer_po_number }}" maxlength="100" placeholder="Optional">
+                                                        </div>
+                                                        <div class="col-md-5">
+                                                            <label class="form-label small mb-1">PO file</label>
+                                                            <input type="file" name="customer_po" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" required>
+                                                        </div>
+                                                        <div class="col-md-3"><button class="btn btn-primary btn-sm w-100">{{ $quotation->customer_po_path ? 'Replace PO' : 'Upload PO' }}</button></div>
+                                                    </form>
+                                                    <div class="small text-muted mt-1">PDF or JPG/PNG, maximum 10 MB.</div>
+                                                @endcanroute
+                                            </div>
                                         </div>
                                     </div>
                                 </div>

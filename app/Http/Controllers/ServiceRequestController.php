@@ -2451,6 +2451,8 @@ class ServiceRequestController extends Controller
         $validated = $request->validate([
             'request_part_id' => 'required|integer',
             'used_quantity' => 'required|integer|min:1',
+            'serials' => 'nullable|array',
+            'serials.*' => 'string|max:255',
         ]);
 
         DB::beginTransaction();
@@ -2473,6 +2475,8 @@ class ServiceRequestController extends Controller
             }
 
             $newUsedQuantity = $usedQuantity + $validated['used_quantity'];
+            $requestPart->usedSerialCodes = array_values($validated['serials'] ?? []);
+            $requestPart->serialChoiceRequired = true;
             $requestPart->update([
                 'used_quantity' => $newUsedQuantity,
                 'status' => $newUsedQuantity === $requestedQuantity ? 'used' : $requestPart->status,
@@ -2484,6 +2488,12 @@ class ServiceRequestController extends Controller
             return redirect()
                 ->route('service-request.view-quick-service-request', $request_id)
                 ->with('success', 'Part usage recorded successfully.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            return redirect()
+                ->route('service-request.view-quick-service-request', $request_id)
+                ->with('error', collect($e->errors())->flatten()->first());
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             DB::rollBack();
 

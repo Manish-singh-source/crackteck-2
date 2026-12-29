@@ -70,13 +70,20 @@ class ServiceRequestProductRequestPart extends Model
         'rejection_reason',
     ];
 
+    /** Serial numbers being recorded as used by the current save. Not stored on this table. */
+    public array $usedSerialCodes = [];
+
+    /** Set by screens where a person can pick the serial numbers, so they are never guessed. */
+    public bool $serialChoiceRequired = false;
+
     /** Usage recorded on the case (web panel or engineer app) comes off the engineer's stock. */
     protected static function booted(): void
     {
         static::updated(function (self $part) {
             $delta = (int) $part->used_quantity - (int) $part->getOriginal('used_quantity');
             if ($part->wasChanged('used_quantity') && $delta > 0) {
-                app(\App\Services\Warehouse\EngineerStockService::class)->consumeForPart($part, $delta);
+                app(\App\Services\Warehouse\EngineerStockService::class)->consumeForPart($part, $delta, $part->usedSerialCodes, $part->serialChoiceRequired);
+                $part->usedSerialCodes = [];
             }
         });
     }
@@ -99,6 +106,17 @@ class ServiceRequestProductRequestPart extends Model
     ];
 
     public const PAYMENT_MODES = ['cash' => 'Cash', 'upi' => 'UPI', 'card' => 'Card', 'bank_transfer' => 'Bank transfer', 'cheque' => 'Cheque'];
+
+    /** True while the customer can approve or reject it. */
+    public function awaitingCustomer(): bool
+    {
+        if (in_array($this->status, ['admin_approved', 'warehouse_approved'], true)) {
+            return true;
+        }
+
+        // A quotation can be sent while the request is still pending review.
+        return $this->status === 'pending' && $this->quote_sent_at !== null;
+    }
 
     /** Parts taken from warehouse stock (not ones the engineer already holds) are issued with stock deduction. */
     /**

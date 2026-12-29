@@ -328,6 +328,18 @@ Route::prefix('/website')->group(function () {
         ->name('my-account-ticket');
 
     // Store AMC Ticket
+    // My Account Services (quick service, installation, repairing, AMC)
+    Route::get('/my-account-services', [\App\Http\Controllers\MyAccountServiceRequestController::class, 'index'])
+        ->name('my-account-services');
+
+    // Customer approvals on service requests (spare part, device pickup, repair estimate)
+    Route::post('/my-account/service-parts/{id}/decision', [\App\Http\Controllers\MyAccountServiceRequestController::class, 'decidePart'])
+        ->name('my-account.service-part.decision');
+    Route::post('/my-account/service-pickups/{id}/decision', [\App\Http\Controllers\MyAccountServiceRequestController::class, 'decidePickup'])
+        ->name('my-account.service-pickup.decision');
+    Route::post('/my-account/repair-estimates/{id}/decision', [\App\Http\Controllers\MyAccountServiceRequestController::class, 'decideEstimate'])
+        ->name('my-account.repair-estimate.decision');
+
     Route::post('/my-account-amc/ticket', [MyAccountController::class, 'storeAmcTicket'])
         ->name('my-account-amc.ticket.store');
 

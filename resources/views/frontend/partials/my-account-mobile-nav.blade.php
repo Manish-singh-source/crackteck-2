@@ -6,6 +6,7 @@
         ['route' => 'my-account-address', 'label' => 'Address', 'key' => 'address'],
         ['route' => 'my-account-edit', 'label' => 'Account Details', 'key' => 'edit'],
         ['route' => 'my-account-password', 'label' => 'Change Password', 'key' => 'password'],
+        ['route' => 'my-account-services', 'label' => 'My Services', 'key' => 'services'],
         ['route' => 'my-account-amc', 'label' => 'AMC', 'key' => 'amc'],
         ['route' => 'my-account-warranty', 'label' => 'Warranty', 'key' => 'warranty'],
         ['route' => 'my-account-quotations', 'label' => 'Quotations', 'key' => 'quotations'],

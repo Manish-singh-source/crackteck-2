@@ -326,6 +326,8 @@
                     @include('crm.service-request.partials.recommendation')
 
                     {{-- Engineer Diagnosis Details Card --}}
+                    @include('crm.service-request.partials.used-parts')
+
                     @foreach ($request->products as $index => $product)
                         @if ($product->diagnosisDetails && $product->diagnosisDetails->count() > 0)
                             <div class="card mt-3">
@@ -409,6 +411,7 @@
                                                                             <th>Component</th>
                                                                             <th>Report</th>
                                                                             <th>Status</th>
+                                                                            <th>Product &amp; Serial Number</th>
                                                                         </tr>
                                                                     </thead>
                                                                     <tbody>
@@ -449,6 +452,7 @@
                                                                                     <span
                                                                                         class="badge {{ $diagStatusClass }}">{{ $diagStatusLabel }}</span>
                                                                                 </td>
+                                                                                <td>@include('crm.service-request.partials.diagnosis-part')</td>
                                                                             </tr>
                                                                         @endforeach
                                                                     </tbody>
@@ -625,11 +629,20 @@
                                                                                 <form
                                                                                     action="{{ route('service-request.record-part-usage', [$request->id, $product->id]) }}"
                                                                                     method="POST"
-                                                                                    class="d-flex gap-2 align-items-center mt-2">
+                                                                                    class="d-flex flex-wrap gap-2 align-items-center mt-2">
                                                                                     @csrf
                                                                                     <input type="hidden"
                                                                                         name="request_part_id"
                                                                                         value="{{ $requestPart->id }}">
+                                                                                    @php $heldSerials = app(\App\Services\Warehouse\EngineerStockService::class)->heldSerials($requestPart); @endphp
+                                                                                    @if ($heldSerials->isNotEmpty())
+                                                                                        <div class="w-100 small">
+                                                                                            <div class="fw-semibold">Tick the serial number(s) used (same count as the quantity):</div>
+                                                                                            @foreach ($heldSerials as $held)
+                                                                                                <label class="me-3 mb-0"><input type="checkbox" name="serials[]" value="{{ $held->final_serial }}"> {{ $held->final_serial }}</label>
+                                                                                            @endforeach
+                                                                                        </div>
+                                                                                    @endif
                                                                                     <label class="small mb-0"
                                                                                         for="used_quantity_{{ $requestPart->id }}">Record used:</label>
                                                                                     <input

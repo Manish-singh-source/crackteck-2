@@ -75,7 +75,7 @@
             <div class="small mb-3 {{ $part->customer_approved_at ? 'text-success' : 'text-danger' }}">
                 <strong>{{ $part->customer_approved_at ? 'Approved' : 'Rejected' }}</strong>
                 {{ ($part->customer_approved_at ?? $part->customer_rejected_at)?->format('d M Y, h:i A') }}
-                · {{ $part->customer_decision_via === 'staff' ? 'recorded by staff' : 'in the customer app' }}
+                · {{ match ($part->customer_decision_via) { 'staff' => 'recorded by staff', 'customer_web' => 'on the website', default => 'in the customer app' } }}
                 @if ($part->customer_decision_note)<div class="text-body">{{ $part->customer_decision_note }}</div>@endif
             </div>
         @elseif ($part->quote_sent_at && $quotable)

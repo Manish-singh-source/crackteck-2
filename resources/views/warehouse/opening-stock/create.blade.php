@@ -9,6 +9,9 @@
                     <p class="text-muted mb-0">Upload new products only. Existing SKU values are rejected to prevent accidental stock duplication.</p>
                 </div>
                 <div class="mt-2 mt-sm-0">
+                    <a href="{{ route('warehouse-reports.index', ['report' => 'opening']) }}" class="btn btn-outline-success me-1">
+                        <i class="mdi mdi-chart-box-outline me-1"></i>View Opening Stock Value
+                    </a>
                     <a href="{{ route('opening-stock.template') }}" class="btn btn-outline-primary">
                         <i class="mdi mdi-download me-1"></i>Download Excel Template
                     </a>

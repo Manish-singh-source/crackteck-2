@@ -33,6 +33,7 @@
                             <li><a href="{{ route('my-account-edit') }}" class="my-account-nav-item">Account Details</a>
                             </li>
                             <li><a href="{{ route('my-account-password') }}" class="my-account-nav-item">Change Password</a></li>
+                            <li><a href="{{ route('my-account-services') }}" class="my-account-nav-item">My Services</a></li>
                             <li><a href="{{ route('my-account-amc') }}" class="my-account-nav-item">AMC</a></li>
                             <li><a href="{{ route('my-account-warranty') }}" class="my-account-nav-item">Warranty</a></li>
                             <li><a href="{{ route('my-account-quotations') }}" class="my-account-nav-item">Quotations</a></li>
@@ -91,6 +92,14 @@
                                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                             </div>
                         @endif
+
+                        @isset($serviceRequests)
+                            <div class="mb-4">
+                                <h4 class="fw-semibold mb-3">My Service Requests</h4>
+                                @include('frontend.partials.my-account-service-tabs', ['tabRoute' => 'my-account'])
+                                @include('frontend.partials.my-account-service-requests', ['showFlash' => false])
+                            </div>
+                        @endisset
 
                         @if (Auth::guard('customer_web')->check())
                             <div class="card">

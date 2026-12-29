@@ -136,6 +136,14 @@
                     </a>
                 </li>
                 @endcanroute
+                @canroute('warehouse-reports.index')
+                <li>
+                    <a class='tp-link' href="{{ route('warehouse-reports.index', ['report' => 'holding']) }}">
+                        <i class="fas fa-toolbox"></i>
+                        <span class="ps-1">Engineer Stock in Hand</span>
+                    </a>
+                </li>
+                @endcanroute
                 @canroute('spare-parts.index')
                 <li>
                     <a class='tp-link' href="{{ route('spare-parts.index') }}">

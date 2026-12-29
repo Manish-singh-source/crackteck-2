@@ -34,6 +34,7 @@
                             </li>
                             <li><a href="{{ route('my-account-password') }}" class="my-account-nav-item">Change Password</a>
                             </li>
+                            <li><a href="{{ route('my-account-services') }}" class="my-account-nav-item">My Services</a></li>
                             <li><a href="{{ route('my-account-amc') }}" class="my-account-nav-item">AMC</a></li>
                             <li><a href="{{ route('my-account-warranty') }}" class="my-account-nav-item">Warranty</a></li>
                             <li><a href="{{ route('my-account-quotations') }}" class="my-account-nav-item">Quotations</a></li>

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class EngineerStockLog extends Model
 {
-    protected $fillable = ['engineer_stock_id', 'type', 'status', 'quantity', 'serial_ids', 'service_request_id', 'warehouse_id', 'damaged_quantity', 'remarks', 'created_by', 'verified_by', 'verified_at'];
+    protected $fillable = ['engineer_stock_id', 'type', 'status', 'quantity', 'serial_ids', 'service_request_id', 'service_request_product_id', 'warehouse_id', 'damaged_quantity', 'remarks', 'created_by', 'verified_by', 'verified_at'];
 
     protected $casts = ['serial_ids' => 'array', 'verified_at' => 'datetime'];
 
@@ -18,6 +18,11 @@ class EngineerStockLog extends Model
     public function serviceRequest()
     {
         return $this->belongsTo(ServiceRequest::class);
+    }
+
+    public function device()
+    {
+        return $this->belongsTo(ServiceRequestProduct::class, 'service_request_product_id');
     }
 
     public function warehouse()

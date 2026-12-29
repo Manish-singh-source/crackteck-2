@@ -27,6 +27,7 @@ use App\Models\Warranty;
 use App\Services\Warehouse\GrnService;
 use App\Services\Warehouse\InvoiceStock;
 use App\Services\Warehouse\LowStock;
+use App\Services\Warehouse\PartUsage;
 use App\Services\Warehouse\SerialHistory;
 use App\Services\Warehouse\StockFigures;
 use App\Support\RequestDate;
@@ -44,7 +45,7 @@ class ReportController extends Controller
 
     public const REPORTS = [
         'stock' => 'Current Stock', 'branches' => 'Branch-wise Stock', 'warehouses' => 'Warehouse-wise Stock', 'racks' => 'Rack-wise Stock', 'low' => 'Low Stock', 'serials' => 'Serial Numbers', 'grn' => 'GRN', 'purchase' => 'Purchase', 'movements' => 'Stock Movement', 'transfers' => 'Stock Transfer', 'engineers' => 'Engineer Stock',
-        'parts' => 'Spare Parts Usage', 'sales' => 'Sales Serial', 'deliveries' => 'Delivery', 'installations' => 'Installation', 'returns' => 'Returns', 'damaged' => 'Damaged Stock', 'scrap' => 'Scrap', 'warranty' => 'Warranty', 'ageing' => 'Stock Ageing', 'valuation' => 'Stock Valuation',
+        'parts' => 'Spare Parts Usage', 'holding' => 'Engineer Stock in Hand', 'sales' => 'Sales Serial', 'deliveries' => 'Delivery', 'installations' => 'Installation', 'returns' => 'Returns', 'damaged' => 'Damaged Stock', 'scrap' => 'Scrap', 'warranty' => 'Warranty', 'ageing' => 'Stock Ageing', 'valuation' => 'Stock Valuation', 'opening' => 'Opening Stock Value',
     ];
 
     private const AGES = ['0–30 days' => 30, '31–60 days' => 60, '61–90 days' => 90, '91–180 days' => 180, 'Over 180 days' => PHP_INT_MAX];
@@ -341,15 +342,112 @@ class ReportController extends Controller
             'columns' => ['Engineer' => fn ($s) => self::person($s->engineer), 'Issue No.' => fn ($s) => self::link(route('engineer-stock.show', $s->id), $s->issue_number), 'Issued' => fn ($s) => self::date($s->issue_date), 'Product' => fn ($s) => $s->product?->product_name, 'SKU' => fn ($s) => $s->product?->sku, 'From Warehouse' => fn ($s) => $s->warehouse?->name ?? '—', 'Service Request' => fn ($s) => $s->requestPart?->serviceRequest?->request_id ?? '—', 'Issued Qty' => fn ($s) => $s->issued_quantity, 'Used' => fn ($s) => $s->consumed_quantity, 'Returned' => fn ($s) => $s->returned_quantity, 'Held' => fn ($s) => $s->held(), 'Serials held' => fn ($s) => $s->serials->map->final_serial->implode(', ') ?: '—']];
     }
 
+    /** One row per serial number used; usage without a serial on record is listed too. */
     private function partsReport(Request $r): array
     {
-        $q = self::apply($r, Part::with(['engineer', 'product', 'warehouse', 'serviceRequest.customer'])->where('used_quantity', '>', 0), ['date' => 'used_at', 'warehouse' => 'warehouse_id', 'product' => 'part_id', 'engineer' => 'engineer_id']);
-        if (($like = self::like($r, 'serial'))) {
-            $q->where('issued_serials', 'like', $like);
-        }
+        $logs = self::apply($r, PartUsage::logs(), ['date' => 'created_at', 'warehouse' => 'stock.warehouse_id', 'product' => 'stock.product_id', 'engineer' => 'stock.engineer_id'])->get();
+        $parts = self::apply($r, PartUsage::parts(), ['date' => 'used_at', 'warehouse' => 'warehouse_id', 'product' => 'part_id', 'engineer' => 'engineer_id'])->get();
+        $match = self::unitIds($r);
+        $states = ['ok' => 'Recorded properly', 'check' => 'Needs checking'];
+        $rows = PartUsage::rows($logs, $parts)
+            ->when($match !== null, fn ($c) => $c->filter(fn ($x) => $x['serial'] && in_array($x['serial']->id, $match)))
+            ->when(self::status($r, $states), fn ($c, $s) => $c->filter(fn ($x) => $x['ok'] === ($s === 'ok')))->values();
+        $case = function ($x) {
+            $sr = $x['case'];
+            if (! $sr) {
+                return '—';
+            }
+            $route = $sr->service_type === 'amc' ? 'service-request.view-amc-service-request' : 'service-request.view-quick-service-request';
 
-        return ['subtitle' => 'Parts consumed against service requests.', 'rows' => $q->latest('used_at'), 'filters' => self::filters(['from', 'to', ...self::PLACE, ...self::PRODUCT, 'engineer', 'serial']), 'cards' => [['Parts used', (int) (clone $q)->reorder()->sum('used_quantity'), 'info']],
-            'columns' => ['Used on' => fn ($p) => self::date($p->used_at), 'Service Request' => fn ($p) => $p->serviceRequest?->request_id ?? 'Stock to carry', 'Customer' => fn ($p) => self::person($p->serviceRequest?->customer), 'Engineer' => fn ($p) => self::person($p->engineer), 'Part' => fn ($p) => $p->product?->product_name, 'SKU' => fn ($p) => $p->product?->sku, 'Warehouse' => fn ($p) => $p->warehouse?->name ?? '—', 'Issued' => fn ($p) => $p->issued_at ? $p->requested_quantity : 0, 'Used' => fn ($p) => $p->used_quantity, 'Issued serials' => fn ($p) => collect($p->issued_serials)->pluck('serial')->filter()->implode(', ') ?: '—']];
+            return \App\Support\PanelPermission::allowsRoute($route) ? self::link(route($route, $sr->id), $sr->request_id) : $sr->request_id;
+        };
+
+        return ['subtitle' => 'Parts used on service requests: which serial number went into which device.', 'rows' => $rows, 'filters' => self::filters(['from', 'to', ...self::PLACE, ...self::PRODUCT, 'engineer', 'serial'], $states),
+            'cards' => [['Parts used', (int) $rows->sum('quantity'), 'info'], ['Needs checking', (int) $rows->where('ok', false)->sum('quantity'), 'warning']],
+            'columns' => ['Used on' => fn ($x) => self::date($x['at']), 'Service Request' => $case, 'Customer' => fn ($x) => self::person($x['case']?->customer), 'Device' => fn ($x) => $x['device']?->name ?? '—', 'Device Model / MAC' => fn ($x) => implode(' / ', array_filter([$x['device']?->model_no, $x['device']?->mac_address])) ?: '—',
+                'Engineer' => fn ($x) => self::person($x['engineer']), 'Part' => fn ($x) => $x['part']?->product_name, 'SKU' => fn ($x) => $x['part']?->sku, 'SRB Serial' => fn ($x) => self::unit($x['serial']), 'Manufacturer Serial' => fn ($x) => $x['serial']?->manual_serial ?? '—', 'Quantity' => fn ($x) => $x['quantity'], 'Record' => fn ($x) => $x['record']]];
+    }
+
+    /** Every engineer and what they have with them now: one row per engineer and product. */
+    private function holdingReport(Request $r): array
+    {
+        if ($r->input('view') === 'units' && $r->integer('engineer_id')) {
+            return $this->engineerUnits($r);
+        }
+        $stocks = self::apply($r, EngineerStock::with(['engineer', 'product', 'warehouse', 'serials'])->holding(), ['warehouse' => 'warehouse_id', 'product' => 'product_id', 'engineer' => 'engineer_id'])->get();
+        if (($match = self::unitIds($r)) !== null) {
+            $stocks = $stocks->filter(fn ($s) => $s->serials->pluck('id')->intersect($match)->isNotEmpty());
+        }
+        $rows = $stocks->groupBy(fn ($s) => $s->engineer_id.'-'.$s->product_id)->map(fn ($g) => [
+            'engineer' => $g->first()->engineer, 'product' => $g->first()->product, 'quantity' => $g->sum(fn ($s) => $s->held()),
+            'serials' => $g->flatMap->serials->map->final_serial->implode(', '), 'from' => $g->pluck('warehouse.name')->filter()->unique()->implode(', '), 'since' => $g->pluck('issue_date')->filter()->min(),
+        ])->values();
+
+        // Engineers with nothing are listed too, unless a product, place or serial is being looked for.
+        if ($match === null && self::places($r) === null && ! $r->integer('product_id') && ! $r->integer('category_id') && ! $r->integer('brand_id')) {
+            $empty = \App\Models\Staff::where('staff_role', 'engineer')->where('status', 'active')->when($r->integer('engineer_id'), fn ($q, $id) => $q->whereKey($id))->whereNotIn('id', $stocks->pluck('engineer_id')->unique()->values())->get()
+                ->map(fn ($s) => ['engineer' => $s, 'product' => null, 'quantity' => 0, 'serials' => '', 'from' => '', 'since' => null]);
+            $rows = $rows->concat($empty);
+        }
+        $rows = $rows->sortBy(fn ($x) => strtolower(self::person($x['engineer']).' '.($x['product']?->product_name ?? '')))->values();
+
+        $details = fn ($x, $product) => route('warehouse-reports.index', array_filter(['report' => 'holding', 'view' => 'units', 'engineer_id' => $x['engineer']?->id, 'product_id' => $product]));
+
+        return ['subtitle' => 'What each engineer has with them now, with serial numbers.', 'rows' => $rows,
+            'actions' => fn ($x) => [$x['product'] ? ['View serial numbers', $details($x, $x['product']->id)] : null, ['All products', $details($x, null)]], 'filters' => self::filters([...self::PLACE, ...self::PRODUCT, 'engineer', 'serial']),
+            'cards' => [['Engineers holding stock', $stocks->pluck('engineer_id')->unique()->count(), 'primary'], ['Units held', (int) $rows->sum('quantity'), 'info']],
+            'columns' => ['Engineer' => fn ($x) => self::person($x['engineer']), 'Phone' => fn ($x) => $x['engineer']?->phone ?? '—', 'Product' => fn ($x) => $x['product']?->product_name ?? 'No stock in hand', 'SKU' => fn ($x) => $x['product']?->sku ?? '—', 'Quantity in hand' => fn ($x) => $x['quantity'],
+                'Serial numbers' => fn ($x) => $x['serials'] ?: '—', 'Issued from' => fn ($x) => $x['from'] ?: '—', 'Holding since' => fn ($x) => self::date($x['since'])]];
+    }
+
+    /** Every unit ever issued to one engineer (of one product, if chosen): what happened to each serial number. */
+    private function engineerUnits(Request $r): array
+    {
+        $engineer = \App\Models\Staff::findOrFail($r->integer('engineer_id'));
+        $stocks = EngineerStock::with(['product', 'warehouse', 'requestPart.serviceRequest', 'logs.serviceRequest', 'logs.device'])
+            ->where('engineer_id', $engineer->id)->when($r->integer('product_id'), fn ($q, $id) => $q->where('product_id', $id))->latest('id')->get();
+        $units = ProductSerial::whereIn('id', $stocks->flatMap->logs->pluck('serial_ids')->flatten()->filter()->unique()->values())->get()->keyBy('id');
+
+        $rows = $stocks->flatMap(function (EngineerStock $stock) use ($units) {
+            $state = [];
+            foreach ($stock->logs->sortBy('id') as $log) {
+                $status = match (true) {
+                    $log->type === 'issue' => 'In hand',
+                    $log->type === 'consume' => 'Used',
+                    $log->type === 'transfer' => 'Transferred',
+                    $log->type === 'return' && $log->status === 'pending' => 'Return to be checked',
+                    $log->type === 'return' && $log->status === 'done' => 'Returned',
+                    default => null,
+                };
+                foreach ($status ? (array) $log->serial_ids : [] as $id) {
+                    $state[$id] = [$status, $log];
+                }
+            }
+            $row = fn ($unit, $quantity, $status, $log = null) => ['stock' => $stock, 'unit' => $unit, 'quantity' => $quantity, 'status' => $status, 'log' => $log];
+            $out = collect($state)->map(fn ($s, $id) => $row($units->get($id), 1, $s[0], $s[1]))->values();
+
+            // Quantities that have no serial number on record.
+            foreach (['In hand' => $stock->held(), 'Used' => (int) $stock->consumed_quantity, 'Returned' => (int) $stock->returned_quantity, 'Transferred' => (int) $stock->transferred_quantity] as $status => $total) {
+                $counted = $out->filter(fn ($x) => $x['unit'] && ($x['status'] === $status || ($status === 'In hand' && $x['status'] === 'Return to be checked')))->count();
+                if ($total > $counted) {
+                    $out->push($row(null, $total - $counted, $status, $status === 'Used' ? $stock->logs->where('type', 'consume')->last() : null));
+                }
+            }
+
+            return $out;
+        })->sortBy(fn ($x) => [$x['status'] === 'In hand' ? 0 : 1, $x['stock']->product?->product_name])->values();
+
+        $product = $r->integer('product_id') ? Product::find($r->integer('product_id')) : null;
+        $sum = fn (string $column) => (int) $stocks->sum($column);
+
+        return ['title' => self::person($engineer).' - '.($product?->product_name ?? 'All products'), 'subtitle' => $product ? 'SKU '.$product->sku.' · every unit issued to this engineer.' : 'Every unit issued to this engineer.',
+            'rows' => $rows, 'filters' => [], 'tabs' => [],
+            'buttons' => [['Back to all engineers', route('warehouse-reports.index', ['report' => 'holding']), 'warehouse-reports.index']],
+            'cards' => [['Issued', $sum('issued_quantity')], ['In hand', (int) $stocks->sum(fn ($s) => $s->held()), 'primary'], ['Used', $sum('consumed_quantity'), 'success'], ['Returned', $sum('returned_quantity'), 'info'], ['Transferred', $sum('transferred_quantity')]],
+            'columns' => ['Product' => fn ($x) => $x['stock']->product?->product_name, 'SRB Serial' => fn ($x) => $x['unit'] ? self::unit($x['unit']) : ($x['stock']->product?->isSerialized() ? 'Not recorded' : 'Not serial tracked'), 'Manufacturer Serial' => fn ($x) => $x['unit']?->manual_serial ?? '—',
+                'Quantity' => fn ($x) => $x['quantity'], 'Status' => fn ($x) => $x['status'], 'Issue No.' => fn ($x) => self::link(route('engineer-stock.show', $x['stock']->id), $x['stock']->issue_number), 'Issued on' => fn ($x) => self::date($x['stock']->issue_date), 'From' => fn ($x) => $x['stock']->warehouse?->name ?? '—',
+                'Issued for' => fn ($x) => $x['stock']->requestPart?->serviceRequest?->request_id ?? 'Stock to carry', 'Used in' => fn ($x) => $x['status'] === 'Used' ? ($x['log']?->serviceRequest?->request_id ?? '—') : '—', 'Device' => fn ($x) => $x['status'] === 'Used' ? ($x['log']?->device?->name ?? '—') : '—',
+                'Used / returned on' => fn ($x) => $x['log'] && $x['status'] !== 'In hand' ? self::date($x['log']->created_at) : '—']];
     }
 
     // ------------------------------------------------------------ customers
@@ -487,6 +585,53 @@ class ReportController extends Controller
             'subtitle' => 'Value of the stock at the product cost price, without GST.', 'rows' => $rows, 'filters' => self::filters([...self::PLACE, ...self::PRODUCT]),
             'cards' => [['Units', number_format($rows->sum('qty'))], ['Stock value', self::money($rows->sum('value')), 'success'], ['At selling price', self::money($rows->sum('sale')), 'info'], ['With engineers', self::money($rows->sum('held')), 'primary'], ['Damaged', self::money($rows->sum('damaged')), 'warning']],
             'columns' => ['Product' => fn ($x) => $x['p']->product_name, 'SKU' => fn ($x) => $x['p']->sku, 'Category' => fn ($x) => $x['p']->parentCategorie?->name, 'Quantity' => fn ($x) => $x['qty'], 'Cost Price (₹)' => fn ($x) => round($x['cost'], 2), 'Stock Value (₹)' => fn ($x) => round($x['value'], 2), 'At Selling Price (₹)' => fn ($x) => round($x['sale'], 2), 'With Engineers (₹)' => fn ($x) => round($x['held'], 2), 'Damaged (₹)' => fn ($x) => round($x['damaged'], 2)],
+        ];
+    }
+
+    private function openingReport(Request $r): array
+    {
+        $rows = StockMovement::query()
+            ->join('products as p', 'p.id', '=', 'stock_movements.product_id')
+            ->leftJoin('warehouses as w', 'w.id', '=', 'stock_movements.warehouse_id')
+            ->where('stock_movements.stock_before', 0)
+            ->where(fn ($q) => $q->where('stock_movements.notes', 'like', 'Opening stock import %')
+                ->orWhere('stock_movements.notes', 'Stock change from opening-stock.store'))
+            ->when(RequestDate::get($r, 'from'), fn ($q, $date) => $q->whereDate('stock_movements.created_at', '>=', $date))
+            ->when(RequestDate::get($r, 'to'), fn ($q, $date) => $q->whereDate('stock_movements.created_at', '<=', $date))
+            ->when($r->integer('warehouse_id'), fn ($q, $id) => $q->where('stock_movements.warehouse_id', $id))
+            ->when($r->integer('product_id'), fn ($q, $id) => $q->where('stock_movements.product_id', $id))
+            ->orderByDesc('stock_movements.created_at')
+            ->get([
+                'p.product_name', 'p.sku', 'p.cost_price', 'stock_movements.quantity',
+                'stock_movements.created_at', 'w.name as warehouse', 'stock_movements.notes',
+            ])
+            ->map(function ($row) {
+                $row->quantity = (int) $row->quantity;
+                $row->cost_price = (float) $row->cost_price;
+                $row->value = round($row->quantity * $row->cost_price, 2);
+
+                return $row;
+            });
+
+        return [
+            'subtitle' => 'Original quantity and cost value recorded when opening stock was imported. This value does not decrease when units are later sold or transferred.',
+            'rows' => $rows,
+            'filters' => self::filters(['from', 'to', 'warehouse', 'product']),
+            'cards' => [
+                ['Opening Units', number_format($rows->sum('quantity'))],
+                ['Opening Stock Value', self::money($rows->sum('value')), 'success'],
+                ['Products', $rows->count()],
+            ],
+            'columns' => [
+                'Imported' => fn ($x) => self::date($x->created_at),
+                'Product' => fn ($x) => $x->product_name,
+                'SKU' => fn ($x) => $x->sku,
+                'Warehouse' => fn ($x) => $x->warehouse ?: '—',
+                'Quantity' => fn ($x) => $x->quantity,
+                'Cost Price (₹)' => fn ($x) => round($x->cost_price, 2),
+                'Opening Value (₹)' => fn ($x) => round($x->value, 2),
+            ],
+            'note' => 'Opening value = imported quantity × product cost price. Current Stock Valuation remains available for the live stock position.',
         ];
     }
 }

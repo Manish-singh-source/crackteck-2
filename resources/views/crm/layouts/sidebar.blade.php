@@ -75,7 +75,7 @@
                 </li>
                 @endcanroute
 
-                @canroute('accounts.dashboard', 'accounts.invoices.index', 'accounts.purchases.index', 'accounts.receipts.index', 'accounts.expenses.index', 'accounts.outstanding.index', 'accounts.reports.index')
+                @canroute('accounts.dashboard', 'accounts.invoices.index', 'accounts.purchases.index', 'accounts.receipts.index', 'accounts.expenses.index', 'accounts.outstanding.index', 'accounts.reports.index', 'revenue')
                 <li>
                     <a href="#sidebarBaseui" data-bs-toggle="collapse">
                         <i class="fas fa-file-alt"></i>
@@ -117,6 +117,11 @@
                             @canroute('accounts.reports.index')
                             <li>
                                 <a class='tp-link' href="{{ route('accounts.reports.index') }}">Reports</a>
+                            </li>
+                            @endcanroute
+                            @canroute('revenue')
+                            <li>
+                                <a class='tp-link' href="{{ route('revenue') }}">Revenue</a>
                             </li>
                             @endcanroute
                         </ul>
@@ -290,6 +295,14 @@
                     <a class='tp-link' href="{{ route('operations-reports.index') }}">
                         <i class="fas fa-clipboard-list"></i>
                         <span class="ps-1"> Operations Reports </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('sales-commissions.index')
+                <li>
+                    <a class='tp-link' href="{{ route('sales-reports.index') }}">
+                        <i class="fas fa-user-tie"></i>
+                        <span class="ps-1"> Salesperson Performance </span>
                     </a>
                 </li>
                 @endcanroute

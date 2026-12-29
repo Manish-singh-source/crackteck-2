@@ -29,6 +29,9 @@ class RepairEstimateService
     /** Product is in the workshop, diagnosed, and waiting for an estimate / approval / repair. */
     public const PRODUCT_AWAITING = 'on_hold';
 
+    /** Product states in which a new repair estimate may be prepared. */
+    public const ESTIMATE_ELIGIBLE_STATUSES = ['on_hold', 'diagnosis_completed', 'in_progress'];
+
     /** Approved estimate, repair being done. */
     public const PRODUCT_REPAIRING = 'in_progress';
 
@@ -390,7 +393,7 @@ class RepairEstimateService
 
     private function assertAwaitingEstimate(ServiceRequestProduct $product): void
     {
-        if ($product->status !== self::PRODUCT_AWAITING) {
+        if (! in_array($product->status, self::ESTIMATE_ELIGIBLE_STATUSES, true)) {
             throw ValidationException::withMessages(['status' => 'This device is not waiting for a repair decision (status: '.$product->status.').']);
         }
     }

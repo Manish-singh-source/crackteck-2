@@ -15,6 +15,7 @@ use App\Models\QuotationInvoice;
 use App\Models\QuotationInvoiceItem;
 use App\Models\QuotationProduct;
 use App\Models\Staff;
+use App\Helpers\FileUpload;
 use App\Services\QuotationWorkflowService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -262,6 +263,26 @@ class QuotationController extends Controller
             ->first();
 
         return view('/crm/quotation/view', compact('quotation', 'engineers', 'invoice'));
+    }
+
+    public function uploadCustomerPo(Request $request, $id)
+    {
+        $data = $request->validate([
+            'customer_po_number' => 'nullable|string|max:100',
+            'customer_po' => 'required|file|mimes:pdf,jpg,jpeg,png|max:10240',
+        ]);
+
+        $quotation = Quotation::findOrFail($id);
+        $quotation->customer_po_path = FileUpload::updateFileUpload(
+            $request->file('customer_po'),
+            (string) $quotation->customer_po_path,
+            'uploads/crm/quotation/customer-po'
+        );
+        $quotation->customer_po_number = $data['customer_po_number'] ?? null;
+        $quotation->customer_po_uploaded_at = now();
+        $quotation->save();
+
+        return back()->with('success', 'Customer purchase order uploaded successfully.');
     }
 
     public function edit($id)

@@ -125,6 +125,12 @@ Route::get('/demo/503', function () {
     return view('503');
 })->name('503');
 
+// Backward-compatible shortcuts for the warehouse branch reports.
+// The canonical routes live under /demo/warehouse and keep the warehouse
+// authentication/permission middleware applied by routes/warehouse.php.
+Route::redirect('/demo/branch-report', '/demo/warehouse/branch-report');
+Route::redirect('/demo/branch-stock', '/demo/warehouse/branch-stock');
+
 // Firebase Messaging Service Worker
 Route::get('/demo/firebase-messaging-sw.js', function () {
     $config = config('services.firebase_web');
@@ -709,6 +715,7 @@ Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.n
         Route::post('/crm/quotation/{id}/send', 'sendToCustomer')->name('quotation.send');
         Route::post('/crm/quotation/{id}/message', 'storeMessage')->name('quotation.message.store');
         Route::get('/crm/quotation/{id}/download-pdf', 'downloadPdf')->name('quotation.downloadPdf');
+        Route::post('/crm/quotation/{id}/customer-po', 'uploadCustomerPo')->name('quotation.customer-po.upload');
         Route::get('/crm/quotation/{id}/barcodes', 'printBarcodes')->name('quotation.barcodes.print');
         Route::get('/crm/quotation/{id}/barcodes/pdf', 'downloadBarcodesPdf')->name('quotation.barcodes.pdf');
         Route::get('/crm/quotation/{id}/barcodes/word', 'downloadBarcodesWord')->name('quotation.barcodes.word');

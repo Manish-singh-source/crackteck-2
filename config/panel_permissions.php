@@ -550,6 +550,7 @@ return [
         'amc-reports.index' => 'AMC Reports List',
         'assigned-jobs.quotation-create' => 'Quotations Create',
         'assigned-jobs.quotation-store' => 'Quotations Create',
+        'quotation.customer-po.upload' => 'Quotations Edit',
         'customer-credit.index' => 'Customer Credit List',
         'customer-credit.store' => 'Customer Credit Create',
         'customer-credit.decide' => 'Customer Credit Approve',

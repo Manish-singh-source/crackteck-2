@@ -45,34 +45,72 @@ class EngineerStockService
                 $used = min((int) $part->requested_quantity, (int) $part->used_quantity + $quantity);
                 Part::withoutEvents(fn () => $part->update(['used_quantity' => $used, 'used_at' => now()] + ($used >= (int) $part->requested_quantity ? ['status' => 'used'] : [])));
             }
-            $this->use($stock, $quantity, $this->pickHeld($stock, $codes, $quantity), $serviceRequestId, $remarks);
+            // The device: from the part request, or the only one on the case.
+            $devices = \App\Models\ServiceRequestProduct::where('service_requests_id', $serviceRequestId)->limit(2)->pluck('id');
+            $this->use($stock, $quantity, $this->pickHeld($stock, $codes, $quantity), $serviceRequestId, $remarks, $part?->request_id ? $part->product_id : ($devices->count() === 1 ? $devices->first() : null));
         });
     }
 
-    /** Usage recorded on the case itself. It never blocks the engineer: what is not on the account is left out. */
-    public function consumeForPart(Part $part, int $quantity): void
+    /**
+     * Usage recorded on the case itself. $codes are the serial numbers actually fitted. Without them
+     * the engineer app is never blocked: the oldest units are booked and marked as unconfirmed, and
+     * what is not on the account is left out. $choiceRequired (web panel) refuses to guess.
+     *
+     * @param  string[]  $codes
+     */
+    public function consumeForPart(Part $part, int $quantity, array $codes = [], bool $choiceRequired = false): void
     {
-        if (! $part->part_id) {
+        $product = $part->part_id ? Product::find($part->part_id) : null;
+        if (! $product) {
             return;
         }
-        $lots = EngineerStock::where('request_part_id', $part->id)->lockForUpdate()->get();
-        if ($part->request_type === 'stock_in_hand' && $part->engineer_id) {
-            $lots = $lots->concat(EngineerStock::where('engineer_id', $part->engineer_id)->where('product_id', $part->part_id)->whereNotIn('id', $lots->modelKeys())->whereNull('request_part_id')->orderBy('id')->lockForUpdate()->get());
+        $lots = $this->lotsFor($part, true);
+
+        if ($codes && $product->isSerialized()) {
+            $serials = Serials::pick($product, $codes, $quantity, fn ($q) => $q->where('status', 'with_engineer')->whereIn('engineer_stock_id', $lots->modelKeys() ?: [0]), 'with the engineer for this part');
+            foreach ($serials->groupBy('engineer_stock_id') as $lotId => $mine) {
+                $lot = $this->lock($lots->firstWhere('id', $lotId), $mine->count());
+                $this->use($lot, $mine->count(), $mine, $part->request_id, 'Recorded on the service request', $part->product_id);
+            }
+
+            return;
+        }
+
+        if ($choiceRequired && $this->heldSerials($part)->count() > $quantity) {
+            Serials::fail('Choose which serial number(s) of '.$product->product_name.' were used.');
         }
         foreach ($lots as $lot) {
             $take = min($quantity, max(0, $lot->free()));
             if ($take > 0) {
-                $this->use($lot, $take, $lot->serials()->orderBy('id')->limit($take)->get(), $part->request_id, 'Recorded on the service request');
+                // With no more units held than used there is nothing to guess.
+                $guessed = $lot->serials()->count() > $take;
+                $this->use($lot, $take, $lot->serials()->orderBy('id')->limit($take)->get(), $part->request_id, $guessed ? PartUsage::AUTO : 'Recorded on the service request', $part->product_id);
                 $quantity -= $take;
             }
         }
     }
 
-    private function use(EngineerStock $stock, int $quantity, Collection $serials, ?int $serviceRequestId, ?string $remarks): void
+    /** Serial numbers the engineer holds that can be recorded as used for this part request. */
+    public function heldSerials(Part $part): Collection
+    {
+        return $this->lotsFor($part)->flatMap(fn (EngineerStock $lot) => $lot->serials()->orderBy('id')->get())->values();
+    }
+
+    private function lotsFor(Part $part, bool $lock = false): Collection
+    {
+        $lots = EngineerStock::where('request_part_id', $part->id)->when($lock, fn ($q) => $q->lockForUpdate())->get();
+        if ($part->request_type === 'stock_in_hand' && $part->engineer_id) {
+            $lots = $lots->concat(EngineerStock::where('engineer_id', $part->engineer_id)->where('product_id', $part->part_id)->whereNotIn('id', $lots->modelKeys())->whereNull('request_part_id')->orderBy('id')->when($lock, fn ($q) => $q->lockForUpdate())->get());
+        }
+
+        return $lots;
+    }
+
+    private function use(EngineerStock $stock, int $quantity, Collection $serials, ?int $serviceRequestId, ?string $remarks, ?int $deviceId): void
     {
         $stock->increment('consumed_quantity', $quantity);
         $serials->each(fn (ProductSerial $s) => $s->update(['status' => 'used']));
-        $this->log($stock, 'consume', $quantity, $serials, ['service_request_id' => $serviceRequestId, 'remarks' => $remarks]);
+        $this->log($stock, 'consume', $quantity, $serials, ['service_request_id' => $serviceRequestId, 'service_request_product_id' => $deviceId, 'remarks' => $remarks]);
     }
 
     /** The engineer hands units back. Stock goes up only after the warehouse verifies them. */

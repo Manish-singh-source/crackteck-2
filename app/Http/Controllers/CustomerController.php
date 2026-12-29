@@ -10,6 +10,7 @@ use App\Models\CustomerAddressDetail;
 use App\Models\CustomerCompanyDetail;
 use App\Models\CustomerPanCardDetail;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class CustomerController extends Controller
 {
@@ -64,7 +65,8 @@ class CustomerController extends Controller
                 'profile' => $profile ?? null,
                 'status' => $validated['status'] ?? 'active',
                 'is_lead' => $validated['is_lead'] ?? 0,
-                'password' => $validated['password'] ?? '123456789'
+                // No password given: a random one nobody knows; the customer sets their own with "Forgot password".
+                'password' => $validated['password'] ?? Str::random(32),
             ]);
 
             // Handle files

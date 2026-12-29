@@ -96,30 +96,29 @@
                                             </div>
 
                                             <div class="col-6">
-                                                <label for="password" class="form-label">Login Password <span class="text-danger">*</span></label>
+                                                <label for="password" class="form-label">Login Password</label>
                                                 <div class="input-group">
                                                     <input type="password" class="form-control @error('password') is-invalid @enderror"
-                                                        name="password" id="password" required
+                                                        name="password" id="password"
                                                         placeholder="Set customer login password"
-                                                        value="{{ $errors->any() ? '' : '123456789' }}"
                                                         autocomplete="new-password">
                                                     <button class="btn btn-light border toggle-customer-password" type="button"
                                                         data-target="password" aria-label="Show password">
                                                         <i class="mdi mdi-eye-outline"></i>
                                                     </button>
                                                 </div>
+                                                <small class="text-muted">Optional, at least 8 characters. If left empty, the customer sets a password with "Forgot password".</small>
                                                 @error('password')
                                                     <div class="invalid-feedback d-block">{{ $message }}</div>
                                                 @enderror
                                             </div>
 
                                             <div class="col-6">
-                                                <label for="password_confirmation" class="form-label">Confirm Login Password <span class="text-danger">*</span></label>
+                                                <label for="password_confirmation" class="form-label">Confirm Login Password</label>
                                                 <div class="input-group">
                                                     <input type="password" class="form-control @error('password_confirmation') is-invalid @enderror"
-                                                        name="password_confirmation" id="password_confirmation" required
+                                                        name="password_confirmation" id="password_confirmation"
                                                         placeholder="Confirm customer login password"
-                                                        value="{{ $errors->any() ? '' : '123456789' }}"
                                                         autocomplete="new-password">
                                                     <button class="btn btn-light border toggle-customer-password" type="button"
                                                         data-target="password_confirmation" aria-label="Show password">

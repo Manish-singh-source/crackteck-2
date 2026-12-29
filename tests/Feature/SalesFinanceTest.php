@@ -10,6 +10,8 @@ use App\Models\Quotation;
 use App\Models\StaffWallet;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 
 /** Leads, follow-ups, meetings, quotation to payment and commission, staff claims and finance pages. See WarehouseTestCase for how to run it. */
 class SalesFinanceTest extends WarehouseTestCase
@@ -173,5 +175,35 @@ class SalesFinanceTest extends WarehouseTestCase
         foreach ($pages as $page) {
             $this->assertSame(200, $this->get('/demo/crm/'.$page)->getStatusCode(), $page);
         }
+    }
+
+    public function test_new_customers_never_get_a_known_default_password(): void
+    {
+        $this->get(route('customer.create'))->assertOk()->assertDontSee('123456789');
+        $data = fn (int $n, array $change = []) => $change + ['first_name' => 'Asha', 'last_name' => 'Test', 'phone' => "900002222$n", 'email' => "asha$n@example.test", 'source_type' => 'admin_panel', 'is_primary' => 0,
+            'branches' => [['branch_name' => 'Main', 'address1' => 'a', 'city' => 'Mumbai', 'state' => 'MH', 'country' => 'India', 'pincode' => '400001']]];
+        $hash = fn (int $n) => Customer::where('email', "asha$n@example.test")->firstOrFail()->password;
+
+        foreach (['customer.store', 'ec.customer.store'] as $n => $route) {
+            $this->post(route($route), $data($n, ['password' => '', 'password_confirmation' => '']))->assertSessionHasNoErrors();
+            $this->assertStringStartsWith('$2y$', $hash($n));
+            $this->assertFalse(Hash::check('123456789', $hash($n)));
+            $this->assertFalse(Hash::check('', $hash($n)));
+        }
+
+        $this->post(route('customer.store'), $data(2, ['password' => 'short', 'password_confirmation' => 'short']))->assertSessionHasErrors('password');
+        $this->post(route('customer.store'), $data(2, ['password' => 'Chosen-pass-1', 'password_confirmation' => 'other']))->assertSessionHasErrors('password');
+        $this->post(route('customer.store'), $data(2, ['password' => '', 'password_confirmation' => 'Chosen-pass-1']))->assertSessionHasErrors('password');
+        $this->post(route('customer.store'), $data(2, ['password' => 'Chosen-pass-1', 'password_confirmation' => 'Chosen-pass-1']))->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check('Chosen-pass-1', $hash(2)));
+
+        // A customer without a chosen password can set one with "Forgot password".
+        Mail::fake();
+        $who = ['email' => 'asha0@example.test', 'user_type' => 'customer'];
+        $this->postJson(route('password.api.send-reset-link'), $who)->assertOk();
+        Mail::assertSent(\App\Mail\PasswordResetMail::class, 1);
+        $token = DB::table('password_resets')->where($who)->value('token');
+        $this->postJson(route('password.api.reset'), $who + ['token' => $token, 'password' => 'My-own-pass-1', 'password_confirmation' => 'My-own-pass-1'])->assertOk();
+        $this->assertTrue(Hash::check('My-own-pass-1', $hash(0)));
     }
 }

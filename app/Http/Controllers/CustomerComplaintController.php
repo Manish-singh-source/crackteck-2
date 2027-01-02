@@ -216,6 +216,9 @@ class CustomerComplaintController extends Controller
         if ($assignmentChanged) {
             $this->notifyAssignee($complaint);
         }
+        if ($oldStatus !== $complaint->status) {
+            \App\Services\CustomerNotifier::send($complaint->customer_id, 'Complaint '.$complaint->complaint_no, 'Status: '.CustomerComplaint::STATUSES[$complaint->status].'.', 'complaint', ['complaint_id' => $complaint->id]);
+        }
 
         return redirect()->route('complaints.show', $complaint)->with('success', 'Complaint updated.');
     }

@@ -987,6 +987,10 @@ class QuotationController extends Controller
     public function scanBarcode(Request $request, $barcode_value, QuotationWorkflowService $workflow)
     {
         $data = $workflow->lookupByBarcode($barcode_value);
+        // Labels printed for AMC contracts carry customer details, so only staff may read them.
+        if (! $data && auth('staff_api')->check()) {
+            $data = $this->lookupAmcDevice($barcode_value);
+        }
 
         if (! $data) {
             return response()->json(['success' => false, 'message' => 'Device not found for this barcode'], 404);
@@ -996,5 +1000,49 @@ class QuotationController extends Controller
             'success' => true,
             'data'    => $data,
         ]);
+    }
+
+    /** A device on an AMC contract, by its label or MAC / serial number, with its visit and breakdown history. */
+    private function lookupAmcDevice(string $code): ?array
+    {
+        $code = trim($code);
+        $device = \App\Models\AmcProduct::with(['amc.customer', 'amc.customerAddress', 'amc.amcPlan', 'amc.amcScheduleMeetings', 'amc.amcTickets'])
+            ->where(fn ($q) => $q->where('barcode', $code)->orWhere('mac_address', $code))
+            ->latest('id')
+            ->first();
+        $amc = $device?->amc;
+        if (! $amc) {
+            return null;
+        }
+        $address = $amc->customerAddress;
+
+        return [
+            'source' => 'amc',
+            'barcode_value' => $device->barcode,
+            'product_name' => $device->name,
+            'brand' => $device->brand,
+            'model' => $device->model_no,
+            'serial_number' => $device->mac_address,
+            'purchase_date' => $device->purchase_date,
+            'customer_name' => trim($amc->customer?->first_name.' '.$amc->customer?->last_name),
+            'customer_contact' => $amc->customer?->phone,
+            'customer_address' => $address ? implode(', ', array_filter([$address->address1, $address->city, $address->pincode])) : null,
+            'amc_number' => $amc->request_id,
+            'amc_status' => $amc->status,
+            'amc_plan_name' => $amc->amcPlan?->plan_name,
+            'amc_start_date' => $amc->contractStart()?->toDateString(),
+            'amc_valid_till' => $amc->contractEnd()?->toDateString(),
+            'history' => $amc->amcScheduleMeetings->map(fn ($v) => [
+                'date' => substr((string) ($v->completed_at ?? $v->rescheduled_at ?? $v->scheduled_at), 0, 10),
+                'title' => 'AMC visit',
+                'status' => $v->status,
+                'notes' => $v->report ?: $v->remarks,
+            ])->concat($amc->amcTickets->filter(fn ($t) => ! $t->amc_product_id || $t->amc_product_id === $device->id)->map(fn ($t) => [
+                'date' => $t->created_at?->toDateString(),
+                'title' => "{$t->ticket_no}: {$t->subject}",
+                'status' => $t->status,
+                'notes' => $t->description,
+            ]))->sortByDesc('date')->values()->all(),
+        ];
     }
 }

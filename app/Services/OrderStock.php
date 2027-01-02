@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Coupon;
+use App\Models\CouponUsage;
 use App\Models\InventoryUpdateLog;
 use App\Models\Order;
 use App\Models\Product;
@@ -106,6 +108,13 @@ class OrderStock
     public static function cancelled(Order $order, ?string $from): void
     {
         try {
+            // The coupon of a cancelled app order can be used again.
+            if ($order->source_platform === 'mobile_app') {
+                CouponUsage::where('order_id', $order->id)->get()->each(function (CouponUsage $usage) {
+                    Coupon::whereKey($usage->coupon_id)->where('used_count', '>', 0)->decrement('used_count');
+                    $usage->delete();
+                });
+            }
             if (in_array($from, self::IN_WAREHOUSE, true)) {
                 self::giveBack($order, 'order cancelled');
             } elseif ($from === 'product_taken') {

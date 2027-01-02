@@ -77,6 +77,8 @@
                 <div class="col-xl-8 mx-auto">
 
                     <!-- Customer Details Card -->
+                    @include('crm.service-request.partials.field-log', ['sr' => $request])
+
                     <div class="card">
                         <div class="card-header border-bottom-dashed">
                             <div class="d-flex justify-content-between align-items-center">
@@ -143,6 +145,7 @@
                                                 {{ $status[$index] }}
                                             </span>
                                         </li>
+                                        @include('crm.service-request.partials-customer-appointment')
                                         <li class="list-group-item border-0 d-flex gap-3">
                                             <span class="fw-semibold">Visit Date:</span>
                                             <span>{{ $request->reschedule_date ?? $request->visit_date }}</span>

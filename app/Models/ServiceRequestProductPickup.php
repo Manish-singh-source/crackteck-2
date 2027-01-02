@@ -38,6 +38,8 @@ class ServiceRequestProductPickup extends Model
         'accessories',
         'walk_in',
         'slip_number',
+        'handed_over_at',
+        'handover_note',
     ];
 
     /** The OTP goes to the customer by SMS only; never serialise it. */
@@ -56,7 +58,16 @@ class ServiceRequestProductPickup extends Model
         'customer_rejected_at' => 'datetime',
         'pickup_photos' => 'array',
         'walk_in' => 'boolean',
+        'handed_over_at' => 'datetime',
     ];
+
+    public static function nextSlipNumber(): string
+    {
+        $prefix = 'PS-'.now()->format('Ym').'-';
+        $last = static::where('slip_number', 'like', $prefix.'%')->orderByDesc('slip_number')->value('slip_number');
+
+        return $prefix.str_pad(((int) substr((string) $last, -4)) + 1, 4, '0', STR_PAD_LEFT);
+    }
 
     /**
      * Get the service request that owns this pickup.

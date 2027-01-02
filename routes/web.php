@@ -150,6 +150,19 @@ Route::get('/demo/firebase-messaging-sw.js', function () {
 
 Route::prefix('/demo')->middleware(['auth:staff_web', 'panel.permission', 'crm.notifications'])->group(function () {
 
+    // Customer App desk: enquiries, AMC change requests, support chats and offers
+    Route::prefix('/crm/app-desk')->name('app-desk.')->controller(\App\Http\Controllers\CustomerAppDeskController::class)->group(function () {
+        Route::get('/enquiries', 'enquiries')->name('enquiries.index');
+        Route::post('/enquiries/{enquiry}', 'updateEnquiry')->name('enquiries.update');
+        Route::get('/amc-requests', 'changes')->name('changes.index');
+        Route::post('/amc-requests/{change}', 'updateChange')->name('changes.update');
+        Route::get('/chats', 'chats')->name('chats.index');
+        Route::get('/chats/{chat}', 'showChat')->name('chats.show');
+        Route::post('/chats/{chat}', 'replyChat')->name('chats.reply');
+        Route::get('/offers', 'offers')->name('offers.index');
+        Route::post('/offers', 'sendOffer')->name('offers.send');
+    });
+
     Route::prefix('/crm/notifications')->controller(\App\Http\Controllers\CrmNotificationController::class)->group(function () {
         Route::get('/', 'index')->name('crm.notifications.index');
         Route::post('/device-token', 'storeDeviceToken')->name('crm.notifications.device-token');

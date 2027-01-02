@@ -46,7 +46,7 @@ class Order extends Model
         'discount_amount',
         'coupon_code',
         'tax_amount',
-        'shipping_charges',
+        'shipping_charges', 'installation_charges',
         'packaging_charges',
         'total_amount',
         'billing_address_id',
@@ -122,6 +122,16 @@ class Order extends Model
         static::updated(function ($order) {
             if ($order->wasChanged('status')) {
                 \App\Services\OrderDeliveryService::logChange($order, $order->getOriginal('status'));
+                // Web panel changes notify the customer from OrderDeliveryService; this covers the delivery app.
+                $byStaffApp = request()->is('api/*') && (int) request()->input('role_id') !== 4;
+                $message = [
+                    'order_accepted' => 'A delivery person has accepted your order.',
+                    'product_taken' => 'Your order is out for delivery.',
+                    'delivered' => 'Your order was delivered. Thank you for shopping with us.',
+                ][$order->status] ?? null;
+                if ($byStaffApp && $message) {
+                    \App\Services\CustomerNotifier::send($order->customer_id, 'Order '.$order->order_number, $message, 'order_status', ['order_id' => $order->id]);
+                }
                 if ($order->status === self::STATUS_CANCELLED) {
                     \App\Services\OrderStock::cancelled($order, $order->getOriginal('status'));
                 }

@@ -506,6 +506,9 @@ class ApiAuthController extends Controller
                 'dob' => 'nullable',
                 'gender' => 'required',
                 'customer_type' => 'both',
+                'account_type' => 'nullable|in:individual,business',
+                'company_name' => 'required_if:account_type,business',
+                'accept_disclaimer' => 'nullable|boolean',
                 'password' => 'nullable|string|min:8',
 
                 'pan_no' => 'nullable|string|max:10',
@@ -516,7 +519,6 @@ class ApiAuthController extends Controller
                 'aadhar_back_path' => 'nullable|file|mimes:jpeg,png,jpg,gif,svg,pdf|max:2048',
 
                 'branch_name' => 'nullable',
-                'company_name' => 'nullable',
                 'company_addr' => 'nullable',
                 'gst_no' => 'nullable',
 
@@ -547,6 +549,13 @@ class ApiAuthController extends Controller
 
             if (! $customer) {
                 return response()->json(['success' => false, 'message' => 'Failed to create customer.'], 500);
+            }
+
+            if ($request->input('account_type') === 'business') {
+                $customer->forceFill(['account_type' => 'business'])->save();
+            }
+            if ($request->boolean('accept_disclaimer')) {
+                \App\Models\CustomerDisclaimer::create(['customer_id' => $customer->id, 'type' => 'signup_data_loss', 'version' => config('customer_app.disclaimer_version'), 'ip' => $request->ip(), 'accepted_at' => now()]);
             }
 
             // Customer Address Details

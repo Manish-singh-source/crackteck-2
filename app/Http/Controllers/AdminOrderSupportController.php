@@ -55,6 +55,20 @@ class AdminOrderSupportController extends Controller
         }
     }
 
+    /** A cancelled paid order has no return: staff send the money back, then record it here. */
+    public function cancelRefundDone(int $id): RedirectResponse
+    {
+        $done = Order::whereKey($id)->where('status', 'cancelled')->whereIn('refund_status', ['pending', 'processing', 'failed'])
+            ->update(['refund_status' => 'completed']);
+        if (! $done) {
+            return redirect()->back()->with('error', 'No refund is due on this order.');
+        }
+        $order = Order::findOrFail($id);
+        \App\Services\CustomerNotifier::send($order->customer_id, 'Refund completed', 'Rs. '.number_format((float) $order->refund_amount, 2).' for order '.$order->order_number.' has been refunded.', 'order_status', ['order_id' => $order->id]);
+
+        return redirect()->back()->with('success', 'Refund recorded.');
+    }
+
     public function completeRefund(Request $request, int $id, RefundPaymentAction $refundAction, OrderSupportService $supportService): RedirectResponse
     {
         try {

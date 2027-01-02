@@ -174,6 +174,10 @@
                             <div class="col-md-12">
                                 <form action="{{ route('cash-received.mark-received', $cashReceived->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to mark this cash as received by the Account Team? This will also update the related payment status.');">
                                     @csrf
+                                    @if (\App\Services\CashHandoverCode::required($cashReceived))
+                                        <label class="form-label" for="handover_code">Handover code (from the engineer's app)</label>
+                                        <input type="text" name="handover_code" id="handover_code" class="form-control mb-2" style="max-width: 220px" inputmode="numeric" maxlength="6" required>
+                                    @endif
                                     <button type="submit" class="btn btn-success">
                                         <i class="mdi mdi-cash-check"></i> Cash Received to Account Team
                                     </button>

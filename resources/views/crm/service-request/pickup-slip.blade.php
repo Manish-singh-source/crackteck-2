@@ -17,6 +17,12 @@
         .sign div { border-top: 1px solid #222; width: 40%; padding-top: 6px; text-align: center; }
         .btn { padding: 6px 14px; border: 1px solid #222; background: #fff; cursor: pointer; text-decoration: none; color: #222; }
         @media print { .no-print { display: none !important; } body { padding: 0; } }
+        @if ($pdf ?? false)
+            /* The PDF writer has no flexbox. */
+            .no-print { display: none; }
+            .head, .sign { display: block; }
+            .sign div { display: inline-block; margin-right: 12%; }
+        @endif
     </style>
 </head>
 <body>
@@ -27,10 +33,12 @@
     $a = $case?->addressDetail;
     $by = $pickup->assignedPerson ? trim($pickup->assignedPerson->first_name.' '.$pickup->assignedPerson->last_name) : null;
 @endphp
+@unless ($pdf ?? false)
 <div class="no-print" style="display:flex;justify-content:space-between;margin-bottom:12px">
     <a class="btn" href="{{ url()->previous() }}">Back</a>
     <button class="btn" onclick="window.print()">Print / Save as PDF</button>
 </div>
+@endunless
 
 <div class="head">
     @include('crm.service-request.partials.company-header')
@@ -58,7 +66,7 @@
 
 @if (! empty($pickup->pickup_photos))
     <div class="photos"><strong>Photos at {{ $pickup->walk_in ? 'receipt' : 'pickup' }}</strong><br>
-        @foreach ($pickup->pickup_photos as $p)<img src="{{ \App\Support\ApiMediaUrl::make($p) }}" alt="photo">@endforeach
+        @foreach ($pickup->pickup_photos as $p)<img src="{{ ($pdf ?? false) ? \Illuminate\Support\Facades\Storage::disk('public')->path($p) : \App\Support\ApiMediaUrl::make($p) }}" alt="photo">@endforeach
     </div>
 @endif
 

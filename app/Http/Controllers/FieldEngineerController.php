@@ -59,6 +59,19 @@ class FieldEngineerController extends Controller
     }
 
     /** Only the engineer who has the job now may change it. */
+    /** Refuses the diagnosis that would close the case while the customer has not signed off. */
+    private function refuseClosureWithoutSignoff(Request $request, $id, $productId): ?\Illuminate\Http\JsonResponse
+    {
+        if (! config('engineer.require_customer_signoff') || ServiceRequest::whereKey($id)->whereNotNull('closure_signed_at')->exists()) {
+            return null;
+        }
+        $waitsForParts = collect($request->input('diagnosis_list'))->contains(fn ($d) => in_array($d['status'] ?? '', ['picking', 'request_part'], true));
+        $otherDeviceOpen = ServiceRequestProduct::where('service_requests_id', $id)->where('id', '!=', $productId)->where('status', '!=', 'diagnosis_completed')->exists();
+
+        return $waitsForParts || $otherDeviceOpen ? null
+            : response()->json(['success' => false, 'message' => 'Take the customer\'s signature and rating before closing this job.'], 422);
+    }
+
     private function refuseUnlessAssigned(Request $request, $id): ?\Illuminate\Http\JsonResponse
     {
         $mine = AssignedEngineer::where('service_request_id', $id)
@@ -117,7 +130,7 @@ class FieldEngineerController extends Controller
         $validated = $request->validate([
             'user_id' => 'required',
             'role_id' => 'required|in:1,2,3',
-        ]);
+        ] + \App\Services\AttendanceEvidence::RULES);
 
         $user = Staff::findOrFail($validated['user_id']);
 
@@ -132,7 +145,8 @@ class FieldEngineerController extends Controller
 
         // Also record in the daily attendance register (CRM web panel). Never break the app response.
         try {
-            app(StaffAttendanceService::class)->checkIn($user);
+            $day = app(StaffAttendanceService::class)->checkIn($user);
+            \App\Services\AttendanceEvidence::save($day, $request, 'check_in');
         } catch (\Throwable $e) {
             report($e);
         }
@@ -150,7 +164,7 @@ class FieldEngineerController extends Controller
         $validated = $request->validate([
             'user_id' => 'required',
             'role_id' => 'required|in:1,2,3,4',
-        ]);
+        ] + \App\Services\AttendanceEvidence::RULES);
 
         $user = Staff::findOrFail($validated['user_id']);
 
@@ -169,7 +183,8 @@ class FieldEngineerController extends Controller
         $authLog->save();
 
         try {
-            app(StaffAttendanceService::class)->checkOut($user);
+            $day = app(StaffAttendanceService::class)->checkOut($user);
+            \App\Services\AttendanceEvidence::save($day, $request, 'check_out');
         } catch (\Throwable $e) {
             report($e);
         }
@@ -202,7 +217,8 @@ class FieldEngineerController extends Controller
             ->whereHas('activeAssignment', function ($query) use ($request) {
                 $query->where('engineer_id', $request->user_id);
             })
-            ->where('status', '!=', 'completed')
+            // The job lists ask for completed cases too; other callers only want open work.
+            ->when(! $request->boolean('include_completed'), fn ($q) => $q->where('status', '!=', 'completed'))
             ->where('is_engineer_assigned', 'assigned')
             ->orderBy('created_at', 'desc')
             ->get();
@@ -239,6 +255,10 @@ class FieldEngineerController extends Controller
 
         if ($validated->fails()) {
             return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validated->errors()], 422);
+        }
+
+        if ($refused = $this->refuseUnlessAssigned($request, $id)) {
+            return $refused;
         }
 
         $serviceRequest = ServiceRequest::with([
@@ -291,6 +311,10 @@ class FieldEngineerController extends Controller
         // if ($validated['user_id'] != auth()->guard('staff_api')->id()) {
         //     return response()->json(['success' => false, 'message' => 'Unauthorized.'], 401);
         // }
+
+        if ($refused = $this->refuseUnlessAssigned($request, $id)) {
+            return $refused;
+        }
 
         $serviceRequestProduct = ServiceRequestProduct::with(['itemCode'])
             ->where('service_requests_id', $id)
@@ -434,6 +458,8 @@ class FieldEngineerController extends Controller
         try {
             $request->validate([
                 'otp' => 'required|digits:4',
+                'latitude' => 'nullable|numeric|between:-90,90|required_with:longitude',
+                'longitude' => 'nullable|numeric|between:-180,180|required_with:latitude',
             ]);
 
             $serviceRequest = ServiceRequest::find($id);
@@ -483,6 +509,11 @@ class FieldEngineerController extends Controller
                 'otp_expiry' => null,
                 'status' => 'in_progress', // optional, if you want to move workflow forward
             ]);
+            $serviceRequest->forceFill([
+                'work_started_at' => $serviceRequest->work_started_at ?? now(),
+                'start_latitude' => $request->input('latitude'),
+                'start_longitude' => $request->input('longitude'),
+            ])->save();
 
             // Update all service request products status from 'approved' to 'in_progress'
             ServiceRequestProduct::where('service_requests_id', $id)
@@ -676,7 +707,7 @@ class FieldEngineerController extends Controller
                     // For AMC, if no diagnosis details found, return the diagnosis list from AMC plan instead of item code
                     $amcPlan = $serviceRequest->amcPlan;
                     $diagnosisDetails = [];
-                    foreach ($amcPlan->covered_items as $key => $coveredItem) {
+                    foreach ($amcPlan?->covered_items ?? [] as $key => $coveredItem) {
                         if ($key > 1) {
                             continue;
                         }
@@ -686,8 +717,10 @@ class FieldEngineerController extends Controller
                         }
                     }
                 } else {
-                    $diagnosisDetails = $serviceRequestProduct->itemCode->diagnosis_list;
+                    $diagnosisDetails = $serviceRequestProduct->itemCode?->diagnosis_list;
                 }
+                // A device that is not in the service catalogue still needs something to report against.
+                $diagnosisDetails = $diagnosisDetails ?: ['General inspection'];
 
                 return response()->json([
                     'service_request' => [
@@ -863,6 +896,10 @@ class FieldEngineerController extends Controller
             return $refused;
         }
 
+        if ($refused = $this->refuseClosureWithoutSignoff($request, $service_request_id, $product_id)) {
+            return $refused;
+        }
+
         DB::beginTransaction();
 
         try {
@@ -1021,6 +1058,8 @@ class FieldEngineerController extends Controller
                     $diagnosis['images'] = $imgs;
                 }
             }
+            // The name is used again below; a live reference would overwrite the last item.
+            unset($diagnosis);
 
             /** ---------------- FIND EXISTING DIAGNOSIS ---------------- */
             $existingDiagnosis = EngineerDiagnosisDetail::where([
@@ -1129,6 +1168,7 @@ class FieldEngineerController extends Controller
                 ServiceRequest::where('id', $service_request_id)
                     ->update(['status' => $newServiceStatus]);
                 if ($newServiceStatus === 'completed') {
+                    ServiceRequest::whereKey($service_request_id)->whereNull('work_completed_at')->update(['work_completed_at' => now()]);
                     $amcScheduleMeeting = AmcScheduleMeeting::where('service_request_id', $service_request_id)->where('status', 'in_progress')->first();
                     if ($amcScheduleMeeting) {
                         $amcScheduleMeeting->status = 'completed';
@@ -1246,9 +1286,9 @@ class FieldEngineerController extends Controller
         $validated = $validated->validated();
 
         // $stockInHandProducts = StockInHand::with(['products'])->where('engineer_id', $validated['user_id'])->get();
-        $stockInHandProducts = StockInHandProduct::with(['product', 'stockInHand' => function ($query) use ($validated) {
-            return $query->where('engineer_id', $validated['user_id']);
-        }])->get();
+        $stockInHandProducts = StockInHandProduct::with(['product', 'stockInHand'])
+            ->whereHas('stockInHand', fn ($q) => $q->where('engineer_id', $validated['user_id']))
+            ->get();
 
         if (! $stockInHandProducts) {
             return response()->json(['success' => false, 'message' => 'No stock in hand products found.'], 404);
@@ -1385,7 +1425,7 @@ class FieldEngineerController extends Controller
             return response()->json(['success' => false, 'message' => 'Validation failed.', 'errors' => $validated->errors()], 422);
         }
         
-        $fieldIssue = FieldIssue::find($id);
+        $fieldIssue = FieldIssue::where('field_executive_id', $request->user_id)->find($id);
 
         if($fieldIssue) {
             return response()->json(['fieldIssue' => $fieldIssue], 200);
@@ -1418,7 +1458,7 @@ class FieldEngineerController extends Controller
             'service_request_id' => $validated['service_request_id'],
             'service_request_product_id' => $validated['service_request_product_id'],
             'issue_type' => $validated['issue_type'],
-            'issue_description' => $validated['issue_description'],
+            'issue_description' => $validated['issue_description'] ?? '',
             'priority' => $validated['priority'] ?? 'low',
             'status' => 'pending',
         ]);

@@ -70,7 +70,12 @@ class RecordCrmNotification
             || $request->is('api/v1/notifications')
             || $request->is('api/v1/device-token')
             || $request->is('api/v1/logout')
-            || $request->is('api/v1/refresh-token');
+            || $request->is('api/v1/refresh-token')
+            // Customer App endpoints send their own alerts where one is due (a cart view or a chat
+            // being opened is not news), and staff phones post their location every two minutes.
+            || $request->is('api/v1/customer/*')
+            || $request->is('api/v1/staff-location')
+            || $request->is('api/v1/staff-chats*');
     }
 
     private function isMutation(Request $request): bool

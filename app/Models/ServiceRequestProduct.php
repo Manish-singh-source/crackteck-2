@@ -27,6 +27,7 @@ class ServiceRequestProduct extends Model
         'purchase_date',
         'brand',
         'images',
+        'videos',
         'description',
         'item_code_id',
         'service_charge',
@@ -45,6 +46,7 @@ class ServiceRequestProduct extends Model
 
     protected $casts = [
         'images' => 'array',
+        'videos' => 'array',
         'workshop_assigned_at' => 'datetime',
         'recommendation_at' => 'datetime',
     ];

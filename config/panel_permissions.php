@@ -356,6 +356,16 @@ return [
         'financial-reports.index' => 'Financial Reports List',
         'financial-reports.expense-store' => 'Financial Reports Create',
         'financial-reports.expense-delete' => 'Financial Reports Delete',
+        // Customer App desk
+        'app-desk.enquiries.index' => 'Leads List',
+        'app-desk.enquiries.update' => 'Leads Edit',
+        'app-desk.changes.index' => 'AMCs List',
+        'app-desk.changes.update' => 'AMCs Edit',
+        'app-desk.chats.index' => 'Tickets List',
+        'app-desk.chats.show' => 'Tickets View',
+        'app-desk.chats.reply' => 'Tickets View',
+        'app-desk.offers.index' => 'Customer Edit',
+        'app-desk.offers.send' => 'Customer Edit',
         'complaints.escalate' => 'Complaints Edit',
         // Whoever may open the customer page may write down a contact with that customer.
         'customer.interactions.store' => 'Customer View',

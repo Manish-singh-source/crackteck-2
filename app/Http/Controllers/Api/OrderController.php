@@ -25,6 +25,9 @@ use Illuminate\Support\Facades\Validator;
 
 class OrderController extends Controller
 {
+    /** Purchase data that customers must not receive. */
+    private const INTERNAL_PRODUCT_FIELDS = ['cost_price', 'vendor_id', 'vendor_purchase_order_id', 'warehouse_id', 'warehouse_rack_id', 'min_stock_alert', 'reorder_quantity'];
+
     protected function getRoleId($roleId)
     {
         return [
@@ -65,7 +68,13 @@ class OrderController extends Controller
                     $query->where('slug', $request->category_name);
                 });
             }
-            $products = $products->with('warehouseProduct.parentCategorie')->get();
+            if ($staffRole == 'customers') {
+                $products->where('status', 'active');
+            }
+            $products = $products->with('warehouseProduct.parentCategorie', 'warehouseProduct.brand')->get();
+            if ($staffRole == 'customers') {
+                $products->each(fn ($p) => $p->warehouseProduct?->makeHidden(self::INTERNAL_PRODUCT_FIELDS));
+            }
 
             return response()->json(['products' => $products], 200);
         }
@@ -113,7 +122,10 @@ class OrderController extends Controller
         }
 
         if ($staffRole == 'customers' || $staffRole == 'sales_person' || $staffRole == 'engineer') {
-            $product = EcommerceProduct::with('warehouseProduct.parentCategorie')->find($product_id);
+            $product = EcommerceProduct::with('warehouseProduct.parentCategorie', 'warehouseProduct.brand')->find($product_id);
+            if ($staffRole == 'customers') {
+                $product?->warehouseProduct?->makeHidden(self::INTERNAL_PRODUCT_FIELDS);
+            }
 
             if (! $product) {
                 return response()->json(['message' => 'Product not found'], 404);
@@ -488,6 +500,7 @@ class OrderController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'user_id' => 'required|exists:customers,id',
+            'role_id' => 'required|in:4',
             'customer_notes' => 'nullable|string|max:1000',
         ]);
 
@@ -514,7 +527,15 @@ class OrderController extends Controller
         $order->status = 'cancelled';
         $order->cancelled_at = now();
         $order->customer_notes = $request->customer_notes ?? null;
+        $order->cancellation_reason = $request->customer_notes ?? null;
+        $paid = (float) $order->orderPayments()->where('status', 'completed')->sum('amount');
+        if ($paid > 0) {
+            $order->refund_amount = $paid;
+            $order->refund_status = 'pending';
+        }
         $order->save();
+
+        \App\Services\StaffAlert::send('Order cancelled by customer', "Order {$order->order_number} was cancelled".($paid > 0 ? '. Refund of Rs. '.number_format($paid, 2).' is due.' : '.'), 'order', 'order.view', ['id' => $order->id]);
 
         return response()->json([
             'success' => true,
@@ -523,6 +544,8 @@ class OrderController extends Controller
                 'order_id' => $order->id,
                 'order_number' => $order->order_number,
                 'status' => $order->status,
+                'refund_amount' => (float) $order->refund_amount,
+                'refund_status' => $order->refund_status,
             ],
         ]);
     }
@@ -532,6 +555,7 @@ class OrderController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'user_id' => 'required|exists:customers,id',
+            'role_id' => 'required|in:4',
             'customer_notes' => 'nullable|string|max:1000',
         ]);
 

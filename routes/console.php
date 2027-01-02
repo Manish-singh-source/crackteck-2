@@ -22,6 +22,8 @@ Schedule::command('service:overdue-alert')->hourly()->withoutOverlapping();
 Schedule::command('followup:due-alert')->everyFifteenMinutes()->withoutOverlapping();
 // Escalate open complaints past their resolution time (by priority).
 Schedule::command('complaints:escalate')->everyThirtyMinutes()->withoutOverlapping();
+// Customer App: AMC visit / renewal and credit payment reminders (each sent once).
+Schedule::command('customers:reminders')->dailyAt('10:00')->withoutOverlapping();
 // End-of-day stock value (opening / closing stock in the financial reports).
 Schedule::command('stock:snapshot')->dailyAt('23:55')->withoutOverlapping();
 

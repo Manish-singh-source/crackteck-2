@@ -200,7 +200,8 @@ class StaffWalletController extends Controller
      */
     public function show($id)
     {
-        $reimbursements = StaffWallet::with('staff')->find($id);
+        // A staff member can only open their own claim.
+        $reimbursements = StaffWallet::with('staff')->where('staff_id', auth('staff_api')->id())->find($id);
 
         if (! $reimbursements) {
             return response()->json([

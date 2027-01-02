@@ -139,7 +139,7 @@ class ServiceCaseDocsController extends Controller
                 'condition_notes' => $data['condition_notes'] ?? null,
                 'accessories' => $data['accessories'] ?? null,
                 'pickup_photos' => $this->storePhotos($request->file('photos', []), $case->id) ?: null,
-                'slip_number' => $this->nextSlipNumber(),
+                'slip_number' => ServiceRequestProductPickup::nextSlipNumber(),
             ]);
 
             // The workshop diagnosis form updates this record (it needs one to exist).
@@ -182,7 +182,7 @@ class ServiceCaseDocsController extends Controller
             'pickup_photos' => $photos ?: null,
             'condition_notes' => $data['condition_notes'] ?? $pickup->condition_notes,
             'accessories' => $data['accessories'] ?? $pickup->accessories,
-            'slip_number' => $pickup->slip_number ?: $this->nextSlipNumber(),
+            'slip_number' => $pickup->slip_number ?: ServiceRequestProductPickup::nextSlipNumber(),
         ]);
 
         return back()->with('success', 'Pickup intake details saved.');
@@ -195,7 +195,7 @@ class ServiceCaseDocsController extends Controller
             abort(422, 'A pickup slip is issued once the device has been picked up.');
         }
         if (! $pickup->slip_number) {
-            $pickup->update(['slip_number' => $this->nextSlipNumber()]);
+            $pickup->update(['slip_number' => ServiceRequestProductPickup::nextSlipNumber()]);
         }
 
         return view('crm.service-request.pickup-slip', compact('pickup'));
@@ -267,13 +267,5 @@ class ServiceCaseDocsController extends Controller
         }
 
         return $paths;
-    }
-
-    private function nextSlipNumber(): string
-    {
-        $prefix = 'PS-'.now()->format('Ym').'-';
-        $last = ServiceRequestProductPickup::where('slip_number', 'like', $prefix.'%')->orderByDesc('slip_number')->value('slip_number');
-
-        return $prefix.str_pad(((int) substr((string) $last, -4)) + 1, 4, '0', STR_PAD_LEFT);
     }
 }

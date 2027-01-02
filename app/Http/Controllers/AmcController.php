@@ -742,6 +742,9 @@ class AmcController extends Controller
             $ticket = AmcTicket::findOrFail($id);
             $ticket->status = $request->status;
             $ticket->save();
+            if ($ticket->wasChanged('status')) {
+                \App\Services\CustomerNotifier::send($ticket->customer_id, 'Service request '.$ticket->ticket_no, 'Status: '.ucwords(str_replace('_', ' ', $ticket->status)).'.', 'amc', ['amc_id' => $ticket->amc_id]);
+            }
 
             return response()->json([
                 'success' => true,

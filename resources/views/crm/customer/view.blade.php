@@ -61,6 +61,10 @@
                                                 <td>{{ $customer->branches->count() }}</td>
                                             </tr>
                                             <tr>
+                                                <th>Account Type</th>
+                                                <td>{{ ucfirst($customer->account_type ?? 'individual') }}</td>
+                                            </tr>
+                                            <tr>
                                                 <th>Email</th>
                                                 <td class="text-break">{{ $customer->email }}</td>
                                             </tr>

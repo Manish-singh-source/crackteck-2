@@ -216,7 +216,8 @@ class AmcServicesController extends Controller
             $visit->update([
                 'status' => 'completed',
                 'completed_at' => $data['completed_at'] ?? now(),
-                'report' => $data['report'],
+                // Keep the notes the engineer logged from the app.
+                'report' => trim($visit->report."\n".$data['report']),
                 'remarks' => $data['remarks'] ?? $visit->remarks,
             ]);
 

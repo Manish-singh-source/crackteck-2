@@ -125,6 +125,12 @@ class CashReceivedController extends Controller
                     ->with('error', 'This cash entry has already been marked as received.');
             }
 
+            try {
+                \App\Services\CashHandoverCode::check($cashReceived, request('handover_code'));
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                return redirect()->route('cash-received.view', $id)->with('error', $e->getMessage());
+            }
+
             // Start database transaction
             DB::beginTransaction();
 

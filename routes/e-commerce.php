@@ -56,6 +56,7 @@ Route::prefix('/demo/e-commerce')->group(function () {
         Route::get('/view-order/{id}', 'show')->name('order.view');
         Route::put('/order/{id}/assign-person', 'assignPerson')->name('order.assign-person');
         Route::put('/return/{id}/complete-refund', [AdminOrderSupportController::class, 'completeRefund'])->name('order.return.complete-refund');
+        Route::put('/return/{id}/cancel-refund-done', [AdminOrderSupportController::class, 'cancelRefundDone'])->name('order.return.cancel-refund');
         Route::put('/return/{id}/receive', [AdminOrderSupportController::class, 'returnReceive'])->name('order.return.receive');
         Route::get('/replacement-requests', [AdminOrderSupportController::class, 'replacementRequestsIndex'])->name('order.replacement-requests.index');
         Route::post('/replacement-requests/{id}/status', [AdminOrderSupportController::class, 'updateReplacementStatus'])->name('order.replacement-requests.status');

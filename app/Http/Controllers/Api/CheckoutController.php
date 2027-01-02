@@ -106,6 +106,7 @@ class CheckoutController extends Controller
                 $request->string('razorpay_payment_id')->toString(),
                 $request->string('razorpay_signature')->toString(),
             );
+            app(\App\Services\CustomerOrderAssignment::class)->confirm($order);
 
             return response()->json([
                 'success' => true,

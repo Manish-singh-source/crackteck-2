@@ -72,6 +72,7 @@ class UpdateEcommerceProductRequest extends FormRequest
             'shipping_time' => 'nullable|string|max:255',
             'cod' => 'nullable|in:0,1,yes,no',
             'installation' => 'nullable|in:0,1,yes,no',
+            'installation_charge' => 'nullable|numeric|min:0|max:1000000',
             'shipping_charges' => 'nullable|numeric|min:0',
             'shipping_class' => 'nullable|in:light,medium,heavy,fragile',
 

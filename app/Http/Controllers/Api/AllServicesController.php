@@ -252,6 +252,9 @@ class AllServicesController extends Controller
                 'user_id' => 'required|integer|exists:customers,id',
                 'customer_address_id' => 'required|integer|exists:customer_address_details,id',
                 'service_type' => 'required|in:quick_service,installation,repair',
+                'preferred_date' => 'nullable|date|after_or_equal:today',
+                'preferred_time' => 'nullable|string|max:30',
+                'visit_mode' => 'nullable|in:home,office',
                 'products' => 'required|array|min:1',
                 'products.*.service_type_id' => 'required|integer|exists:covered_items,id',
                 'products.*.name' => 'required|string',
@@ -392,6 +395,9 @@ class AllServicesController extends Controller
                             ? $request->amc_plan_id
                             : null,
                         'request_source' => 'customer',
+                        'preferred_start_date' => $request->input('preferred_date'),
+                        'preferred_time' => $request->input('preferred_time'),
+                        'visit_mode' => $request->input('visit_mode'),
                         'status' => 'pending',
                     ]);
                 }
@@ -532,7 +538,7 @@ class AllServicesController extends Controller
                 // Every case gets its bill on creation; the app pays it with bill-payment type "service".
                 $bill = $request->service_type === 'amc' ? null : ServiceRequestQuotation::where('request_id', $servicesRequest->id)->where('grand_total', '>', 0)->first();
 
-                return response()->json(['quick_service_request' => $data, 'bill' => $bill ? ['id' => $bill->id, 'amount' => (float) $bill->grand_total] : null], 200);
+                return response()->json(['quick_service_request' => $data, 'service_request_id' => $request->service_type === 'amc' ? null : $servicesRequest->id, 'bill' => $bill ? ['id' => $bill->id, 'amount' => (float) $bill->grand_total] : null], 200);
             }
         } catch (\Exception $e) {
             DB::rollBack();
@@ -1125,7 +1131,10 @@ class AllServicesController extends Controller
         // }
 
         // Find the quotation invoice according to quotation id
-        $invoice = QuotationInvoice::with('items')->where('id', $id)->first();
+        // Only the customer's own invoice.
+        $invoice = QuotationInvoice::with('items')
+            ->whereHas('quoteDetails.leadDetails', fn ($query) => $query->where('customer_id', $validated['user_id']))
+            ->where('id', $id)->first();
 
         if (! $invoice) {
             return response()->json(['success' => false, 'message' => 'Invoice not found.'], 404);
@@ -1284,8 +1293,19 @@ class AllServicesController extends Controller
         return response()->json(['success' => true, 'message' => 'Feedback submitted successfully.', 'data' => $feedback], 200);
     }
 
+    /** Feedback customers left on the cases an engineer is assigned to. */
+    private function engineerFeedback()
+    {
+        return Feedback::with('serviceRequest')
+            ->whereHas('serviceRequest.activeAssignment', fn ($q) => $q->where('engineer_id', auth('staff_api')->id()));
+    }
+
     public function getAllFeedback(Request $request)
     {
+        if ((int) $request->role_id === 1 && auth('staff_api')->check()) {
+            return response()->json(['success' => true, 'data' => $this->engineerFeedback()->latest()->get()], 200);
+        }
+
         $validated = Validator::make($request->all(), [
             'role_id' => 'required|in:4',
             'user_id' => 'required|integer|exists:customers,id',
@@ -1309,6 +1329,14 @@ class AllServicesController extends Controller
 
     public function getFeedback(Request $request, $feedback_id)
     {
+        if ((int) $request->role_id === 1 && auth('staff_api')->check()) {
+            $feedback = $this->engineerFeedback()->find($feedback_id);
+
+            return $feedback
+                ? response()->json(['success' => true, 'data' => $feedback], 200)
+                : response()->json(['success' => false, 'message' => 'Feedback not found.'], 404);
+        }
+
         $validated = Validator::make($request->all(), [
             'role_id' => 'required|in:4',
             'user_id' => 'required|integer|exists:customers,id',

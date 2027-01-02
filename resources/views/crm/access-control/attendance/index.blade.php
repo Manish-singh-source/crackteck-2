@@ -140,8 +140,24 @@
                                                 <span class="badge bg-light text-muted">Not marked</span>
                                             @endif
                                         </td>
-                                        <td>{{ $rec?->check_in?->format('h:i A') ?? '—' }}</td>
-                                        <td>{{ $rec?->check_out?->format('h:i A') ?? '—' }}</td>
+                                        <td>
+                                            {{ $rec?->check_in?->format('h:i A') ?? '—' }}
+                                            @if ($rec?->check_in_latitude !== null)
+                                                <a class="d-block small" href="https://maps.google.com/?q={{ $rec->check_in_latitude }},{{ $rec->check_in_longitude }}" target="_blank" rel="noopener">Location</a>
+                                            @endif
+                                            @if ($rec?->check_in_photo)
+                                                <a class="d-block small" href="{{ \App\Support\ApiMediaUrl::make($rec->check_in_photo) }}" target="_blank" rel="noopener">Photo</a>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            {{ $rec?->check_out?->format('h:i A') ?? '—' }}
+                                            @if ($rec?->check_out_latitude !== null)
+                                                <a class="d-block small" href="https://maps.google.com/?q={{ $rec->check_out_latitude }},{{ $rec->check_out_longitude }}" target="_blank" rel="noopener">Location</a>
+                                            @endif
+                                            @if ($rec?->check_out_photo)
+                                                <a class="d-block small" href="{{ \App\Support\ApiMediaUrl::make($rec->check_out_photo) }}" target="_blank" rel="noopener">Photo</a>
+                                            @endif
+                                        </td>
                                         <td>{{ $rec?->working_label ?? '—' }}</td>
                                         <td>
                                             @if ($rec)

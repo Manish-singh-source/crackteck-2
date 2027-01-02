@@ -533,7 +533,7 @@
                                                 </td>
                                                 <td style="white-space: normal; max-width: 280px;">
                                                     @if ($meeting->report)
-                                                        <div class="small">{{ $meeting->report }}</div>
+                                                        <div class="small" style="white-space: pre-line">{{ $meeting->report }}</div>
                                                         @if ($meeting->remarks)
                                                             <div class="text-muted small">Remarks: {{ $meeting->remarks }}</div>
                                                         @endif

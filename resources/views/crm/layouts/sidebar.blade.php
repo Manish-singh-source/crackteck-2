@@ -596,6 +596,38 @@
                 <li class="menu-title mt-2">Customer Care Executives</li>
                 @endcanroute
 
+                @canroute('app-desk.chats.index')
+                <li>
+                    <a class='tp-link' href="{{ route('app-desk.chats.index') }}">
+                        <i class="fas fa-comments"></i>
+                        <span class="ps-1"> App Chats </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('app-desk.enquiries.index')
+                <li>
+                    <a class='tp-link' href="{{ route('app-desk.enquiries.index') }}">
+                        <i class="fas fa-envelope-open-text"></i>
+                        <span class="ps-1"> App Enquiries </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('app-desk.changes.index')
+                <li>
+                    <a class='tp-link' href="{{ route('app-desk.changes.index') }}">
+                        <i class="fas fa-file-contract"></i>
+                        <span class="ps-1"> AMC Change Requests </span>
+                    </a>
+                </li>
+                @endcanroute
+                @canroute('app-desk.offers.index')
+                <li>
+                    <a class='tp-link' href="{{ route('app-desk.offers.index') }}">
+                        <i class="fas fa-bullhorn"></i>
+                        <span class="ps-1"> App Offers </span>
+                    </a>
+                </li>
+                @endcanroute
                 @canroute('support-ticket.index')
                 <li>
                     <a class='tp-link' href="{{ route('support-ticket.index') }}">

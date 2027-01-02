@@ -4,6 +4,20 @@
     <div class="content">
         <div class="container-fluid">
             <!-- Success/Error Messages -->
+            @if ($order->status === 'cancelled' && in_array($order->refund_status, ['pending', 'processing', 'failed'], true))
+                <div class="alert alert-warning d-flex justify-content-between align-items-center mt-3">
+                    <span>Cancelled order: refund of ₹{{ number_format((float) $order->refund_amount, 2) }} is due. Send the money first, then record it here.</span>
+                    @canroute('order.return.cancel-refund')
+                        <form action="{{ route('order.return.cancel-refund', $order->id) }}" method="POST"
+                            onsubmit="return confirm('Has the money been sent to the customer?')">
+                            @csrf
+                            @method('PUT')
+                            <button type="submit" class="btn btn-sm btn-success">Mark refunded</button>
+                        </form>
+                    @endcanroute
+                </div>
+            @endif
+
             @if (session('success'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     {{ session('success') }}

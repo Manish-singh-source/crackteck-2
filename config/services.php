@@ -78,4 +78,9 @@ return [
         'auto_capture' => filter_var(env('RAZORPAY_AUTO_CAPTURE', true), FILTER_VALIDATE_BOOL),
     ],
 
+    // Sign in with Apple (Customer App): the identity token must be issued for this app.
+    'apple' => [
+        'bundle_id' => env('APPLE_BUNDLE_ID', 'com.srbcomputers.customer'),
+    ],
+
 ];

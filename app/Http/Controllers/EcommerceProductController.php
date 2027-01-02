@@ -151,6 +151,10 @@ class EcommerceProductController extends Controller
                 $data['installation'] = in_array($data['installation'], ['1', 'yes', true], true);
             }
 
+            if (array_key_exists('installation_charge', $data)) {
+                $data['installation_charge'] = (float) $data['installation_charge'];
+            }
+
             // 8) Create record
             $ecommerceProduct = EcommerceProduct::create($data);
 
@@ -388,6 +392,10 @@ class EcommerceProductController extends Controller
             }
 
             // 9) Update record
+            if (array_key_exists('installation_charge', $data)) {
+                $data['installation_charge'] = (float) $data['installation_charge'];
+            }
+
             $product->update($data);
 
             DB::commit();

@@ -14,6 +14,7 @@ class EcommerceProduct extends Model
         'product_id',
         'sku',
         'with_installation',
+        'installation_charge',
         'company_warranty',
         'short_description',
         'full_description',

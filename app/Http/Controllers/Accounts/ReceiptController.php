@@ -87,7 +87,7 @@ class ReceiptController extends AccountsController
                 'handover_date' => ['label' => 'Handover Date', 'type' => 'date', 'value' => today()->toDateString(), 'max' => today()->toDateString(), 'required' => true],
             ];
             $modals = [
-                ['id' => 'handover', 'title' => 'Confirm Cash Handover', 'action' => route('accounts.receipts.handover', $id), 'hidden' => ['decision' => 'confirm'], 'submit' => 'Confirm Handover', 'facts' => $facts, 'fields' => $fields + ['remarks' => ['label' => 'Remarks', 'type' => 'textarea']]],
+                ['id' => 'handover', 'title' => 'Confirm Cash Handover', 'action' => route('accounts.receipts.handover', $id), 'hidden' => ['decision' => 'confirm'], 'submit' => 'Confirm Handover', 'facts' => $facts, 'fields' => $fields + (\App\Services\CashHandoverCode::required(\App\Models\CashReceived::findOrFail($id)) ? ['handover_code' => ['label' => 'Handover Code (from the engineer\'s app)', 'type' => 'text', 'required' => true]] : []) + ['remarks' => ['label' => 'Remarks', 'type' => 'textarea']]],
                 ['id' => 'dispute', 'title' => 'Reject / Dispute Handover', 'action' => route('accounts.receipts.handover', $id), 'hidden' => ['decision' => 'dispute'], 'submit' => 'Save Dispute', 'danger' => true, 'facts' => $facts, 'text' => 'The cash stays with the staff member until the handover is confirmed.', 'fields' => $fields + ['remarks' => ['label' => 'Reason', 'type' => 'textarea', 'required' => true]]],
             ];
         }
@@ -130,6 +130,7 @@ class ReceiptController extends AccountsController
         if (abs((float) $d['handed_over'] - $r['amount']) >= 0.01) {
             return back()->withInput()->withErrors(['handed_over' => 'The full '.self::money($r['amount']).' must be handed over to confirm. If the amount is different, use Reject / Dispute.']);
         }
+        \App\Services\CashHandoverCode::check(\App\Models\CashReceived::findOrFail($id), $request->input('handover_code'));
         $this->entry()->settleCash($id, $d);
 
         return redirect($r['url'])->with('success', 'Cash handover confirmed.');

@@ -14,6 +14,14 @@ class ServiceRequestObserver
         $this->createOrUpdateQuotation($serviceRequest);
     }
 
+    /** Automatic time log: stamp the moment the case is completed. */
+    public function saving(ServiceRequest $serviceRequest): void
+    {
+        if ($serviceRequest->exists && $serviceRequest->isDirty('status') && $serviceRequest->status === 'completed') {
+            $serviceRequest->work_completed_at ??= now();
+        }
+    }
+
     public function updated(ServiceRequest $serviceRequest): void
     {
         if ($serviceRequest->wasChanged('customer_address_id')) {

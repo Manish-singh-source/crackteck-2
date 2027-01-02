@@ -42,6 +42,8 @@ class ServiceRequest extends Model
         'otp',
         'otp_expiry',
         'preferred_start_date',
+        'preferred_time',
+        'visit_mode',
         'additional_notes',
     ];
 

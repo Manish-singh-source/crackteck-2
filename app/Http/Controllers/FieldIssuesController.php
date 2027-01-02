@@ -22,16 +22,15 @@ class FieldIssuesController extends Controller
         $customer = $issue->serviceRequest?->customer ?? null; 
         $customerAddress = $issue->serviceRequest?->customer?->primaryAddress ?? null;
         $productData = $issue->serviceRequestProduct ?? null;
-        $remoteEngineers = Staff::where('staff_role', 'delivery_man')->get();
+        $remoteEngineers = Staff::where('staff_role', 'engineer')->where('id', '!=', $issue->field_executive_id)->get();
 
         return view('/crm/field-issues/view', compact('issue', 'engineer', 'customer', 'customerAddress', 'productData', 'remoteEngineers', 'id'));
     }
 
+    /** Replying and changing the status happen on the issue page itself. */
     public function edit($id)
     {
-        $issue = \App\Models\FieldIssue::findOrFail($id);
-
-        return view('/crm/field-issues/edit', compact('issue'));
+        return redirect()->to(route('field-issues.view', $id).'#respond');
     }
 
     public function store(Request $request)
@@ -53,18 +52,17 @@ class FieldIssuesController extends Controller
     public function update(Request $request, $id)
     {
         $data = $request->validate([
-            'job_id' => 'required',
-            'engineer_id' => 'required',
-            'customer_name' => 'required',
-            'location' => 'required',
-            'issue_type' => 'required',
-            'priority' => 'required',
-            'status' => 'required',
-        ]);
-        $issue = \App\Models\FieldIssue::findOrFail($id);
-        $issue->update($data);
+            'status' => 'required|in:pending,in_progress,resolved,closed',
+            'priority' => 'required|in:low,medium,high,critical',
+            'assigned_remote_engineer_id' => 'nullable|exists:staff,id',
+            'resolution_notes' => 'nullable|required_if:status,resolved|string|max:2000',
+        ], ['resolution_notes.required_if' => 'Describe the solution before marking the issue resolved.']);
 
-        return redirect()->route('field-issues.index')->with('success', 'Field issue updated successfully.');
+        $issue = FieldIssue::findOrFail($id);
+        $done = in_array($data['status'], ['resolved', 'closed'], true);
+        $issue->update($data + ['resolved_at' => $done ? ($issue->resolved_at ?? now()) : null]);
+
+        return redirect()->route('field-issues.view', $issue->id)->with('success', 'Reply saved.');
     }
 
     public function destroy($id)

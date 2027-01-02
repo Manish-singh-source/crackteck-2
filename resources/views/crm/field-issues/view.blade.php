@@ -241,124 +241,7 @@
                             </div>
 
 
-                            <div class="card">
-                                <div class="card-header border-bottom-dashed">
-                                    <div class="d-flex">
-                                        <h5 class="card-title flex-grow-1 mb-0">
-                                            Diagnosis Details
-                                        </h5>
-                                    </div>
-                                </div>
-
-                                <div class="card-body">
-                                    <ul class="list-group list-group-flush ">
-
-                                        <li
-                                            class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                            <span class="fw-semibold text-break">Earthing:
-                                            </span>
-                                            <span>
-                                                <span
-                                                    class="badge bg-success-subtle text-success fw-semibold request-status">Done</span>
-                                            </span>
-                                        </li>
-
-                                        <li
-                                            class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                            <span class="fw-semibold text-break">Power Test:
-                                            </span>
-                                            <span>
-                                                <span
-                                                    class="badge bg-success-subtle text-success fw-semibold request-status">Done</span>
-                                            </span>
-                                        </li>
-
-                                        <li
-                                            class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                            <span class="fw-semibold text-break">Display Output:
-                                            </span>
-                                            <span>
-                                                <span
-                                                    class="badge bg-success-subtle text-success fw-semibold request-status">Done</span>
-                                            </span>
-                                        </li>
-
-                                        <li
-                                            class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                            <span class="fw-semibold text-break">Keyboard / Mouse / Touchpad:
-                                            </span>
-                                            <span>
-                                                <span
-                                                    class="badge bg-success-subtle text-success fw-semibold request-status">Done</span>
-                                            </span>
-                                        </li>
-
-                                        <li
-                                            class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                            <span class="fw-semibold text-break">USB / HDMI / LAN / Audio Ports:
-                                            </span>
-                                            <span>
-                                                <span
-                                                    class="badge bg-warning-subtle text-warning fw-semibold request-status">Raised
-                                                    Issue</span>
-                                            </span>
-                                        </li>
-
-                                        <li
-                                            class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                            <span class="fw-semibold text-break">Wi-Fi / Bluetooth:
-                                            </span>
-                                            <span>
-                                                <span
-                                                    class="badge bg-danger-subtle text-danger fw-semibold request-status">Pending</span>
-                                            </span>
-                                        </li>
-
-                                        <li
-                                            class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                            <span class="fw-semibold text-break">Overheating Symptoms:
-                                            </span>
-                                            <span>
-                                                <span
-                                                    class="badge bg-danger-subtle text-danger fw-semibold request-status">Pending</span>
-                                            </span>
-                                        </li>
-
-                                        <li
-                                            class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                            <span class="fw-semibold text-break">RAM / HDD / SSD Health:
-                                            </span>
-                                            <span>
-                                                <span
-                                                    class="badge bg-danger-subtle text-danger fw-semibold request-status">Pending</span>
-                                            </span>
-                                        </li>
-
-                                        <li
-                                            class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                            <span class="fw-semibold text-break">Hinge or Body Damage:
-                                            </span>
-                                            <span>
-                                                <span
-                                                    class="badge bg-danger-subtle text-danger fw-semibold request-status">Pending</span>
-                                            </span>
-                                        </li>
-
-                                        <li
-                                            class="list-group-item border-0 d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                            <span class="fw-semibold text-break">Battery / Charging:
-                                            </span>
-                                            <span>
-                                                <span
-                                                    class="badge bg-danger-subtle text-danger fw-semibold request-status">Pending</span>
-                                            </span>
-                                        </li>
-
-
-                                    </ul>
-                                </div>
-                            </div>
-                        </div>
+                                                    </div>
 
                         <div class="col-lg-12">
                             <div class="card">
@@ -404,7 +287,7 @@
                                                     <span class="fw-semibold text-break">Status :
                                                     </span>
                                                     <span
-                                                        class="badge bg-danger-subtle text-danger fw-semibold">Pending</span>
+                                                        class="badge bg-danger-subtle text-danger fw-semibold">{{ ucwords(str_replace('_', ' ', $issue->status)) }}</span>
                                                 </li>
                                                 <li
                                                     class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
@@ -421,64 +304,56 @@
                             </div>
                         </div>
 
-                        @if ($issue->resolution_notes)
-                            <div class="col-lg-12 start-job-details-section">
-                                <div class="card">
-                                    <div class="card-header border-bottom-dashed">
-                                        <div class="d-flex justify-content-between">
-                                            <h5 class="card-title flex-grow-1 mb-0">
-                                                Issue Solved Details
-                                            </h5>
-                                        </div>
-                                    </div>
-
-                                    <div class="card-body">
-                                        <div class="row">
-                                            <div class="col-lg-6">
-                                                <ul class="list-group list-group-flush ">
-                                                    <li
-                                                        class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                                        <span class="fw-semibold text-break">Connected Via :
-                                                        </span>
-                                                        <span>
-                                                            Call
-                                                        </span>
-                                                    </li>
-                                                    <li
-                                                        class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                                        <span class="fw-semibold text-break">Fixed Issue Description :
-                                                        </span>
-                                                        <span>
-                                                            {{ $issue->resolution_notes }}
-                                                        </span>
-                                                    </li>
-                                                </ul>
+                        <div class="col-lg-12">
+                            <div class="card" id="respond">
+                                <div class="card-header border-bottom-dashed">
+                                    <h5 class="card-title mb-0">Reply to Engineer</h5>
+                                </div>
+                                <div class="card-body">
+                                    @if ($errors->any())
+                                        <div class="alert alert-danger">{{ $errors->first() }}</div>
+                                    @endif
+                                    <form method="POST" action="{{ route('field-issues.update', $issue->id) }}">
+                                        @csrf
+                                        @method('PUT')
+                                        <div class="row g-3">
+                                            <div class="col-md-4">
+                                                <label class="form-label" for="status">Status</label>
+                                                <select class="form-select" name="status" id="status">
+                                                    @foreach (['pending', 'in_progress', 'resolved', 'closed'] as $value)
+                                                        <option value="{{ $value }}" @selected(old('status', $issue->status) === $value)>{{ ucwords(str_replace('_', ' ', $value)) }}</option>
+                                                    @endforeach
+                                                </select>
                                             </div>
-                                            <div class="col-lg-6">
-                                                <ul class="list-group list-group-flush">
-                                                    <li
-                                                        class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                                        <span class="fw-semibold text-break">Remote Tool Used :
-                                                        </span>
-                                                        <span>
-                                                            Anydesk
-                                                        </span>
-                                                    </li>
-                                                    <li
-                                                        class="list-group-item border-0 d-flex align-items-center gap-3 flex-wrap">
-                                                        <span class="fw-semibold text-break">Remarks :
-                                                        </span>
-                                                        <span>
-                                                            {{ $issue->attachments }}
-                                                        </span>
-                                                    </li>
-                                                </ul>
+                                            <div class="col-md-4">
+                                                <label class="form-label" for="priority">Priority</label>
+                                                <select class="form-select" name="priority" id="priority">
+                                                    @foreach (['low', 'medium', 'high', 'critical'] as $value)
+                                                        <option value="{{ $value }}" @selected(old('priority', $issue->priority) === $value)>{{ ucfirst($value) }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-label" for="assigned_remote_engineer_id">Remote engineer</label>
+                                                <select class="form-select" name="assigned_remote_engineer_id" id="assigned_remote_engineer_id">
+                                                    <option value="">Not assigned</option>
+                                                    @foreach ($remoteEngineers as $person)
+                                                        <option value="{{ $person->id }}" @selected((int) old('assigned_remote_engineer_id', $issue->assigned_remote_engineer_id) === $person->id)>{{ trim($person->first_name.' '.$person->last_name) }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <div class="col-12">
+                                                <label class="form-label" for="resolution_notes">Reply / solution (the engineer sees this in the app)</label>
+                                                <textarea class="form-control" rows="3" name="resolution_notes" id="resolution_notes">{{ old('resolution_notes', $issue->resolution_notes) }}</textarea>
+                                            </div>
+                                            <div class="col-12">
+                                                <button type="submit" class="btn btn-primary">Save reply</button>
                                             </div>
                                         </div>
-                                    </div>
+                                    </form>
                                 </div>
                             </div>
-                        @endif
+                        </div>
                     </div>
                 </div>
             </div>

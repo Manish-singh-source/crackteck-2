@@ -140,9 +140,7 @@
                                                                 <tr>
                                                                     <td>{{ $index + 1 }}</td>
                                                                     <td>{{ $request->serviceRequest->request_id ?? 'N/A' }}
-                                                                    <td>{{ $request->fromEngineer->first_name ?? 'N/A' }}
-                                                                        {{ $request->fromEngineer->last_name ?? 'N/A' }}
-                                                                    </td>
+                                                                    <td>{{ trim(($request->engineer ?? $request->fromEngineer)?->first_name.' '.($request->engineer ?? $request->fromEngineer)?->last_name) ?: 'N/A' }}</td>
                                                                     <td>{{ $request->created_at }}</td>
                                                                     <td>{{ $request->product->product_name }}</td>
                                                                     <td>{{ $request?->requested_quantity ?? '0' }}</td>

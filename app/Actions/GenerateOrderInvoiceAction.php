@@ -55,7 +55,8 @@ class GenerateOrderInvoiceAction
                     'item_description' => $item->product_name ?: ('Order item #' . $item->getKey()),
                     'quantity' => (int) ($item->quantity ?? 1),
                     'unit_price' => $unitPrice,
-                    'tax_rate' => $unitPrice > 0 ? round(($taxPerUnit / $unitPrice) * 100, 2) : 0,
+                    // Prices include GST: the rate is on the value before tax.
+                    'tax_rate' => $unitPrice > $taxPerUnit ? round(($taxPerUnit / ($unitPrice - $taxPerUnit)) * 100, 2) : 0,
                     'line_total' => (float) ($item->line_total ?? ($unitPrice * (int) ($item->quantity ?? 1))),
                 ]);
             }

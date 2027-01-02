@@ -74,6 +74,8 @@
                 <div class="col-xl-8 mx-auto">
 
                     <!-- Customer Details Card -->
+                    @include('crm.service-request.partials.field-log', ['sr' => $request])
+
                     <div class="card">
                         <div class="card-header border-bottom-dashed">
                             <div class="d-flex justify-content-between align-items-center">
@@ -140,6 +142,7 @@
                                                 {{ $status[$index] }}
                                             </span>
                                         </li>
+                                        @include('crm.service-request.partials-customer-appointment')
                                         <li class="list-group-item border-0 d-flex gap-3">
                                             <span class="fw-semibold">Visit Date:</span>
                                             <span>{{ $request->reschedule_date ?? $request->visit_date }}</span>
@@ -1520,6 +1523,9 @@ $isProcessed = in_array($currentStatus, [
                                                                         class="badge {{ $pickupStatusColor[$pickup->status] ?? 'bg-secondary' }}">
                                                                         {{ $pickupStatus[$pickup->status] ?? ucfirst($pickup->status) }}
                                                                     </span>
+                                                                    @if ($pickup->handed_over_at)
+                                                                        <div class="small text-muted mt-1">Handed to workshop {{ $pickup->handed_over_at->format('d M Y, h:i A') }}: {{ $pickup->handover_note }}</div>
+                                                                    @endif
                                                                 </td>
                                                                 <td>{{ $pickup->assigned_at ? $pickup->assigned_at->format('d M Y, h:i A') : 'N/A' }}
                                                                 </td>

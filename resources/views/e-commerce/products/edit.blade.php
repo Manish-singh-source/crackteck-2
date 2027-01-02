@@ -581,6 +581,11 @@
                                         ],
                                     ])
                                 </div>
+                                        <div class="mb-3">
+                                            <label for="installation_charge" class="form-label">Installation Charge (per unit, incl. GST)</label>
+                                            <input name="installation_charge" id="installation_charge" type="number" step="0.01" min="0"
+                                                class="form-control" value="{{ old('installation_charge', $product->installation_charge) }}" placeholder="0 = free installation">
+                                        </div>
 
                             </div>
                         </div>

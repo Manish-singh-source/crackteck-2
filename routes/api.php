@@ -61,6 +61,9 @@ Route::prefix('v1')->group(function () {
     Route::post('/resend-verification-code', [ApiAuthController::class, 'resendVerificationCode']);
 
     Route::post('/google-login', [ApiAuthController::class, 'googleLogin']);
+    Route::post('/apple-login', [\App\Http\Controllers\Api\Customer\AppleLoginController::class, 'login'])->middleware('throttle:20,1');
+    // Customer App: support contacts, FAQs and legal texts (also needed before sign up)
+    Route::get('/customer/support-info', [\App\Http\Controllers\Api\Customer\SupportController::class, 'info']);
     Route::post('email-pass-login', [ApiAuthController::class, 'emailPasswordLogin']);
     // forgot password apis
     Route::post('/forgot-password/send-code', [ApiAuthController::class, 'sendForgotPasswordCode']);
@@ -150,6 +153,72 @@ Route::prefix('v1')->group(function () {
             Route::get('/customer-amc/{id}', 'customerAmcDetails'); // Get AMC details
         });
 
+        // Customer App (role_id=4, user_id = the signed-in customer)
+        Route::prefix('customer')->group(function () {
+            Route::controller(\App\Http\Controllers\Api\Customer\ShopController::class)->group(function () {
+                Route::get('/cart', 'cart');
+                Route::post('/cart', 'addToCart');
+                Route::put('/cart/{id}', 'updateCart')->whereNumber('id');
+                Route::delete('/cart/{id}', 'removeFromCart')->whereNumber('id');
+                Route::post('/cart/summary', 'summary');
+                Route::post('/checkout', 'checkout');
+                Route::get('/coupons', 'coupons');
+                Route::get('/wishlist', 'wishlist');
+                Route::post('/wishlist/toggle', 'toggleWishlist');
+                Route::get('/orders/{id}/tracking', 'tracking')->whereNumber('id');
+                Route::get('/orders/{id}/invoice', 'invoice')->whereNumber('id');
+            });
+            Route::controller(\App\Http\Controllers\Api\Customer\ServiceController::class)->group(function () {
+                Route::get('/booking-slots', 'slots');
+                Route::get('/service-requests/{id}/booking', 'booking')->whereNumber('id');
+                Route::post('/service-requests/{id}/reschedule', 'reschedule')->whereNumber('id');
+                Route::post('/service-requests/{id}/videos', 'uploadVideo')->whereNumber('id');
+                Route::get('/service-requests/{id}/technician', 'technician')->whereNumber('id');
+                Route::get('/service-requests/{id}/report', 'report')->whereNumber('id');
+            });
+            Route::controller(\App\Http\Controllers\Api\Customer\AmcController::class)->group(function () {
+                Route::get('/amcs/{id}', 'overview')->whereNumber('id');
+                Route::get('/amcs/{id}/devices/{deviceId}', 'showDevice')->whereNumber(['id', 'deviceId']);
+                Route::post('/amcs/{id}/visits/{visitId}/reschedule', 'rescheduleVisit')->whereNumber(['id', 'visitId']);
+                Route::get('/amcs/{id}/visits/{visitId}/report', 'visitReport')->whereNumber(['id', 'visitId']);
+                Route::get('/amcs/{id}/invoices/{invoiceId}', 'invoicePdf')->whereNumber(['id', 'invoiceId']);
+                Route::post('/amcs/{id}/tickets', 'raiseTicket')->whereNumber('id');
+                Route::post('/amcs/{id}/change-requests', 'requestChange')->whereNumber('id');
+                Route::post('/amc-change-requests/{changeId}/decision', 'decideChange')->whereNumber('changeId');
+            });
+            Route::controller(\App\Http\Controllers\Api\Customer\ChatController::class)->group(function () {
+                Route::get('/chats', 'index');
+                Route::post('/chats', 'open');
+                Route::get('/chats/{id}/messages', 'messages')->whereNumber('id');
+                Route::post('/chats/{id}/messages', 'send')->whereNumber('id');
+            });
+            Route::controller(\App\Http\Controllers\Api\Customer\SupportController::class)->group(function () {
+                Route::get('/complaints', 'complaints');
+                Route::post('/complaints', 'createComplaint');
+                Route::get('/support-history', 'history');
+                Route::get('/quotation-invoices/{id}/pdf', 'invoicePdf')->whereNumber('id');
+                Route::post('/disclaimers', 'acceptDisclaimer');
+                Route::get('/account-type', 'accountType');
+                Route::post('/account-type', 'updateAccountType');
+            });
+            Route::controller(\App\Http\Controllers\Api\Customer\EnquiryController::class)->group(function () {
+                Route::get('/enquiries', 'index');
+                Route::post('/enquiries', 'store');
+                Route::post('/enquiries/{id}/convert', 'convert')->whereNumber('id');
+            });
+            Route::controller(\App\Http\Controllers\Api\Customer\CreditController::class)->group(function () {
+                Route::get('/credit', 'show');
+                Route::post('/credit/apply', 'apply');
+            });
+        });
+
+        // Engineer App: chat with the customers of assigned cases (role_id=1)
+        Route::controller(\App\Http\Controllers\Api\StaffChatController::class)->group(function () {
+            Route::get('/staff-chats', 'index');
+            Route::get('/staff-chats/{id}/messages', 'messages')->whereNumber('id');
+            Route::post('/staff-chats/{id}/messages', 'send')->whereNumber('id');
+        });
+
         // In-house repair estimates: customer reviews the estimate for a picked-up device and approves or rejects it
         Route::controller(\App\Http\Controllers\Api\RepairEstimateApiController::class)->group(function () {
             Route::get('/repair-estimates', 'index'); // List repair estimates of the customer (role_id=4, user_id)
@@ -159,6 +228,19 @@ Route::prefix('v1')->group(function () {
         });
 
         // Field engineer service request APIs: assigned jobs, diagnosis, part requests, and field updates
+        // Engineer: customer sign-off, job bill, cash on delivery and cash handover
+        Route::controller(\App\Http\Controllers\Api\EngineerJobController::class)->group(function () {
+            Route::get('/engineer/cash-in-hand', 'cashInHand');
+            Route::get('/engineer/jobs/{id}/records', 'records')->whereNumber('id');
+            Route::post('/engineer/jobs/{id}/pickups/{pickupId}/handover', 'handover')->whereNumber('id')->whereNumber('pickupId');
+            Route::post('/engineer/jobs/{id}/maintenance-log', 'maintenanceLog')->whereNumber('id');
+            Route::get('/engineer/jobs/{id}/signoff', 'signoff')->whereNumber('id');
+            Route::post('/engineer/jobs/{id}/signoff', 'storeSignoff')->whereNumber('id');
+            Route::get('/engineer/jobs/{id}/billing', 'billing')->whereNumber('id');
+            Route::post('/engineer/jobs/{id}/cash-otp', 'cashOtp')->whereNumber('id');
+            Route::post('/engineer/jobs/{id}/collect-cash', 'collectCash')->whereNumber('id');
+        });
+
         Route::controller(FieldEngineerController::class)->group(function () {
             Route::get('/service-requests', 'serviceRequests'); // List service requests assigned to the engineer
             Route::get('/service-request/{id}', 'serviceRequestDetails'); // Get service request details for engineer workflow
@@ -341,6 +423,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/addresses', 'getAddresses');
             Route::post('/address', 'addAddress');
             Route::put('/address/{id}', 'updateAddress');
+            Route::delete('/address/{id}', 'deleteAddress');
 
             // For Aadhar Card APIs
             Route::get('/aadhar-card', 'getAadharCard');
@@ -422,9 +505,6 @@ Route::prefix('v1')->group(function () {
             Route::put('/update-pan-card', 'updatePanCard');
 
             // driving license
-            Route::get('/driving-license', 'getDrivingLicenseDetails');
-            Route::post('/store-driving-license', 'storeDrivingLicense');
-            Route::put('/update-driving-license', 'updateDrivingLicense');
 
             // track your work
             Route::get('/track-your-work', 'trackYourWork');
@@ -544,4 +624,10 @@ Route::prefix('v1')->group(function () {
             Route::get('/cash-received/{id}', 'show');
         });
     });
+});
+
+// Engineer documents opened in the phone's browser: no login header there, so the link itself is signed and expires.
+Route::controller(\App\Http\Controllers\Api\EngineerJobController::class)->prefix('v1/engineer/docs')->middleware('signed')->group(function () {
+    Route::get('/service-report/{id}', 'reportPdf')->whereNumber('id')->name('engineer.service-report');
+    Route::get('/pickup-slip/{id}', 'slipPdf')->whereNumber('id')->name('engineer.pickup-slip');
 });

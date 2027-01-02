@@ -13,6 +13,7 @@ use App\Models\Staff;
 use App\Models\StaffAadharDetail;
 use App\Models\StaffPanCardDetail;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
 
@@ -205,6 +206,26 @@ class ProfileController extends Controller
         }
 
         return response()->json(['address' => $address], 200);
+    }
+
+    /** An address already used by an order or a service stays: deleting it would delete that record too. */
+    public function deleteAddress(Request $request, $id)
+    {
+        $address = (int) $request->input('role_id') === 4
+            ? CustomerAddressDetail::where('customer_id', $request->input('user_id'))->find($id)
+            : null;
+        if (! $address) {
+            return response()->json(['success' => false, 'message' => 'Address not found.'], 404);
+        }
+        $used = DB::table('orders')->where('shipping_address_id', $address->id)->orWhere('billing_address_id', $address->id)->exists()
+            || DB::table('service_requests')->where('customer_address_id', $address->id)->exists()
+            || DB::table('amcs')->where('customer_address_id', $address->id)->exists();
+        if ($used) {
+            return response()->json(['success' => false, 'message' => 'This address is used by an order or service, so it cannot be deleted. You can edit it.'], 422);
+        }
+        $address->delete();
+
+        return response()->json(['success' => true, 'message' => 'Address deleted.']);
     }
 
     public function updateAddress(Request $request, $id)

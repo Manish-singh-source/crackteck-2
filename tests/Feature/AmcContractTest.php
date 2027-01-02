@@ -184,6 +184,13 @@ class AmcContractTest extends WarehouseTestCase
         $look = fn () => $this->getJson('/'.$scan->uri().'?code='.$code)->assertOk()->assertSee($amc->request_id);
         $look();
 
+        // The engineer app reads the same label, with the contract and its history.
+        auth('staff_api')->forgetUser();
+        $token = auth('staff_api')->login($this->engineer);
+        $this->getJson("/api/v1/device/scan/{$code}?user_id={$this->engineer->id}&role_id=1", ['Authorization' => 'Bearer '.$token])
+            ->assertOk()->assertJsonPath('data.source', 'amc')->assertJsonPath('data.amc_number', $amc->request_id);
+        $this->be($this->admin, 'staff_web'); // the API call switched the guard
+
         // The label stays valid on the renewed contract; the running term is the one shown.
         $this->post(route('amcs-request.renew', $amc->id), ['amc_plan_id' => $amc->amc_plan_id])->assertSessionHasNoErrors();
         $new = Amc::find($amc->refresh()->renewed_to_id);

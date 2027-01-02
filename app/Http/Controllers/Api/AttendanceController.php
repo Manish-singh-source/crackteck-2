@@ -58,7 +58,7 @@ class AttendanceController extends Controller
         $validated = $request->validate([
             'user_id' => 'required',
             'role_id' => 'required|in:1,2,3',
-        ]);
+        ] + \App\Services\AttendanceEvidence::RULES);
 
         $user = Staff::findOrFail($validated['user_id']);
 
@@ -73,7 +73,8 @@ class AttendanceController extends Controller
 
         // Also record in the daily attendance register (CRM web panel). Never break the app response.
         try {
-            app(StaffAttendanceService::class)->checkIn($user);
+            $day = app(StaffAttendanceService::class)->checkIn($user);
+            \App\Services\AttendanceEvidence::save($day, $request, 'check_in');
         } catch (\Throwable $e) {
             report($e);
         }
@@ -94,7 +95,7 @@ class AttendanceController extends Controller
         $validated = $request->validate([
             'user_id' => 'required',
             'role_id' => 'required|in:1,2,3,4',
-        ]);
+        ] + \App\Services\AttendanceEvidence::RULES);
 
         $user = Staff::findOrFail($validated['user_id']);
 
@@ -113,7 +114,8 @@ class AttendanceController extends Controller
         $authLog->save();
 
         try {
-            app(StaffAttendanceService::class)->checkOut($user);
+            $day = app(StaffAttendanceService::class)->checkOut($user);
+            \App\Services\AttendanceEvidence::save($day, $request, 'check_out');
         } catch (\Throwable $e) {
             report($e);
         }
